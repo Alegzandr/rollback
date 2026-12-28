@@ -1,12 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Clip } from '../shared/types.ts';
 import { Banner } from './Banner.tsx';
-import { byDay } from './days.ts';
+import { byDay, type Day } from './days.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { ClipList } from './List.tsx';
 import { go, useStore } from './store.ts';
 import { t } from './text.ts';
-import { Timeline } from './Timeline.tsx';
+import { dayLine, Timeline } from './Timeline.tsx';
 
 const NONE: Clip[] = [];
 
@@ -18,11 +18,14 @@ export function Gallery() {
   const clips = useMemo(() => (favorites ? all.filter((clip) => clip.favorite) : all), [all, favorites]);
   const days = useMemo(() => byDay(clips), [clips]);
 
+  const [seen, setSeen] = useState<Day | null>(null);
+  const day = view === 'timeline' ? (days.find((other) => other.time === seen?.time) ?? days[0]) : undefined;
+
   return (
     <div className="content">
-      <div className="titlebar" />
       <header className="page-header">
-        <h1>{favorites ? t.favorites : t.clips}</h1>
+        <h1>{day ? dayLine(day.time) : favorites ? t.favorites : t.clips}</h1>
+        <span className="grow muted">{loaded && clips.length > 0 && t.clipCount((day?.clips ?? clips).length)}</span>
         <button type="button" className="button ghost" onClick={() => window.rollback.showFolder()}>
           <Icon name="folder-open" size={16} />
           {t.openFolder}
@@ -38,7 +41,7 @@ export function Gallery() {
       ) : clips.length === 0 ? (
         <Empty favorites={favorites} />
       ) : view === 'timeline' ? (
-        <Timeline key={String(favorites)} days={days} clips={clips} />
+        <Timeline key={String(favorites)} days={days} onDay={setSeen} />
       ) : (
         <ClipList key={String(favorites)} days={days} clips={clips} />
       )}
@@ -74,14 +77,9 @@ function Empty({ favorites }: { favorites: boolean }) {
 /** Same shapes as the timeline, for the rare case where the library takes time. */
 function Loading() {
   return (
-    <main className="card loading" aria-busy="true">
-      {[[96, 24], [24], [180]].map((gaps, index) => (
-        <div key={index}>
-          <div className="bone" style={{ width: 88, height: 16 }} />
-          {gaps.map((gap) => (
-            <div key={gap} className="bone" style={{ width: 160, height: 90, marginLeft: gap }} />
-          ))}
-        </div>
+    <main className="loading" aria-busy="true">
+      {[1, 1, 1, 4].map((share, index) => (
+        <div key={index} className="bone" style={{ flex: share }} />
       ))}
     </main>
   );

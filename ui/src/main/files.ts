@@ -31,7 +31,7 @@ const POLICY = [
   "connect-src 'self'",
 ].join('; ');
 
-const PREVIEWS = new Set(['thumbnail.jpg', 'strip.jpg', 'waves.bin', 'microphone.m4a']);
+const PREVIEWS = new Set(['thumbnail.jpg', 'poster.jpg', 'strip.jpg', 'waves.bin', 'microphone.m4a']);
 
 /** Before the application is ready. */
 export function declareScheme(): void {

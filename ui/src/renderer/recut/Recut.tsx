@@ -1,19 +1,20 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Clip, ClipDetails, Destination, ExportPlan, ExportRequest, Frame } from '../../shared/types.ts';
-import { clock, decimal, duration, rate } from '../format.ts';
+import { type Clip, type ClipDetails, type Destination, DESTINATIONS, type ExportRequest, type Frame } from '../../shared/types.ts';
+import { clock, decimal, duration } from '../format.ts';
 import { Icon } from '../Icon.tsx';
-import { toggleFavorite } from '../List.tsx';
+import { toggleFavorite } from '../Star.tsx';
 import { SUGGESTED_SECONDS } from '../open.ts';
 import { call, getState, go, isActive, on, useStore } from '../store.ts';
 import { appName, t } from '../text.ts';
+import { dayOf } from '../days.ts';
+import { dayLine } from '../Timeline.tsx';
 import { Curve, ticksFor } from './curve.ts';
 import { defaultFrame } from './frame.ts';
 import { Player } from './player.ts';
-import { Sound } from './Sound.tsx';
 import { Stage } from './Stage.tsx';
+import { ExportPanel, type Plans } from './ExportPanel.tsx';
 import { HANDLE, HEIGHT, type Selection, Strip } from './strip.ts';
 
-const DESTINATIONS: Destination[] = ['original', 'discord', 'youtube', 'x', 'vertical'];
 const WIDE = 16 / 9;
 /** Same tolerance as in services/src/export.rs. */
 const NARROW = WIDE * 0.98;
@@ -45,14 +46,17 @@ export function Recut({ id }: { id: number }) {
     return (
       <div className="recut">
         <Header clip={clip} onLeave={leave} />
-        <div className="stage">
-          {failed && (
-            <div className="message" role="alert">
-              <p>{t.clipMissing}</p>
-            </div>
-          )}
+        <div className="workbench">
+          <div className="stage">
+            {failed && (
+              <div className="message" role="alert">
+                <p>{t.clipMissing}</p>
+              </div>
+            )}
+          </div>
+          <aside className="export-panel" />
         </div>
-        <div className="editor" style={{ height: 289 }} />
+        <div className="editor" />
       </div>
     );
   }
@@ -62,21 +66,17 @@ export function Recut({ id }: { id: number }) {
 interface HeaderProps {
   clip: Clip;
   onLeave: () => void;
-  hint?: string;
-  children?: React.ReactNode;
 }
 
-function Header({ clip, onLeave, hint, children }: HeaderProps) {
+function Header({ clip, onLeave }: HeaderProps) {
   return (
     <header>
       <button type="button" className="button ghost" onClick={onLeave}>
         <Icon name="chevron-left" size={16} />
         {t.back}
       </button>
-      <h2>{t.clipName(appName(clip.app), clock(clip.takenAt))}</h2>
-      <span role="status" className="grow muted ellipsis">
-        {hint}
-      </span>
+      <h2>{appName(clip.app)}</h2>
+      <span className="grow muted">{`${dayLine(dayOf(clip.takenAt))}, ${clock(clip.takenAt)}`}</span>
       <button type="button" className="button ghost" onClick={() => window.rollback.showClip(clip.id)}>
         <Icon name="folder-open" size={16} />
         {t.openFolder}
@@ -91,7 +91,6 @@ function Header({ clip, onLeave, hint, children }: HeaderProps) {
         <Icon name="star" size={16} filled={clip.favorite} />
         {t.favorite}
       </button>
-      {children}
     </header>
   );
 }
@@ -111,7 +110,8 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   const stretch = narrow && !unstretched.includes(sizeOf(details));
   const shape = stretch ? WIDE : details.width / details.height;
   const vertical = destination === 'vertical';
-  const frame = vertical ? (frames[sizeOf(details)] ?? defaultFrame(shape)) : null;
+  const ownFrame = frames[sizeOf(details)] ?? defaultFrame(shape);
+  const frame = vertical ? ownFrame : null;
 
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -126,16 +126,16 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   const [suggested, setSuggested] = useState(() => isSuggested(selection.current, length));
   const [stripWidth, setStripWidth] = useState(0);
 
-  const { plan, askPlan } = usePlan(() => request());
-  const request = (): ExportRequest => ({
+  const { plans, askPlans } = usePlans((name) => request(name));
+  const request = (name: Destination): ExportRequest => ({
     clipId: clip.id,
-    destination,
+    destination: name,
     start: selection.current.start,
     end: selection.current.end,
     pcVolume,
     micVolume,
     stretch,
-    frame,
+    frame: name === 'vertical' ? ownFrame : null,
   });
 
   const show = useCallback(() => {
@@ -223,7 +223,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   }, [pcVolume, micVolume, details.ready, details.wavesPerSecond]);
 
   // The estimate follows the choices, and the selection at the end of each movement.
-  useEffect(askPlan, [askPlan, destination, stretch, suggested]);
+  useEffect(askPlans, [askPlans, stretch, suggested]);
 
   const seek = (time: number, exact = true) => player.current?.seek(Math.min(length, Math.max(0, time)), exact);
 
@@ -233,7 +233,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
       edge === 'start' ? Math.max(0, Math.min(time, end - SHORTEST)) : Math.min(length, Math.max(time, start + SHORTEST));
     selection.current = { ...selection.current, [edge]: inside };
     show();
-    askPlan();
+    askPlans();
     seek(inside, exact);
   };
 
@@ -280,7 +280,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     );
   };
 
-  const startExport = () => void call('export.start', request()).catch(() => {});
+  const startExport = () => void call('export.start', request(destination)).catch(() => {});
 
   const act = {
     toggle,
@@ -313,16 +313,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
 
   const active = exports.filter((item) => item.clipId === clip.id && isActive(item));
   const running = active.find((item) => item.state === 'running') ?? active[0];
-  const hint = running
-    ? running.state === 'waiting'
-      ? t.exportWaiting
-      : t.exporting(running.progress)
-    : vertical
-      ? t.hintFrame
-      : suggested
-        ? t.hintSuggestion
-        : t.hintChanged;
-  const refused = plan?.tooLong === true;
+  const hint = vertical ? t.hintFrame : suggested ? t.hintSuggestion : t.hintChanged;
   const setFrame = (next: Frame) =>
     go({ frames: { ...getState().ui.frames, [sizeOf(details)]: next } });
   const forget = () => {
@@ -332,37 +323,37 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
 
   return (
     <div className="recut">
-      <Header clip={clip} onLeave={onLeave} hint={hint}>
-        {running && (
-          <button type="button" className="button ghost" onClick={() => void call('export.cancel', running.id)}>
-            {t.cancel}
-          </button>
-        )}
-        <button
-          type="button"
-          className="button primary"
-          disabled={refused || active.some((item) => item.destination === destination)}
-          onClick={startExport}
-        >
-          {t.export}
-        </button>
-      </Header>
-      <Stage video={video} src={`/clip/${clip.id}`} shape={shape} frame={frame} onFrame={setFrame} onClick={toggle} />
+      <Header clip={clip} onLeave={onLeave} />
+      <div className="workbench">
+        <Stage video={video} src={`/clip/${clip.id}`} shape={shape} frame={frame} onFrame={setFrame} onClick={toggle} />
+        <ExportPanel
+          plans={plans}
+          hasMicrophone={hasMicrophone}
+          running={running}
+          waiting={active.some((item) => item.destination === destination)}
+          onExport={startExport}
+        />
+      </div>
       {hasMicrophone && details.ready && <audio ref={microphone} src={`/preview/${clip.id}/microphone.m4a`} preload="auto" />}
       <section className="editor" aria-label={t.chooseSelection}>
         <div className="tools">
-          <div className="key-figure" ref={figure} />
+          <div className="tools-side">
+            <div className="key-figure" ref={figure} />
+            <span role="status" className="muted ellipsis">
+              {hint}
+            </span>
+          </div>
           <button type="button" className="icon-button" aria-label={t.stepBack} title={t.stepBack} onClick={() => act.back()}>
             <Icon name="chevron-left" />
           </button>
           <button
             type="button"
-            className="icon-button framed"
+            className="icon-button play"
             aria-label={playing ? t.pause : t.play}
             title={playing ? t.pause : t.play}
             onClick={toggle}
           >
-            <Icon name={playing ? 'pause' : 'play'} />
+            <Icon name={playing ? 'pause' : 'play'} filled />
           </button>
           <button
             type="button"
@@ -373,47 +364,39 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
           >
             <Icon name="chevron-right" />
           </button>
-          <button type="button" className="button secondary" onClick={act.start}>
-            {t.startHere}
-          </button>
-          <button type="button" className="button secondary" onClick={act.end}>
-            {t.endHere}
-          </button>
-          {narrow && (
-            <button
-              type="button"
-              className="button secondary"
-              aria-pressed={stretch}
-              onClick={() =>
-                go({
-                  unstretched: stretch
-                    ? [...unstretched, sizeOf(details)]
-                    : unstretched.filter((size) => size !== sizeOf(details)),
-                  // A frame drawn on the other shape would not fit.
-                  frames: forget(),
-                })
-              }
-            >
-              <Icon name="move-horizontal" size={16} />
-              {t.stretch}
-            </button>
-          )}
-          {vertical && frames[sizeOf(details)] && (
-            <button type="button" className="button ghost" onClick={() => go({ frames: forget() })}>
-              {t.recenter}
-            </button>
-          )}
-          <div className="segments" role="group" aria-label={t.exportFor}>
-            {DESTINATIONS.map((name) => (
+          <div className="tools-side end">
+            {narrow && (
               <button
-                key={name}
                 type="button"
-                aria-pressed={name === destination}
-                onClick={() => go({ destination: name })}
+                className="button secondary"
+                aria-pressed={stretch}
+                onClick={() =>
+                  go({
+                    unstretched: stretch
+                      ? [...unstretched, sizeOf(details)]
+                      : unstretched.filter((size) => size !== sizeOf(details)),
+                    // A frame drawn on the other shape would not fit.
+                    frames: forget(),
+                  })
+                }
               >
-                {t[name]}
+                <Icon name="move-horizontal" size={16} />
+                {t.stretch}
               </button>
-            ))}
+            )}
+            {vertical && frames[sizeOf(details)] && (
+              <button type="button" className="button ghost" onClick={() => go({ frames: forget() })}>
+                {t.recenter}
+              </button>
+            )}
+            <button type="button" className="button secondary" onClick={act.start}>
+              {t.startHere}
+              <kbd>I</kbd>
+            </button>
+            <button type="button" className="button secondary" onClick={act.end}>
+              {t.endHere}
+              <kbd>O</kbd>
+            </button>
           </div>
         </div>
         <div className="ticks">
@@ -425,24 +408,9 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
             ))}
         </div>
         <canvas ref={canvas} className="strip" style={{ height: HEIGHT }} onPointerDown={grab} />
-        <div className="sounds">
-          <Sound label={t.pc} icon="volume-2" mutedIcon="volume-x" volume={pcVolume} onChange={(v) => go({ pcVolume: v })} />
-          {hasMicrophone && (
-            <Sound label={t.microphone} icon="mic" mutedIcon="mic-off" volume={micVolume} onChange={(v) => go({ micVolume: v })} />
-          )}
-          <div className={refused ? 'muted outcome refused' : 'muted outcome'} role="status">
-            {plan && outcome(plan, destination)}
-          </div>
-        </div>
       </section>
     </div>
   );
-}
-
-function outcome(plan: ExportPlan, destination: Destination): string {
-  if (plan.tooLong) return t.tooLong(t[destination], plan.maxLength ?? 0);
-  if (destination === 'original') return t.planOriginal(plan.size);
-  return t.plan(plan.width, plan.height, Number(rate(plan.fps).replace(',', '.')), plan.size);
 }
 
 function firstSelection(length: number): Selection {
@@ -457,22 +425,23 @@ function firstSelection(length: number): Selection {
 const isSuggested = ({ start, end }: Selection, length: number) =>
   Math.abs(start - Math.max(0, length - SUGGESTED_SECONDS)) < 0.05 && Math.abs(end - length) < 0.05;
 
-/** Asks the engine what the file will be. One question at a time, the last one always answered. */
-function usePlan(request: () => ExportRequest) {
-  const [plan, setPlan] = useState<ExportPlan | null>(null);
+/** Asks the engine what each file would be. One round at a time, the last one always answered. */
+function usePlans(request: (destination: Destination) => ExportRequest) {
+  const [plans, setPlans] = useState<Plans>({});
   const latest = useRef(request);
   latest.current = request;
   const state = useRef({ asking: false, again: false });
-  const askPlan = useCallback(() => {
+  const askPlans = useCallback(() => {
     const run = async () => {
       if (state.current.asking) {
         state.current.again = true;
         return;
       }
       state.current.asking = true;
-      const answer = await call('export.plan', latest.current()).catch(() => null);
+      const ask = async (name: Destination) => [name, await call('export.plan', latest.current(name))] as const;
+      const answers = await Promise.all(DESTINATIONS.map(ask)).catch(() => []);
       state.current.asking = false;
-      setPlan(answer);
+      setPlans(Object.fromEntries(answers));
       if (state.current.again) {
         state.current.again = false;
         void run();
@@ -480,5 +449,5 @@ function usePlan(request: () => ExportRequest) {
     };
     void run();
   }, []);
-  return { plan, askPlan };
+  return { plans, askPlans };
 }

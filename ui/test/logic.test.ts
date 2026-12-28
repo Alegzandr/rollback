@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byDay, dayOf, hourOf, nearDay, scaleOf, ticksOf } from '../src/renderer/days.ts';
+import { byDay, dayOf, hourOf, nearDay, placesOf, positionOf, scaleOf, ticksOf } from '../src/renderer/days.ts';
 import { shortcutOf } from '../src/renderer/keys.ts';
 import { Curve, ticksFor } from '../src/renderer/recut/curve.ts';
 import { defaultFrame, makeFrame, moveFrame, pullFrame, VERTICAL } from '../src/renderer/recut/frame.ts';
@@ -35,11 +35,28 @@ test('today and yesterday follow the same day', () => {
   }
 });
 
-test('the hours shown hold every clip, and at least four hours', () => {
-  assert.deepEqual(scaleOf([clip(at(27, 21, 10))]), { start: 15, length: 4 });
-  assert.deepEqual(scaleOf([clip(at(27, 18, 10)), clip(at(28, 1, 5))]), { start: 12, length: 8 });
-  assert.deepEqual(scaleOf([clip(at(28, 5, 50))]), { start: 20, length: 4 });
-  assert.deepEqual(ticksOf({ start: 0, length: 24 }, 24 * 32), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]);
+test('the hours shown hold every clip, and give more room to the busy ones', () => {
+  const scale = (...times: number[]) => scaleOf(byDay(times.map(clip)));
+  assert.deepEqual(scale(at(27, 21, 10)), { start: 15, edges: [0, 1 / 2, 2 / 3, 5 / 6, 1] });
+  assert.equal(scale(at(28, 5, 50)).start, 20);
+  const evening = scale(at(28, 1, 5), at(27, 18, 10));
+  assert.deepEqual([evening.start, evening.edges.length], [12, 9]);
+  near(positionOf(evening, 12), 0);
+  near(positionOf(evening, 20), 1);
+  assert.ok(positionOf(evening, 13) > 0.2);
+  assert.deepEqual(ticksOf(evening, 1200), [12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  assert.deepEqual(ticksOf(evening, 12 * 30), [12, 13, 16, 19, 20]);
+});
+
+test('clips stay near their hour, never overlap, and get narrower when they are many', () => {
+  assert.deepEqual(placesOf([0, 300], 1000, 200, 4), [
+    { left: 0, width: 200 },
+    { left: 300, width: 200 },
+  ]);
+  const crowded = placesOf([790, 795, 800], 1000, 200, 4);
+  assert.deepEqual(crowded.map((place) => place.left), [392, 596, 800]);
+  const many = placesOf(new Array(20).fill(500), 1000, 200, 4);
+  assert.ok(many[0]!.left >= 0 && many.at(-1)!.left + many.at(-1)!.width <= 1000);
 });
 
 test('the timeline gives more room to the end, and reads both ways', () => {

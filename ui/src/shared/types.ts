@@ -19,7 +19,8 @@ export interface Clip {
   thumbnail: boolean;
 }
 
-export type Destination = 'original' | 'discord' | 'youtube' | 'x' | 'vertical';
+export const DESTINATIONS = ['original', 'discord', 'youtube', 'x', 'vertical'] as const;
+export type Destination = (typeof DESTINATIONS)[number];
 
 export interface Frame {
   x: number;

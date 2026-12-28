@@ -3,7 +3,7 @@ import type { Frame } from '../../shared/types.ts';
 import { t } from '../text.ts';
 import { drawPreview, moveFrame, pullFrame, VERTICAL } from './frame.ts';
 
-const GAP = 48;
+const GAP = 32;
 /** Share of the picture that an arrow key moves the frame by. */
 const KEY_STEP = 0.02;
 
@@ -32,7 +32,7 @@ export function Stage({ video, src, shape, frame, onFrame, onClick }: Props) {
     return () => observer.disconnect();
   }, []);
 
-  const room = frame ? area.width - GAP : area.width;
+  const room = frame ? area.width - 3 * GAP : area.width;
   const height = Math.floor(Math.min(area.height, room / (shape + (frame ? VERTICAL : 0))));
   const width = Math.floor(height * shape);
   const previewWidth = Math.floor(height * VERTICAL);
@@ -129,6 +129,8 @@ function Preview({ video, frame, shape, style }: PreviewProps) {
     const small = document.createElement('canvas');
     const element = video.current!;
     draw.current = () => drawPreview(ref.current!, small, element, latest.current.frame, latest.current.shape);
+    // A paused video gives no new picture: the one on screen is drawn now.
+    draw.current();
     let handle = 0;
     // Called for each new picture, and never while nothing moves.
     const onPicture = () => {

@@ -2,10 +2,10 @@ import { type ComponentType, useEffect, useLayoutEffect, useState } from 'react'
 import type { Export } from '../shared/types.ts';
 import { Gallery } from './Gallery.tsx';
 import { Icon } from './Icon.tsx';
-import { Sidebar } from './Sidebar.tsx';
 import { SettingsScreen } from './Settings.tsx';
 import { reload, setState, useStore, watchExports } from './store.ts';
 import { t } from './text.ts';
+import { TopBar } from './TopBar.tsx';
 
 const TOAST_MS = 4000;
 
@@ -39,7 +39,7 @@ export function App() {
   }
   return (
     <div className="shell">
-      <Sidebar />
+      <TopBar />
       {lost && !ready ? <NoEngine /> : screen === 'settings' && ready ? <SettingsScreen /> : <Gallery />}
       <ToastArea />
     </div>
@@ -49,7 +49,6 @@ export function App() {
 function NoEngine() {
   return (
     <div className="content">
-      <div className="titlebar" />
       <main className="card message" role="alert">
         <p>{t.noEngine}</p>
         <button

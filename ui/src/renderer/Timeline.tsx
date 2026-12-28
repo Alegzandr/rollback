@@ -1,51 +1,80 @@
-import { useMemo, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Clip } from '../shared/types.ts';
-import { type Day, hourOf, nearDay, type Scale, scaleOf, ticksOf, tickTime } from './days.ts';
+import { type Day, hourOf, nearDay, placesOf, positionOf, scaleOf, ticksOf, tickTime } from './days.ts';
 import { clock, date } from './format.ts';
 import { openClip } from './open.ts';
 import { appName, t } from './text.ts';
+import { Reel } from './Reel.tsx';
 import { Thumbnail } from './Thumbnail.tsx';
 import { MARGIN, useScroll } from './useScroll.ts';
 
-const ROW = 160;
-const CARD = 160;
-/** Name of the day, then the paddings around the row. */
-const LABEL = 104;
-const PADDING = 16;
+/** A clip, in pixels: larger on a large window. */
+const CARD = [208, 320] as const;
+const CARD_SHARE = 0.15;
+/** The text under a picture, and the space around a line. */
+const AROUND = 71;
+const GAP = 4;
+/** The name of the day. */
+const LABEL = 136;
 /** Room needed for the time alone ("23:42" or "11:42 PM"), then for a badge next to it. */
 const TIME_ROOM = clock(0).length > 5 ? 60 : 40;
 const BADGE_ROOM = TIME_ROOM + 72;
 
-export function Timeline({ days, clips }: { days: Day[]; clips: Clip[] }) {
+/** The most recent day in large, then every other day on a line, each clip at its time. `onDay`
+ * says which one is on top. */
+export function Timeline({ days, onDay }: { days: Day[]; onDay: (day: Day) => void }) {
   const [ref, viewport] = useScroll();
-  const scale = useMemo(() => scaleOf(clips), [clips]);
-  // The last card must fit after its time.
-  const width = Math.max(0, viewport.width - LABEL - 2 * PADDING - CARD);
-  const ticks = ticksOf(scale, width);
-  const at = (hour: number) => ((hour - scale.start) / scale.length) * width;
-  const first = Math.max(0, Math.floor((viewport.top - MARGIN) / ROW));
-  const last = Math.ceil((viewport.top + viewport.height + MARGIN) / ROW);
+  const head = useRef<HTMLDivElement>(null);
+  const [headHeight, setHeadHeight] = useState(0);
+  const others = days.slice(1);
+  const scale = useMemo(() => scaleOf(days.slice(1)), [days]);
+  const inside = viewport.width - 54;
+  const width = Math.max(0, inside - LABEL);
+  const card = Math.round(Math.min(CARD[1], Math.max(CARD[0], width * CARD_SHARE)));
+  const picture = Math.round((card * 9) / 16);
+  const row = picture + AROUND;
+  // A card placed at the last minute of the scale must fit.
+  const at = (hour: number) => positionOf(scale, hour) * (width - card);
+  const ticks = ticksOf(scale, width - card);
+  const top = viewport.top - headHeight;
+  const first = Math.max(0, Math.floor((top - MARGIN) / row));
+  const last = Math.ceil((top + viewport.height + MARGIN) / row);
+
+  // The day under the title: the one of the reel, then of the first line that shows.
+  const current = days[top < -headHeight / 2 ? 0 : Math.max(0, Math.floor(top / row + 0.5)) + 1] ?? days[0]!;
+  useEffect(() => onDay(current), [current, onDay]);
+
+  useLayoutEffect(() => {
+    const element = head.current!;
+    const observer = new ResizeObserver(() => setHeadHeight(element.offsetHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <main className="card timeline">
-      <div className="table-head">
-        <span style={{ width: LABEL }}>{t.day}</span>
-        <div className="hours">
-          {ticks.map((hour) => (
-            <span key={hour} style={{ left: at(hour) }}>
-              {date(tickTime(hour), { hour: 'numeric' })}
-            </span>
-          ))}
-        </div>
+    <main className="scroll timeline" ref={ref}>
+      <div ref={head}>
+        {viewport.width > 0 && <Reel day={days[0]!} width={inside} windowHeight={viewport.height} />}
       </div>
-      <div className="scroll" ref={ref}>
-        <div style={{ height: days.length * ROW, position: 'relative' }}>
-          {width > 0 &&
-            days.slice(first, last).map((day, index) => (
-              <Row key={day.time} day={day} top={(first + index) * ROW} ticks={ticks} at={at} scale={scale} />
+      {others.length > 0 && (
+        <>
+          <div className="hours">
+            {ticks.map((hour) => (
+              <span key={hour} style={{ left: LABEL + at(hour) }}>
+                {date(tickTime(hour), { hour: 'numeric' })}
+              </span>
             ))}
-        </div>
-      </div>
+          </div>
+          <div className="days" style={{ height: others.length * row, '--picture': `${picture}px` } as CSSProperties}>
+            {width > 0 &&
+              others
+                .slice(first, last)
+                .map((day, index) => (
+                  <Row key={day.time} day={day} top={(first + index) * row} height={row} at={at} width={width} card={card} />
+                ))}
+          </div>
+        </>
+      )}
     </main>
   );
 }
@@ -53,45 +82,58 @@ export function Timeline({ days, clips }: { days: Day[]; clips: Clip[] }) {
 interface RowProps {
   day: Day;
   top: number;
-  ticks: number[];
+  height: number;
   at: (hour: number) => number;
-  scale: Scale;
+  width: number;
+  card: number;
 }
 
-function Row({ day, top, ticks, at }: RowProps) {
+function Row({ day, top, height, at, width, card }: RowProps) {
   const [title, subtitle] = dayTitle(day.time);
-  // From the oldest to the most recent, which comes on top.
-  const clips = day.clips.toReversed().map((clip) => ({ clip, left: at(hourOf(clip.takenAt)) }));
+  const clips = day.clips.toReversed();
+  const places = placesOf(
+    clips.map((clip) => at(hourOf(clip.takenAt))),
+    width,
+    card,
+    GAP,
+  );
   return (
-    <section className="day" style={{ top, height: ROW }}>
+    <section className="day" style={{ top, height }}>
       <h2 style={{ width: LABEL }}>
         {title}
-        <span className="muted">{subtitle}</span>
+        <span className="muted">{subtitle || t.clipCount(clips.length)}</span>
       </h2>
       <div className="track">
-        {ticks.map((hour) => (
-          <div key={hour} className="hour-line" style={{ left: at(hour) }} />
-        ))}
-        {clips.map(({ clip, left }, index) => (
-          <Card key={clip.id} clip={clip} left={left} room={Math.min(CARD, (clips[index + 1]?.left ?? Infinity) - left - 8)} />
+        {clips.map((clip, index) => (
+          <Card key={clip.id} clip={clip} {...places[index]!} card={card} end={width} />
         ))}
       </div>
     </section>
   );
 }
 
-function Card({ clip, left, room }: { clip: Clip; left: number; room: number }) {
+interface CardProps {
+  clip: Clip;
+  left: number;
+  width: number;
+  /** Its width when nothing narrows it. */
+  card: number;
+  /** Where the line ends. */
+  end: number;
+}
+
+function Card({ clip, left, width, card, end }: CardProps) {
   const [over, setOver] = useState(false);
   const time = clock(clip.takenAt);
   const app = appName(clip.app);
   const state = clip.missing ? t.missing : clip.favorite ? t.favorite : clip.edited ? t.edited : null;
-  // Under another card, a clip shows what fits. On top, it shows everything.
-  const visible = over ? CARD : room;
+  // Narrowed by its neighbors, a clip opens over them.
+  const shown = over ? card : width;
   return (
     <button
       type="button"
       className={clip.missing ? 'clip missing' : 'clip'}
-      style={{ left, zIndex: over ? 1 : undefined }}
+      style={{ left: Math.min(left, end - shown), width: shown, zIndex: over ? 1 : undefined }}
       aria-label={[t.clipName(app, time), state].filter(Boolean).join(', ')}
       disabled={clip.missing}
       onClick={() => openClip(clip)}
@@ -101,11 +143,11 @@ function Card({ clip, left, room }: { clip: Clip; left: number; room: number }) 
       onBlur={() => setOver(false)}
     >
       <Thumbnail clip={clip} playing={over} />
-      {visible >= TIME_ROOM && (
-        <span className="clip-text" style={{ width: visible }}>
+      {shown >= TIME_ROOM && (
+        <span className="clip-text">
           <span>
             <b>{time}</b>
-            {state && visible >= BADGE_ROOM && (
+            {state && shown >= BADGE_ROOM && (
               <span className={clip.favorite && !clip.missing ? 'badge success' : 'badge'}>{state}</span>
             )}
           </span>

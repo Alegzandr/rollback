@@ -14,6 +14,8 @@ const ENGINE_MS = 400;
 /** Changes of the page, such as a moving selection, are sent together. */
 const REMEMBER_MS = 1000;
 
+/** Same height as the bar at the top of the page. */
+const TOP_BAR = 56;
 const PAGE_COLOR = { light: '#F7F8FA', dark: '#0E0F12' };
 const TEXT_COLOR = { light: '#14161A', dark: '#ECEEF1' };
 const theme = () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
@@ -107,7 +109,7 @@ function run(): void {
   const paintControls = () => {
     if (process.platform === 'linux') return;
     // The buttons of Windows, over the header of the page.
-    window?.setTitleBarOverlay({ color: '#00000000', symbolColor: TEXT_COLOR[theme()], height: 40 });
+    window?.setTitleBarOverlay({ color: '#00000000', symbolColor: TEXT_COLOR[theme()], height: TOP_BAR });
   };
 
   app.whenReady().then(() => {
@@ -130,7 +132,7 @@ function run(): void {
       title: 'Rollback',
       backgroundColor: PAGE_COLOR[theme()],
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#00000000', symbolColor: TEXT_COLOR[theme()], height: 40 },
+      titleBarOverlay: { color: '#00000000', symbolColor: TEXT_COLOR[theme()], height: TOP_BAR },
       webPreferences: {
         preload: path.join(app.getAppPath(), 'dist', 'preload.cjs'),
         sandbox: true,

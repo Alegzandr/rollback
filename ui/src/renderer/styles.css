@@ -145,26 +145,30 @@ svg {
 /* Shell */
 .shell {
   display: flex;
+  flex-direction: column;
   height: 100%;
 }
-.sidebar {
+.top-bar {
   flex: none;
   display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-  width: 220px;
-  padding: var(--s4) var(--s3);
+  align-items: center;
+  height: 56px;
+  /* The buttons of Windows are over the end of the bar. */
+  padding: 0 calc(100vw - env(titlebar-area-width, calc(100vw - 138px)) + var(--s5)) 0 var(--s6);
   background: var(--surface);
-  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
   app-region: drag;
+}
+.top-bar nav {
+  display: flex;
+  gap: var(--s1);
+  height: 100%;
+  margin-left: var(--s6);
 }
 .logo {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  height: 24px;
-  margin-bottom: 20px;
-  padding: 0 var(--s2);
 }
 /* On a light background the logo is in a single color. */
 .logo-first {
@@ -174,49 +178,49 @@ svg {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--s3);
-  height: 36px;
-  padding: 0 var(--s3);
+  gap: var(--s2);
+  height: 100%;
+  padding: 0 var(--s4);
   border: 0;
-  border-radius: var(--radius);
   background: transparent;
-  text-align: left;
+  font-weight: 500;
+  color: var(--text-muted);
+  transition: color 120ms ease-out;
   app-region: no-drag;
 }
-.entry:hover {
-  background: var(--surface-muted);
+.entry:hover,
+.entry[aria-current] {
+  color: var(--text);
 }
 .entry[aria-current] {
-  background: var(--accent-soft);
   font-weight: 600;
 }
-.entry[aria-current]::before {
+.entry[aria-current]::after {
   content: '';
   position: absolute;
-  inset: var(--s2) auto var(--s2) 0;
-  width: 3px;
-  border-radius: 2px;
+  inset: auto var(--s4) 0;
+  height: 3px;
   background: var(--accent);
 }
-.entry .muted {
+.entry:focus-visible {
+  outline-offset: -4px;
+}
+.count {
+  font-size: 12px;
   font-weight: 400;
+  color: var(--text-muted);
 }
 .space {
-  margin-top: auto;
-  padding: 0 var(--s3) var(--s2);
+  margin-left: auto;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-muted);
 }
-.space > div:first-child {
-  display: flex;
-  justify-content: space-between;
-}
 .gauge {
   height: 4px;
-  margin-top: var(--s2);
+  margin-top: var(--s1);
   border-radius: 2px;
-  background: var(--surface-muted);
+  background: var(--border);
   overflow: hidden;
 }
 .gauge > div {
@@ -232,26 +236,18 @@ svg {
 }
 .content {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-}
-.titlebar {
-  flex: none;
-  height: 40px;
-  app-region: drag;
 }
 .page-header {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s3);
   height: 36px;
-  margin-bottom: var(--s4);
+  margin: 20px 0 var(--s4);
   padding: 0 var(--s6);
-}
-.page-header h1 {
-  flex: 1;
 }
 .card {
   background: var(--surface);
@@ -499,11 +495,11 @@ dialog .danger {
 .dialog-buttons > :first-child {
   margin-right: auto;
 }
-.loading > div {
+.loading {
   display: flex;
-  height: 160px;
-  padding: var(--s3) var(--s4);
-  border-bottom: 1px solid var(--border);
+  gap: var(--s1);
+  height: 320px;
+  flex: none !important;
 }
 .bone {
   border-radius: var(--radius-sm);
@@ -518,6 +514,16 @@ dialog .danger {
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   overflow: hidden;
+}
+/* Always in the shape of the clip: what is narrower only shows its middle. */
+.thumbnail-picture {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  min-width: 100%;
+  aspect-ratio: 16 / 9;
+  transform: translateX(-50%);
 }
 .thumbnail img,
 .thumbnail video {
@@ -544,34 +550,126 @@ dialog .danger {
   color: var(--text-muted);
 }
 
-/* Timeline view */
-.timeline {
+/* The reel: the most recent day */
+.reel {
+  --point: 14px;
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  align-items: flex-start;
+  padding-bottom: var(--s5);
+}
+.slice,
+.latest-picture {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.slice,
+.latest {
+  flex: none;
+  min-width: 0;
+  transition: width 180ms ease-out;
+}
+.slice + .slice,
+.slice + .latest {
+  margin-left: calc(var(--s1) - var(--point));
+}
+.reel .thumbnail {
+  height: var(--reel);
+  aspect-ratio: auto;
+  border-radius: 0;
+  clip-path: polygon(
+    var(--point) 0,
+    100% 0,
+    calc(100% - var(--point)) 50%,
+    100% 100%,
+    var(--point) 100%,
+    0 50%
+  );
+}
+.slice:first-child .thumbnail {
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--point)) 50%, 100% 100%, 0 100%);
+}
+.latest .thumbnail {
+  clip-path: polygon(var(--point) 0, 100% 0, 100% 100%, var(--point) 100%, 0 50%);
+}
+.latest-picture {
+  width: 100%;
+}
+.slice-text {
+  display: block;
+  padding: var(--s3) var(--point) 0;
+}
+.slice:first-child .slice-text {
+  padding-left: 0;
+}
+.slice b {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.slice .muted {
+  display: block;
+}
+.latest-text {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) 0 0 var(--point);
+}
+.latest-text .key-figure {
+  margin-right: var(--s2);
+}
+.reel.alone .thumbnail {
+  width: calc(var(--reel) * 16 / 9);
+  clip-path: none;
+}
+.reel.alone .latest-text {
+  padding-left: 0;
+  width: calc(var(--reel) * 16 / 9);
+}
+.slice:focus-visible .thumbnail,
+.latest-picture:focus-visible .thumbnail {
+  opacity: 0.8;
+}
+
+/* Timeline view */
+.content > .timeline {
+  margin: 0;
+  overflow-y: scroll;
+  /* With the scroll bar, as wide as the header. */
+  padding: 0 22px 0 var(--s6);
 }
 .hours {
-  position: relative;
-  flex: 1;
-  height: 16px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 36px;
+  margin: 0 -22px 0 calc(-1 * var(--s6));
+  background: var(--canvas);
+  font-size: 12px;
+  line-height: 36px;
+  color: var(--text-muted);
 }
 .hours span {
   position: absolute;
+  margin-left: var(--s6);
   white-space: nowrap;
+}
+.days {
+  position: relative;
 }
 .day {
   position: absolute;
   left: 0;
   right: 0;
   display: flex;
-  padding: 0 var(--s4);
-  border-bottom: 1px solid var(--border);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
 }
 .day h2 {
   flex: none;
-  padding-top: var(--s3);
-  font-size: 13px;
-  line-height: 20px;
 }
 .day h2 .muted {
   display: block;
@@ -581,33 +679,22 @@ dialog .danger {
   position: relative;
   flex: 1;
 }
-.hour-line {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--border);
-}
 .clip {
   position: absolute;
-  top: var(--s3);
-  width: 160px;
+  top: 0;
   padding: 0;
   border: 0;
   background: none;
   text-align: left;
 }
 .clip .thumbnail {
-  box-shadow: 0 0 0 2px var(--surface);
-}
-.clip:focus-visible {
-  outline-offset: 0;
-  border-radius: var(--radius-sm);
+  height: var(--picture);
+  width: 100%;
+  aspect-ratio: auto;
 }
 .clip-text {
   display: block;
-  margin-top: var(--s1);
-  background: var(--surface);
+  padding-top: var(--s1);
 }
 .clip-text > span:first-child {
   display: flex;
@@ -794,7 +881,7 @@ aside {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s3);
   height: 56px;
   /* The buttons of Windows are over the end of the header. */
   padding: 0 calc(100vw - env(titlebar-area-width, calc(100vw - 138px)) + var(--s3)) 0 20px;
@@ -802,9 +889,10 @@ aside {
   border-bottom: 1px solid var(--border);
   app-region: drag;
 }
-.recut > header [role='status'] {
-  padding-right: var(--s2);
-  text-align: right;
+.workbench {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 .stage {
   position: relative;
@@ -866,9 +954,102 @@ aside {
   position: absolute;
   background: #000;
 }
+.export-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 304px;
+  padding: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+.destinations {
+  padding: var(--s2) 0;
+}
+.destinations button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  transition: background-color 120ms ease-out;
+}
+.destinations button:hover {
+  background: var(--surface-muted);
+}
+.destinations button[aria-pressed='true'] {
+  background: var(--surface-muted);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.destinations button:focus-visible {
+  outline-offset: -2px;
+}
+.destinations .name {
+  display: block;
+  font-weight: 500;
+}
+.destinations [aria-pressed='true'] .name {
+  font-weight: 600;
+}
+.destinations .muted {
+  display: block;
+  white-space: pre;
+}
+.destinations .figure {
+  color: var(--text-muted);
+}
+.destinations [aria-pressed='true'] .figure {
+  font-weight: 600;
+  color: var(--text);
+}
+.refused {
+  color: var(--danger);
+}
+.sounds {
+  padding: var(--s3) 20px var(--s3) var(--s3);
+  border-top: 1px solid var(--border);
+}
+.sound {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+.sound .label {
+  width: 68px;
+  margin-left: var(--s1);
+}
+.sound input {
+  flex: 1;
+  min-width: 0;
+}
+.sound .muted {
+  width: 48px;
+  text-align: right;
+}
+.export {
+  padding: var(--s4) 20px;
+}
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: var(--s4);
+}
+.progress .gauge {
+  width: 100%;
+}
+.progress .gauge > div {
+  background: var(--accent);
+}
 .editor {
   flex: none;
-  padding: var(--s4) var(--s6);
+  min-height: 256px;
+  padding: var(--s4) var(--s6) var(--s4);
   background: var(--surface);
   border-top: 1px solid var(--border);
 }
@@ -878,11 +1059,32 @@ aside {
   gap: var(--s2);
   margin-bottom: var(--s3);
 }
-.tools .key-figure {
-  width: 136px;
+.tools-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
 }
-.tools .segments {
-  margin-left: auto;
+.tools-side.end {
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+.play {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+}
+.icon-button.play:hover {
+  background: var(--border);
+}
+kbd {
+  min-width: 20px;
+  padding: 0 var(--s1);
+  border-radius: 4px;
+  background: var(--surface-muted);
+  font: 500 11px/20px Oxanium, 'Segoe UI', sans-serif;
+  text-align: center;
+  color: var(--text-muted);
 }
 .ticks {
   position: relative;
@@ -914,33 +1116,6 @@ aside {
   cursor: pointer;
   touch-action: none;
 }
-.sounds {
-  display: flex;
-  align-items: center;
-  gap: var(--s6);
-  margin: var(--s2) 0 0 calc(-1 * var(--s2));
-}
-.sound {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  color: var(--text-muted);
-}
-.sound input {
-  width: 144px;
-}
-.sound .muted {
-  width: 48px;
-  text-align: right;
-}
-.outcome {
-  flex: 1;
-  text-align: right;
-}
-.outcome.refused {
-  color: var(--danger);
-}
-
 @media (prefers-color-scheme: dark) {
   .logo-first {
     fill: var(--accent);
