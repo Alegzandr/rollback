@@ -21,7 +21,7 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 - **Clips narrower than 16:9** (4:3, 5:4, 16:10 desktops): the app always shows them stretched to 16:9, in playback, thumbnails and hover preview. Clips in 16:9 or wider are never stretched. The engine already records at the desktop resolution, so a game in 4:3 on a 16:9 desktop needs nothing here.
 - **Going back**: on these clips only, the re-cut screen has a "Stretch to 16:9" button, on by default. Turning it off shows the original format, which matters on native 16:10 screens such as many laptops. The choice is remembered for clips of the same size, so it is made only once. Nothing in the settings. Ignore differences under 2%, because sizes such as 1360 x 768 are 16:9 in practice.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
-- **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, frame rate, resolution and maximum space. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
+- **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, clips folder, frame rate, resolution and maximum space. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
 - **Sidebar**: Clips, Favorites, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
 - **States**: empty, loading, error and success are covered on every screen.
 - **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Oxanium font, bundled. Dark or light theme, following Windows, with no setting.
@@ -47,6 +47,8 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 | Export | Exporter |
 | Recenter | Recentrer |
 | Open folder | Ouvrir le dossier |
+| Clips folder | Dossier des clips |
+| Missing | Introuvable |
 | Trim | Couper |
 | Start here | Début ici |
 | End here | Fin ici |
@@ -151,13 +153,35 @@ RAM: add up all the Electron processes.
 - Short, and only on position and opacity.
 - No looping animation, no full-screen blur.
 
+## Clips folder
+
+- Default: `Rollback` in the Windows Videos folder. The user can pick another one with the Windows folder picker, and the setting shows the free space on that disk.
+- If the user picks the root of a disk, create a `Rollback` folder in it. If Rollback cannot write there, say so and keep the previous folder.
+- The change applies to the next clip. Older clips are not moved, and stay in the gallery with the others.
+- Rollback only counts, shows and cleans the files it created. Other videos in the same folder are never touched.
+
+### Clips on several disks
+
+- One single limit for all of them, as in the settings. Cleanup follows the same order everywhere, and each clip goes to the recycle bin of its own disk.
+- Free space (the 5 GB reserve and the 20 GB warning) is checked on the disk of the current folder, because this is where the next clip goes.
+- If the user never changed the limit, compute the default again for the new disk, but never below the space already used. A limit chosen by the user does not change.
+
+### When the folder cannot be reached
+
+For example an unplugged external disk.
+
+- Never lose a clip: save it in the default folder, with the usual confirmation sound. If that fails too, play the failure sound.
+- The gallery shows a banner with the missing folder, where clips go in the meantime, and a button to change the folder. Nothing on screen during a game.
+- Clips from the missing disk stay in the gallery, dimmed and marked "Missing". They cannot be played or exported, do not count in the limit, and are never cleaned or removed from the library.
+- As soon as the folder is back, use it again without asking. Clips saved in the meantime stay where they are.
+
 ## Automatic cleanup
 
 - A single rule: a maximum space, in GB or TB. No rule in days.
 - Default: 10% of the disk that holds the clips, between 25 GB and 200 GB. A 1 TB disk gives 100 GB, about 90 clips of 5 minutes. The floor keeps around twenty clips on a small disk, and the ceiling avoids filling a large one with clips nobody will watch again.
 - The user can change this limit, up to the size of the disk, with an estimate of the number of clips.
 - If the disk is already nearly full at first launch, lower this default so that 20 GB stay free.
-- The limit only counts the clips folder, exports included. A clip and its exports are one item: they are counted, protected and removed together.
+- The limit counts every clip in the library, exports included, whatever the folder or disk. A clip and its exports are one item: they are counted, protected and removed together.
 - No cleanup during a game.
 
 ### What leaves first
