@@ -62,8 +62,9 @@ jobs:
       - name: Check that the OBS files are the signed originals
         shell: pwsh
         run: |
-          $files = Get-ChildItem package -Recurse -Include obs.dll, graphics-hook*.dll, inject-helper*.exe
-          $signatures = $files | Get-AuthenticodeSignature
+          $hook = "package/data/obs-plugins/win-capture"
+          $signatures = Get-Item package/obs.dll, $hook/graphics-hook*.dll, $hook/inject-helper*.exe |
+            Get-AuthenticodeSignature
           $signatures | Format-List Path, Status, @{ n = "Signer"; e = { $_.SignerCertificate.Subject } }
           if ($signatures.Count -ne 5 -or ($signatures.Status -ne "Valid")) { exit 1 }
       # OBS Studio registers its hook as a Vulkan layer, which every Vulkan game then loads.
