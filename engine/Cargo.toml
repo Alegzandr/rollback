@@ -1,0 +1,44 @@
+[package]
+name = "rollback-clips"
+version = "0.1.0"
+edition = "2024"
+description = "Rollback's clipping engine"
+# Required by OBS and libobs-rs, both under the GPL.
+license = "GPL-3.0-or-later"
+publish = false
+
+# libobs-rs is pinned to exact versions, published from commit
+# 96e7df246713939746b620d7a71a61aa071f7d6a of libobs-rs/libobs-rs.
+# They target OBS 32.1.0, which libobs-bootstrapper installs on first launch.
+[target.'cfg(windows)'.dependencies]
+anyhow = "1"
+chrono = "0.4"
+libobs-bootstrapper = "=0.5.0"
+libobs-simple = { version = "=9.0.1", default-features = false, features = ["enable_runtime"] }
+# Without the default "dialog_crash_handler" feature: no window may ever cover a game.
+libobs-wrapper = { version = "=10.0.2", default-features = false, features = ["enable_runtime", "logging_crash_handler"] }
+log = "0.4"
+simplelog = "0.12"
+tokio = { version = "1", default-features = false, features = ["rt"] }
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Devices_Display",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+libobs-bootstrapper = "=0.5.0"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
