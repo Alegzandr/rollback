@@ -6,7 +6,7 @@ Display name: Rollback. Repository, package and executable name: `rollback-clips
 
 A Windows executable in Rust, with no interface, that always keeps the last few minutes of the screen in memory. A keyboard shortcut saves them to a file.
 
-It must work on the desktop and in any game, from the first launch, with no scene to set up and without OBS installed. Everything is automatic. Only choices that are useful to a player can be changed. Technical choices, such as the codec and HDR, are made by Rollback and are not offered as settings.
+It must work on the desktop and in any game, from the first launch, with no scene to set up and without OBS installed. Good defaults come first: Rollback picks them for this PC instead of asking the user. Nothing is asked at first launch, and Rollback must be right for most players without ever opening the settings. Only choices that are useful to a player can be changed. Technical choices, such as the codec and HDR, are made by Rollback and are not offered as settings.
 
 This step is there to validate the capture and how light it is. Nothing else.
 
@@ -30,7 +30,7 @@ One `config.toml` file, created with the default values and reloaded live. The f
 | Setting | Default | Other values |
 |---|---|---|
 | Shortcut | F8 | Single key, or combination with Ctrl, Alt, Shift, Win |
-| Clip length | 5 min | From 15 s to the maximum the RAM allows |
+| Clip length | 5 min, or less if the RAM limit does not allow it | From 15 s to the maximum the RAM allows |
 | Resolution | Native | Any lower resolution |
 | Frames per second | Auto | Any value up to the screen refresh rate |
 
