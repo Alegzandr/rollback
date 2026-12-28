@@ -95,6 +95,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 - Nothing displayed over the game: no overlay, no popup, no Windows notification.
 - The buffer keeps running during and after the save.
 - MP4 file in a `Rollback` folder inside the Windows Videos folder, named `YYYY-MM-DD_HH-MM-SS_application.mp4`, with the name of the foreground application.
+- Hybrid MP4, so that a crash or power cut during the write leaves a readable file. OBS's own hybrid MP4 output cannot save the replay buffer, which goes through FFmpeg, so use FFmpeg's `movflags=hybrid_fragmented` through the buffer's `muxer_settings`. If it does not survive a cut in the middle of a real save, record in MKV and export in MP4.
 
 ### Robustness
 - Recover on its own after sleep, a resolution change, an unplugged screen or a graphics driver restart.
