@@ -1,0 +1,69 @@
+name: engine
+
+on:
+  pull_request:
+    paths: ["engine/**", ".github/workflows/engine.yml"]
+  push:
+    branches: [main]
+    paths: ["engine/**", ".github/workflows/engine.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: engine
+        shell: bash
+    env:
+      OUT: target/x86_64-pc-windows-msvc/release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          mkdir -p package
+          cp "$OUT/rollback-clips.exe" package/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rollback-clips
+          path: engine/package
+          if-no-files-found: error
+
+      # The runner has no GPU: this proves the OBS download, the capture and the MP4, not performance.
+      - name: Record the runner's screen
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./package/rollback-clips.exe --duration 5 --delay 0 < /dev/null
+      - name: Check the recordings
+        run: |
+          choco install ffmpeg -y --no-progress > /dev/null
+          videos="$(cygpath "$USERPROFILE")/Videos/Rollback"
+          count=0
+          for file in "$videos"/*.mp4; do
+            count=$((count + 1))
+            echo "== $file"
+            ffprobe -v error -count_frames -show_entries \
+              stream=codec_name,width,height,avg_frame_rate,nb_read_frames,duration,color_space -of default=nw=1 "$file"
+            ffmpeg -hide_banner -v info -i "$file" -vf blackdetect=d=1,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=- -an -f null - 2>&1 \
+              | grep -E "black_start|YAVG" | uniq -c | tail -5
+            ffmpeg -v error -y -ss 2 -i "$file" -frames:v 1 "${file%.mp4}.png"
+          done
+          test "$count" -eq 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runner-recordings
+          path: |
+            ~/Videos/Rollback
+            ~/AppData/Local/Rollback/logs
