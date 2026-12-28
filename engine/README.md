@@ -15,6 +15,8 @@ Windows executable that records the screen through OBS's library. It is being bu
 
 Windows itself watches for the shortcut, so it works in fullscreen. While another program uses it, Rollback says so in the log with a failure sound, and takes it back once it is free. F12 is reserved by Windows.
 
+Not verified: the shortcut while a program run as administrator is in front. The CI cannot tell, as Windows also ignores the keys that a test sends across these levels.
+
 ### Games at another resolution
 
 Clips always have the size of the desktop. A game that runs at another resolution is stretched to it, as on the screen. On an ultrawide desktop it gets black bars instead.

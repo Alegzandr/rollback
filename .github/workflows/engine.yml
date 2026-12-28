@@ -59,9 +59,6 @@ jobs:
       - name: Cut a clip while it is written
         if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh cut
-      - name: Use the shortcut over a program run as administrator
-        if: ${{ !cancelled() }}
-        run: ../.github/engine-test.sh administrator
       - name: Check that the OBS files are the signed originals
         shell: pwsh
         run: |
