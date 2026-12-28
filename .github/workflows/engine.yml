@@ -49,9 +49,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          # Something to find in the foreground.
-          notepad &
-          sleep 3
+          # A borderless window that keeps changing, to find in the foreground.
+          powershell -NoProfile -File ../.github/moving-window.ps1 &
+          sleep 5
           ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
       - name: Check that OBS used every capture method
         run: |
@@ -61,6 +61,10 @@ jobs:
           grep -q "method: WGC" "$log"
           grep -q "method chosen: WGC" "$log"
           grep -q "method chosen: BitBlt" "$log"
+      - name: Check that the engine saw the picture move
+        run: |
+          log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/engine.log"
+          ! grep -E "black picture|frozen picture|no frame" "$log"
       - name: Check the recordings
         run: |
           choco install ffmpeg -y --no-progress > /dev/null
