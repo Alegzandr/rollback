@@ -17,7 +17,8 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 - The last view chosen is remembered. "Kept" is an entry in the sidebar and filters both views.
 - **Re-cut**: a single timeline, F8 on the right, more and more precise as it gets closer to F8. Suggested selection: the last 30 seconds. "Start here" and "End here" buttons and 0.1 s steps, because the timeline is not very precise far from F8.
 - **4:3 clips**: the engine already stretches them to 16:9 when the player saw them that way. In case it got it wrong, the re-cut screen shows a single "Stretch to 16:9" button, on or off, only on 4:3 clips recorded on a 16:9 screen. It applies to playback, Keep and Share. A correction is remembered for that game. Nothing in the settings, and never on an ultrawide screen.
-- **Settings**: only choices that are useful to a player. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
+- **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
+- **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, frame rate, resolution and maximum space. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
 - **Sidebar**: Clips, Kept, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
 - **States**: empty, loading, error and success are covered on every screen.
 - **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Oxanium font, bundled. Dark or light theme, following Windows, with no setting.
@@ -116,9 +117,11 @@ RAM: add up all the Electron processes.
 
 ## Automatic cleanup
 
-- The user sets the maximum space and the delay before deletion (7 days by default), with an estimate of the number of clips.
-- A clip that was never kept, trimmed or shared goes to the Windows recycle bin once this delay has passed.
-- If the maximum space is reached, the oldest clips that are not kept go first.
+- A single rule: a maximum space, in GB or TB. No rule in days.
+- Default: 10% of the disk that holds the clips, between 25 GB and 200 GB. A 1 TB disk gives 100 GB, about 90 clips of 5 minutes. The floor keeps around twenty clips on a small disk, and the ceiling avoids filling a large one with clips nobody will watch again.
+- The user can change this limit, up to the size of the disk, with an estimate of the number of clips.
+- Whatever the limit, always leave at least 20 GB free on the disk. Cleanup starts earlier if needed.
+- When the limit is reached, the oldest clips that are not kept go first, to the Windows recycle bin.
 - A kept clip is never deleted. If kept clips fill the space on their own, show a warning in the interface.
 - No cleanup during a game.
 
