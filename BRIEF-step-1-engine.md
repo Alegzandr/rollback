@@ -94,6 +94,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 - A sound confirms that the file is really written, a different sound signals a failure.
 - Nothing displayed over the game: no overlay, no popup, no Windows notification.
 - The buffer keeps running during and after the save.
+- Always keep 5 GB free on the disk. If the clip would go below, do not write it and play the failure sound. Saving works again by itself as soon as there is room.
 - MP4 file in a `Rollback` folder inside the Windows Videos folder, named `YYYY-MM-DD_HH-MM-SS_application.mp4`, with the name of the foreground application.
 - Hybrid MP4, so that a crash or power cut during the write leaves a readable file. OBS's own hybrid MP4 output cannot save the replay buffer, which goes through FFmpeg, so use FFmpeg's `movflags=hybrid_fragmented` through the buffer's `muxer_settings`. If it does not survive a cut in the middle of a real save, record in MKV and export in MP4.
 

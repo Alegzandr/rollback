@@ -14,14 +14,14 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 
 - **Gallery, Timeline view (default)**: one row per day, each clip placed at its time. A day runs from 6 AM to 6 AM, so that an evening is not split. The scale adapts to the times of the clips shown. When two clips overlap, the most recent one is in front.
 - **Gallery, List view**: to find older clips. List by day with length, size and status, shortcuts by month, preview on the right.
-- The last view chosen is remembered. "Kept" is an entry in the sidebar and filters both views.
+- The last view chosen is remembered. "Favorites" is an entry in the sidebar and filters both views.
 - **Re-cut**: a single timeline, F8 on the right, more and more precise as it gets closer to F8. Suggested selection: the last 30 seconds. "Start here" and "End here" buttons and 0.1 s steps, because the timeline is not very precise far from F8.
-- **Re-cut buttons**: no Share button. "Export" (primary action) creates the file for the chosen destination, then opens its folder with the file selected. "Keep" protects the clip from cleanup, on or off. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
+- **Re-cut buttons**: no Share button. "Export" (primary action) creates the file for the chosen destination, then opens its folder with the file selected. "Favorite", a star, protects the clip from cleanup, on or off. The same star is in the List view preview. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
 - **Destinations**: Original, Discord, YouTube, X, and "TikTok, Reels, Shorts". See "Exports".
 - **4:3 clips**: the engine already stretches them to 16:9 when the player saw them that way. In case it got it wrong, the re-cut screen shows a single "Stretch to 16:9" button, on or off, only on 4:3 clips recorded on a 16:9 screen. It applies to playback and to every export. A correction is remembered for the same captured resolution on the same screen, so no game has to be identified. Nothing in the settings, and never on an ultrawide screen.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
 - **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, frame rate, resolution and maximum space. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
-- **Sidebar**: Clips, Kept, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
+- **Sidebar**: Clips, Favorites, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
 - **States**: empty, loading, error and success are covered on every screen.
 - **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Oxanium font, bundled. Dark or light theme, following Windows, with no setting.
 - **Logo**: SVG files in `brand/logo/`. The ROLLBACK name is a drawing, never typed in a font. Below 48 px, use the version without the cuts.
@@ -37,11 +37,12 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 | English | French |
 |---|---|
 | Clips | Clips |
-| Kept | Gardés |
+| Favorites | Favoris |
 | Settings | Réglages |
 | Timeline | Frise |
 | List | Liste |
-| Keep | Garder |
+| Favorite | Favori |
+| Edited | Monté |
 | Export | Exporter |
 | Recenter | Recentrer |
 | Open folder | Ouvrir le dossier |
@@ -65,7 +66,7 @@ The user picks a destination by its name, and Rollback decides everything else. 
 - Every destination except Original: H.264, SDR, both audio tracks mixed at the chosen volumes.
 - Show the format and the estimated size before exporting. If the selection is too long, say so with the limit, and do not export.
 - These limits were read on the official pages on 2026-12-28, for free accounts. They change (Discord went from 10 to 20 MB in August 2026), so keep them in a single table in the code.
-- Exports go to an `Exports` folder inside the clips folder. They do not count in the maximum space and are never cleaned up.
+- Exports go to an `Exports` folder inside the clips folder. They count in the maximum space, and leave with the clip they come from. A clip is "edited" once it has been exported, to any destination.
 - AV1 stays first for recording, by choice. Original keeps that codec, and Premiere does not open AV1: these users have to convert the file themselves.
 
 ### Vertical framing
@@ -155,11 +156,33 @@ RAM: add up all the Electron processes.
 - Default: 10% of the disk that holds the clips, between 25 GB and 200 GB. A 1 TB disk gives 100 GB, about 90 clips of 5 minutes. The floor keeps around twenty clips on a small disk, and the ceiling avoids filling a large one with clips nobody will watch again.
 - The user can change this limit, up to the size of the disk, with an estimate of the number of clips.
 - If the disk is already nearly full at first launch, lower this default so that 20 GB stay free.
-- When the limit is reached, the oldest clips that are not kept go first, to the Windows recycle bin, where they can still be recovered.
-- The limit only counts the clips folder. A clip in the recycle bin still takes up disk space until the bin is emptied, so never send more clips there because the disk itself is low on space: it would free nothing.
-- If less than 20 GB are free on the disk, show a warning in the interface that suggests emptying the recycle bin.
-- A kept clip is never deleted. If kept clips fill the space on their own, show a warning in the interface.
+- The limit only counts the clips folder, exports included. A clip and its exports are one item: they are counted, protected and removed together.
 - No cleanup during a game.
+
+### What leaves first
+
+1. Clips that were never exported, from oldest to newest.
+2. Edited clips, from oldest to newest.
+3. Favorites never leave.
+
+- The most recent clips that are not favorites are left alone, up to 10% of the limit. Otherwise, once favorites and edited clips fill the limit, each new clip would leave as soon as it is saved.
+- Everything goes to the Windows recycle bin, where it can still be recovered. If Windows cannot put a file there, keep the file and show a warning. Never delete it permanently.
+
+### When favorites fill the limit
+
+1. **Paused**: favorites take more than 90% of the limit. Cleanup stops, and nothing is deleted. New clips are still saved, above the limit.
+2. **Warning**: a banner in the gallery says how much space favorites take and opens them, and the space used turns orange in the sidebar. Nothing on screen and no extra sound during a game.
+3. **Back to normal**: as soon as favorites are at 90% or less, because some were removed or the limit was raised, cleanup resumes by itself.
+4. **Catching up**: whenever the total is above the limit, each new save sends at most twice its own size to the recycle bin, and always at least one clip. The excess shrinks little by little, and clips saved during the pause do not disappear all at once.
+
+- While catching up, the gallery says how many clips are above the limit, with a "Clean now" button. It shows the number of clips and their size before doing it. Lowering the limit in the settings follows the same path.
+
+### When the disk is full
+
+- Always keep 5 GB free. Before each save, check that the free space reported by Windows, minus the size of the clip, stays above this reserve. The same check applies to exports.
+- Below it, the clip is not saved: failure sound, and a banner in the gallery with the reason. The buffer keeps running, and saving works again by itself as soon as there is room.
+- A clip in the recycle bin still takes up disk space until the bin is emptied. Never count it as freed space, and never send more clips there because the disk itself is low: it would free nothing.
+- If less than 20 GB are free, show a warning in the gallery that suggests emptying the recycle bin, before saving stops.
 
 ## Transparency
 
