@@ -12,7 +12,8 @@ export function date(time: number, options: Intl.DateTimeFormatOptions): string 
   return formatter.format(time);
 }
 
-export const clock = (time: number) => date(time, { hour: '2-digit', minute: '2-digit' });
+/** "23:42", or "11:42 PM". */
+export const clock = (time: number) => date(time, { hour: french ? '2-digit' : 'numeric', minute: '2-digit' });
 
 const numbers = [0, 1].map(
   (digits) => new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }),

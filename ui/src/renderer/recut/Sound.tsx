@@ -1,5 +1,6 @@
 import { useId, useRef } from 'react';
 import { percent } from '../format.ts';
+import { Range } from '../Range.tsx';
 import { Icon, type IconName } from '../Icon.tsx';
 import { t } from '../text.ts';
 
@@ -31,14 +32,7 @@ export function Sound({ label, icon, mutedIcon, volume, onChange }: Props) {
       <label className="label" htmlFor={id}>
         {label}
       </label>
-      <input
-        id={id}
-        type="range"
-        min={0}
-        max={100}
-        value={Math.round(volume * 100)}
-        onChange={(event) => onChange(event.target.valueAsNumber / 100)}
-      />
+      <Range id={id} max={100} value={Math.round(volume * 100)} onValue={(value) => onChange(value / 100)} />
       <span className="muted">{muted ? t.muted : percent(volume)}</span>
     </div>
   );

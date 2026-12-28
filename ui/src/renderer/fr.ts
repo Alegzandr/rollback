@@ -1,7 +1,7 @@
 // Every text of the interface in French.
 
 import type { Texts } from './en.ts';
-import { date, duration, exact, gigabytes, percent, size } from './format.ts';
+import { duration, exact, gigabytes, percent, size } from './format.ts';
 
 const clips = (count: number) => (count < 2 ? `${count} clip` : `${count} clips`);
 
@@ -161,5 +161,4 @@ export const fr: Texts = {
     `Environ ${count} clips de ${duration(seconds)}. Au-delà, les clips non montés partent en premier. Jamais tes favoris.`,
   settingFailed: 'Ce réglage n’a pas pu être enregistré.',
 
-  dayName: (time) => date(time, { weekday: 'long', day: 'numeric' }),
 };

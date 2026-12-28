@@ -1,7 +1,7 @@
 // One window. Closing or minimizing it ends every process: the engine keeps recording, and its
 // tray icon opens the interface again.
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import path from 'node:path';
 import type { Export, Memory, Snapshot } from '../shared/types.ts';
 import { Engine } from './engine.ts';
@@ -18,6 +18,15 @@ const PAGE_COLOR = { light: '#F7F8FA', dark: '#0E0F12' };
 const TEXT_COLOR = { light: '#14161A', dark: '#ECEEF1' };
 const theme = () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
 
+/** Some systems give names that dates and numbers cannot be written with. */
+const isLocale = (name: string) => {
+  try {
+    return Intl.getCanonicalLocales(name).length > 0;
+  } catch {
+    return false;
+  }
+};
+
 let window: BrowserWindow | null = null;
 let memory: Memory | null = null;
 let rememberTimer: NodeJS.Timeout | null = null;
@@ -26,6 +35,8 @@ let leaving = false;
 declareScheme();
 // Chromium warms up a second page in advance, for browsers. There will never be one here.
 app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,HardwareMediaKeyHandling');
+// Nothing here ever goes to the network.
+app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Its own data (caches) stays next to the engine's.
 if (process.env.LOCALAPPDATA) app.setPath('userData', path.join(process.env.LOCALAPPDATA, 'Rollback', 'interface'));
@@ -100,12 +111,15 @@ function run(): void {
   };
 
   app.whenReady().then(() => {
+    // Or Chromium downloads a dictionary.
+    session.defaultSession.setSpellCheckerLanguages([]);
+    session.defaultSession.setSpellCheckerEnabled(false);
     serveFiles(path.join(app.getAppPath(), 'dist', 'page'), engine);
     const language = app.getPreferredSystemLanguages()[0] ?? 'en-US';
     const french = language.toLowerCase().startsWith('fr');
     const formats = app.getSystemLocale();
     // Dates follow the language shown, in the user's own variant of it.
-    const locale = formats.startsWith(french ? 'fr' : 'en') ? formats : french ? 'fr-FR' : 'en-US';
+    const locale = formats.startsWith(french ? 'fr' : 'en') && isLocale(formats) ? formats : french ? 'fr-FR' : 'en-US';
 
     window = new BrowserWindow({
       width: 1280,
@@ -137,6 +151,11 @@ function run(): void {
       void leave();
     });
     window.on('minimize', leave);
+    window.on('closed', () => {
+      window = null;
+    });
+    // Its place is remembered by the engine: the same screen comes back.
+    window.webContents.on('render-process-gone', () => void leave());
     nativeTheme.on('updated', () => {
       window?.setBackgroundColor(PAGE_COLOR[theme()]);
       paintControls();

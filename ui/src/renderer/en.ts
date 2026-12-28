@@ -1,6 +1,6 @@
 // Every text of the interface in English. fr.ts has the same keys: a missing one fails the build.
 
-import { date, duration, exact, gigabytes, percent, size } from './format.ts';
+import { duration, exact, gigabytes, percent, size } from './format.ts';
 
 const clips = (count: number) => (count === 1 ? '1 clip' : `${count} clips`);
 
@@ -166,7 +166,6 @@ export const en = {
   settingFailed: 'This setting could not be saved.',
 
   // Dates
-  dayName: (time: number) => date(time, { weekday: 'long', day: 'numeric' }),
 };
 
 function ordinal(part: number): string {

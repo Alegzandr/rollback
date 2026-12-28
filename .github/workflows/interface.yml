@@ -1,0 +1,75 @@
+name: interface
+
+on:
+  pull_request:
+    paths: ["services/**", "ui/**", "packaging/ffmpeg.sh", ".github/workflows/interface.yml"]
+  push:
+    branches: [main]
+    paths: ["services/**", "ui/**", "packaging/ffmpeg.sh", ".github/workflows/interface.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interface-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # The system the tests of the pipe run on, and the cheapest one.
+  services:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  interface:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: The FFmpeg that is shipped
+        run: |
+          packaging/ffmpeg.sh "$RUNNER_TEMP/ffmpeg"
+          cygpath -w "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
+      - name: Services
+        working-directory: services
+        run: |
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+          cargo build --release --locked --example standalone
+      - name: Interface
+        working-directory: ui
+        run: |
+          npm ci
+          npm test
+          npm run package
+          du -sh out/interface
+      # No graphics card here: the behaviour is proven, and the budgets are only an order of size.
+      - name: Drive it like a player, and measure
+        working-directory: ui
+        run: |
+          node scripts/budgets.mjs out/interface/Rollback-UI.exe \
+            ../services/target/release/examples/standalone.exe budgets.md
+          cat budgets.md >> "$GITHUB_STEP_SUMMARY"
