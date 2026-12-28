@@ -16,7 +16,7 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 - **Gallery, List view**: to find older clips. List by day with length, size and status, shortcuts by month, preview on the right.
 - The last view chosen is remembered. "Kept" is an entry in the sidebar and filters both views.
 - **Re-cut**: a single timeline, F8 on the right, more and more precise as it gets closer to F8. Suggested selection: the last 30 seconds. "Start here" and "End here" buttons and 0.1 s steps, because the timeline is not very precise far from F8.
-- **Settings**: each row shows what Rollback chose, why, and lets the user change it.
+- **Settings**: only choices that are useful to a player. Each row shows what Rollback chose, why, and lets the user change it. No codec setting: it is too technical, the engine picks it.
 - **Sidebar**: Clips, Kept, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
 - **States**: empty, loading, error and success are covered on every screen.
 - **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Oxanium font, bundled. Dark or light theme, following Windows, with no setting.
