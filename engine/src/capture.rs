@@ -13,7 +13,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use libobs_bootstrapper::{ObsBootstrapper, ObsBootstrapperOptions, ObsBootstrapperResult};
 use libobs_simple::sources::windows::{
     GameCaptureSource, GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod,
-    ObsGameCaptureMode, ObsWindowPriority,
+    ObsGameCaptureMode, ObsHookRate, ObsWindowPriority,
 };
 use libobs_wrapper::{
     context::ObsContext,
@@ -39,13 +39,21 @@ use libobs_wrapper::{
 };
 
 use crate::{
+    encoders::{Codec, Encoder, candidates},
     exclusive::{Detector, is_excluded},
     gauge::Gauge,
     mp4,
     picture::{Picture, Watcher},
+    rate::Rate,
     system::{self, App, Screen},
 };
 
+/// OBS sends its hook once, then looks after 4 seconds, at the slow rate asked for here, whether
+/// the game loaded it. If not, it sends it again, forever. A game or its anti-cheat that refused
+/// it once must not be asked again, so Rollback looks just before.
+const HOOK_LOADED_AFTER: Duration = Duration::from_millis(3500);
+
+/// The hook is in, but gives no picture.
 const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -62,31 +70,22 @@ const SAVE_POLL: Duration = Duration::from_millis(50);
 static WATCHER: Mutex<Watcher> = Mutex::new(Watcher::new());
 static GAUGE: Mutex<Gauge> = Mutex::new(Gauge::new());
 
-/// An OBS 32.1.0 H.264 encoder and its constant quality settings.
-struct H264Encoder {
-    id: &'static str,
-    rate_control: &'static str,
-    quality_key: &'static str,
-    preset: Option<&'static str>,
-}
+/// Brightness that HDR clips announce. Windows and OBS assume the same of an unknown screen.
+const HDR_PEAK_NITS: f32 = 1000.0;
 
-/// Hardware first, CPU as a last resort. AV1 and HEVC come at step 4.
-const H264_ENCODERS: [H264Encoder; 4] = [
-    H264Encoder { id: "obs_nvenc_h264_tex", rate_control: "CQP", quality_key: "cqp", preset: None },
-    H264Encoder { id: "h264_texture_amf", rate_control: "CQP", quality_key: "cqp", preset: None },
-    H264Encoder { id: "obs_qsv11_v2", rate_control: "CQP", quality_key: "cqp", preset: None },
-    H264Encoder { id: "obs_x264", rate_control: "CRF", quality_key: "crf", preset: Some("veryfast") },
-];
-
-/// Temporary: quality gets tuned per codec, from measurements, at step 4.
+/// Between OBS's own "high" (23) and "indistinguishable" (16) recording qualities. Like OBS, the
+/// same for every codec: its encoders convert it to the scale of AV1.
 const QUALITY: i64 = 20;
+
+/// For an encoder to give its first picture. Those that look ahead keep half a second to themselves.
+const FIRST_PICTURE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What the clips are made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Format {
     pub width: u32,
     pub height: u32,
-    pub fps: u32,
+    pub rate: Rate,
 }
 
 /// How long the buffer is, and the memory it may use.
@@ -97,12 +96,13 @@ pub struct Limits {
 }
 
 /// Since the buffer started.
+#[derive(Clone, Copy, Default)]
 pub struct FrameCounts {
     pub rendered: u32,
-    /// Frames the GPU did not render in time.
-    pub lagged: u32,
-    /// Frames the encoder did not take in time.
-    pub skipped: u32,
+    /// Frames that the GPU did not render in time: the previous one shows twice.
+    pub late: u32,
+    /// Frames that the encoder had no time for.
+    pub refused: u32,
 }
 
 /// Downloads OBS next to the executable if missing. Call before any other use of OBS.
@@ -188,6 +188,14 @@ pub struct Options {
     pub watch_picture: bool,
     /// No CI machine has a screen that a game can take away.
     pub assume_exclusive: bool,
+    pub codec: Option<Codec>,
+}
+
+/// What the PC could do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Started {
+    pub encoder: &'static Encoder,
+    pub hdr: bool,
 }
 
 pub struct Recorder {
@@ -196,16 +204,17 @@ pub struct Recorder {
     monitor: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
     scene: ObsSceneRef,
     output: ObsOutputRef,
-    encoder: Option<&'static H264Encoder>,
+    encoder: Option<&'static Encoder>,
+    forced_codec: Option<Codec>,
     /// Frame counters of OBS when the buffer started.
     counted: (u32, u32, u32),
     watch_picture: bool,
     tracks: Vec<Track>,
     detector: Detector,
-    /// The last process game capture could not film, to log it only once.
+    /// The last process game capture could not film, never tried again.
     refused: Option<u32>,
     /// For the log: the process covering the screen, and whether the screen capture is empty.
-    last_state: Option<(Option<u32>, bool)>,
+    last_state: Option<(Option<u32>, bool, bool)>,
     screen: Screen,
     assume_exclusive: bool,
     context: ObsContext,
@@ -219,7 +228,7 @@ impl Recorder {
         let audio = ObsAudioInfo::new(ObsSamplesPerSecond::F48000, ObsSpeakerLayout::Stereo, 960, false);
 
         let mut context = StartupInfo::new()
-            .set_video_info(video_info(&screen, format))
+            .set_video_info(video_info(&screen, format, false))
             .set_audio_info(audio)
             .set_module_config_path(obs_path(config_dir)?)
             .set_logger(Box::new(FileLogger::from_file(&log_dir.join("obs.log"))?))
@@ -259,6 +268,7 @@ impl Recorder {
             scene,
             output,
             encoder: None,
+            forced_codec: options.codec,
             counted: (0, 0, 0),
             watch_picture: options.watch_picture,
             tracks,
@@ -274,13 +284,17 @@ impl Recorder {
     /// Adds the game capture while a game in exclusive fullscreen hides the screen, and removes
     /// it as soon as the game leaves. The buffer goes on. To be called several times per second.
     pub fn follow_game(&mut self) -> Result<()> {
-        let app = system::foreground_app().filter(|app| app.covers_screen && !app.is_shell());
+        let app = system::fullscreen_app();
+        let hidden = app.as_ref().is_some_and(|app| app.hidden);
         let empty = self.assume_exclusive || source_width(self.monitor.inner_source())? == 0;
         let id = app.as_ref().map(|app| app.process_id);
-        if self.last_state != Some((id, empty)) {
+        if self.last_state != Some((id, empty, hidden)) {
             let name = app.as_ref().map_or("none", |app| &app.executable);
             log::debug!("Fullscreen program: {name}, screen capture {}", if empty { "empty" } else { "working" });
-            self.last_state = Some((id, empty));
+            self.last_state = Some((id, empty, hidden));
+            if hidden {
+                log::warn!("{name} hides from captures, clips will not show it");
+            }
         }
         let exclusive = self.detector.update(Instant::now(), id, empty);
 
@@ -293,21 +307,27 @@ impl Recorder {
         }
 
         match (&mut self.game, app) {
-            (None, Some(app)) if exclusive => {
-                if !is_excluded(&app.executable) {
-                    self.game = Some(self.add_game(app)?);
-                } else if self.refused != id {
+            (None, Some(app)) if exclusive && self.refused != id => {
+                if app.hidden || is_excluded(&app.executable) {
                     log::warn!("{} is in exclusive fullscreen and refuses game capture", app.executable);
                     self.refused = id;
+                } else {
+                    // Windows's own opinion, which may confirm the diagnosis one day.
+                    log::info!("Windows calls this state {}", system::notification_state());
+                    self.game = Some(self.add_game(app)?);
                 }
             }
             (Some(game), _) if !game.settled => {
                 if source_width(game.item.inner_source())? > 0 {
                     log::info!("Game capture works in {}", game.app.executable);
                     game.settled = true;
-                } else if game.since.elapsed() > HOOK_TIMEOUT && self.refused != id {
-                    log::warn!("Game capture gets nothing from {}, see obs.log", game.app.executable);
+                } else if game.since.elapsed() > HOOK_TIMEOUT
+                    || (game.since.elapsed() > HOOK_LOADED_AFTER && !system::has_obs_hook(game.app.process_id))
+                {
+                    log::warn!("Game capture gets nothing from {}, leaving it alone", game.app.executable);
                     self.refused = id;
+                    self.scene.remove_item(&game.item)?;
+                    self.game = None;
                 }
             }
             _ => {}
@@ -327,35 +347,94 @@ impl Recorder {
             .set_priority(ObsWindowPriority::Class)
             .set_capture_cursor(true)
             .set_anti_cheat_hook(true)
+            // See HOOK_LOADED_AFTER.
+            .set_hook_rate(ObsHookRate::Slow)
             .add_to_scene(&mut self.scene)
             .context("adding the game capture")?;
         fill_desktop(&item, &self.screen)?;
         Ok(GameLayer { item, app, since: Instant::now(), settled: false })
     }
 
-    /// Empties the buffer and starts it again, possibly in another format.
-    pub fn start_buffer(&mut self, screen: &Screen, format: Format, limits: Limits) -> Result<()> {
+    /// Empties the buffer and starts it again, possibly in another format. With `same`, nothing
+    /// else than what already worked is tried.
+    pub fn start_buffer(
+        &mut self,
+        screen: &Screen,
+        format: Format,
+        limits: Limits,
+        same: Option<Started>,
+    ) -> Result<Started> {
         let failed = self.encoder.is_some() && !self.is_buffering()?;
         self.stop_buffer()?;
-        self.context.reset_video(video_info(screen, format)).context("changing the video format")?;
+        if screen.device != self.screen.device {
+            self.film(&screen.device)?;
+        }
         self.screen = screen.clone();
+        let mut hdr = same.map_or(screen.hdr.is_some(), |same| same.hdr);
+        self.set_video(format, hdr)?;
         if let Some(game) = &self.game {
             fill_desktop(&game.item, screen)?;
         }
         fill_desktop(&self.monitor, screen)?;
 
-        let mut encoder = self.start_output(limits)?;
-        if failed {
-            // When a clip cannot be written, OBS stops the buffer but keeps its content, and would
-            // mix it with the new one. Only a normal stop empties it.
+        let encoders = match same {
+            Some(same) => vec![same.encoder],
+            None => candidates(&screen.adapter_name, self.forced_codec),
+        };
+        let mut started = self.start_output(&encoders, limits, hdr);
+        if hdr
+            && same.is_none()
+            && let Err(error) = &started
+        {
+            log::warn!("Recording in SDR, as no encoder here can do HDR: {error:#}");
+            hdr = false;
+            self.output.apply_composition(ObsOutputComposition::new())?;
+            self.set_video(format, false)?;
+            started = self.start_output(&encoders, limits, false);
+        }
+        let (encoder, rejected) = started?;
+        log::info!("Clips are in {}", if hdr { "HDR, like the screen" } else { "SDR" });
+        if failed || rejected {
+            // When a clip cannot be written, or when an encoder fails, OBS stops the buffer but
+            // keeps its content, and would mix it with the new one. Only a normal stop empties it.
             self.stop_output().context("emptying the buffer")?;
-            encoder = self.start_output(limits)?;
+            self.try_encoder(encoder, limits)?;
         }
         self.encoder = Some(encoder);
         self.counted = self.total_frames()?;
         if self.watch_picture {
             self.watch(true)?;
         }
+        Ok(Started { encoder, hdr })
+    }
+
+    /// Moves the screen capture to another screen.
+    fn film(&self, device: &str) -> Result<()> {
+        let device = CString::new(device)?;
+        let source = self.monitor.inner_source();
+        let (runtime, pointer) = (source.runtime().clone(), source.__native_handle());
+        run_with_obs!(runtime, (pointer), move || {
+            // SAFETY: called on the OBS thread, with a source kept alive by its handle. OBS
+            // copies the settings, which are released once.
+            unsafe {
+                let data = sys::obs_data_create();
+                sys::obs_data_set_string(data, c"monitor_id".as_ptr(), device.as_ptr());
+                sys::obs_source_update(pointer.raw_ptr_unchecked(), data);
+                sys::obs_data_release(data);
+            }
+        })?;
+        Ok(())
+    }
+
+    fn set_video(&mut self, format: Format, hdr: bool) -> Result<()> {
+        self.context.reset_video(video_info(&self.screen, format, hdr)).context("changing the video format")?;
+        // In HDR, ordinary programs keep the brightness they have on the screen. In SDR, their
+        // white stays white, and what is brighter is compressed.
+        let white = self.screen.hdr.map_or(system::DEFAULT_SDR_WHITE_NITS, |hdr| hdr.sdr_white_nits) as f32;
+        run_with_obs!(self.context.runtime(), (), move || {
+            // SAFETY: called on the OBS thread, once the video is set. These are plain numbers.
+            unsafe { sys::obs_set_video_levels(white, HDR_PEAK_NITS) }
+        })?;
         Ok(())
     }
 
@@ -369,6 +448,8 @@ impl Recorder {
         };
         self.encoder = None;
         self.stop_output().context("stopping the buffer")?;
+        // A clip asked for from now on has nothing to hold.
+        lock(&GAUGE).reset(Duration::ZERO, 0);
         // Lets go of the encoders, which belong to the current video format.
         self.output.apply_composition(ObsOutputComposition::new())?;
         Ok(picture)
@@ -405,22 +486,36 @@ impl Recorder {
         }
     }
 
-    /// Actually starts each available encoder and keeps the first one that works.
-    fn start_output(&self, limits: Limits) -> Result<&'static H264Encoder> {
-        for encoder in &H264_ENCODERS {
+    /// Keeps the first encoder that gives a picture. Also tells whether another one failed.
+    fn start_output(
+        &self,
+        encoders: &[&'static Encoder],
+        limits: Limits,
+        hdr: bool,
+    ) -> Result<(&'static Encoder, bool)> {
+        let mut rejected = false;
+        for encoder in encoders.iter().copied() {
+            if hdr && !encoder.codec.suits_hdr() {
+                continue;
+            }
             match self.try_encoder(encoder, limits) {
                 Ok(true) => {
-                    log::info!("Using encoder {}, the first in the list to start", encoder.id);
-                    return Ok(encoder);
+                    log::info!("Using {} ({}), the first that works on this PC", encoder.codec, encoder.id);
+                    return Ok((encoder, rejected));
                 }
-                Ok(false) => log::info!("Encoder {} is not available on this PC", encoder.id),
-                Err(error) => log::warn!("Encoder {} rejected: {error:#}", encoder.id),
+                Ok(false) => log::debug!("Encoder {} is not available on this PC", encoder.id),
+                Err(error) => {
+                    log::warn!("Encoder {} rejected: {error:#}", encoder.id);
+                    rejected = true;
+                    self.stop_output()?;
+                }
             }
         }
-        Err(anyhow!("no H.264 encoder starts"))
+        Err(anyhow!("no video encoder works"))
     }
 
-    fn try_encoder(&self, encoder: &H264Encoder, limits: Limits) -> Result<bool> {
+    /// False when OBS does not offer this encoder on this PC.
+    fn try_encoder(&self, encoder: &Encoder, limits: Limits) -> Result<bool> {
         let Some(video_type) = self.context.encoder_type(encoder.id)? else {
             return Ok(false);
         };
@@ -450,11 +545,20 @@ impl Recorder {
         // Writes the MP4 in pieces, so that a cut leaves a readable file, then turns it into a
         // regular one.
         settings.set_string("muxer_settings", "movflags=hybrid_fragmented")?;
+        // OBS wants the first letter in the highest byte. Zero leaves the choice to FFmpeg.
+        settings.set_int("codec_type", encoder.codec.mp4_tag().map_or(0, u32::from_be_bytes).into())?;
         self.output.update_settings(settings)?;
         self.output.apply_composition(composition)?;
 
         lock(&GAUGE).reset(limits.length, limits.bytes);
         self.output.start()?;
+        // Some drivers only fail on the first picture.
+        let start = Instant::now();
+        while !lock(&GAUGE).has_picture() {
+            ensure!(self.output.is_active()?, "it stopped at once");
+            ensure!(start.elapsed() < FIRST_PICTURE_TIMEOUT, "it gives no picture");
+            thread::sleep(Duration::from_millis(5));
+        }
         Ok(true)
     }
 
@@ -482,11 +586,10 @@ impl Recorder {
 
     pub fn frame_counts(&self) -> Result<FrameCounts> {
         let (now, start) = (self.total_frames()?, self.counted);
-        Ok(FrameCounts {
-            rendered: now.0.saturating_sub(start.0),
-            lagged: now.1.saturating_sub(start.1),
-            skipped: now.2.saturating_sub(start.2),
-        })
+        let late = now.1.saturating_sub(start.1);
+        // With a GPU encoder, OBS counts late frames as skipped too.
+        let refused = now.2.saturating_sub(start.2).saturating_sub(late);
+        Ok(FrameCounts { rendered: now.0.saturating_sub(start.0), late, refused })
     }
 
     /// Frames rendered, late, then skipped by the encoder, as OBS counts them.
@@ -604,17 +707,23 @@ impl Saver {
     }
 }
 
-fn video_info(screen: &Screen, format: Format) -> ObsVideoInfo {
+/// HDR clips use PQ and 10 bits, as HDR10 does.
+fn video_info(screen: &Screen, format: Format, hdr: bool) -> ObsVideoInfo {
+    let (pixels, colors) = if hdr {
+        (ObsVideoFormat::P010, ObsColorspace::CS2100PQ)
+    } else {
+        (ObsVideoFormat::NV12, ObsColorspace::CS709)
+    };
     ObsVideoInfoBuilder::new()
         .adapter(screen.adapter_index)
-        .fps_num(format.fps)
-        .fps_den(1)
+        .fps_num(format.rate.frames)
+        .fps_den(format.rate.seconds)
         .base_width(screen.width)
         .base_height(screen.height)
         .output_width(format.width)
         .output_height(format.height)
-        .output_format(ObsVideoFormat::NV12)
-        .colorspace(ObsColorspace::CS709)
+        .output_format(pixels)
+        .colorspace(colors)
         .range(ObsVideoRange::Partial)
         .build()
 }

@@ -1,6 +1,8 @@
 //! A tiny game for tests: asks for exclusive fullscreen, then keeps changing colour.
 //! `cargo run --example fullscreen_game -- SECONDS [WIDTH HEIGHT]`
 //! With a size, it first switches the screen to it, as games do, until it quits.
+//! With `REFUSE_HOOKS=1`, Windows keeps foreign libraries out of it, as an anti-cheat would.
+//! With `HIDE=1`, its window is kept out of captures.
 
 use std::time::{Duration, Instant};
 
@@ -19,10 +21,12 @@ use windows::{
             },
             Gdi::{CDS_FULLSCREEN, ChangeDisplaySettingsW, DEVMODEW, DM_PELSHEIGHT, DM_PELSWIDTH},
         },
+        System::Threading::{ProcessSignaturePolicy, SetProcessMitigationPolicy},
+        UI::Input::KeyboardAndMouse::{KEYBD_EVENT_FLAGS, keybd_event},
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DispatchMessageW, GetSystemMetrics, MSG, PM_REMOVE, PeekMessageW,
-            RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, WINDOW_EX_STYLE, WNDCLASSW, WS_POPUP,
-            WS_VISIBLE,
+            RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, SetWindowDisplayAffinity,
+            WDA_EXCLUDEFROMCAPTURE, WINDOW_EX_STYLE, WNDCLASSW, WS_POPUP, WS_VISIBLE,
         },
     },
     core::{Result, w},
@@ -40,6 +44,11 @@ fn main() -> Result<()> {
     // SAFETY: a single thread owns the window and the device, and every structure passed to
     // Windows is local and outlives the call.
     unsafe {
+        if std::env::var_os("REFUSE_HOOKS").is_some() {
+            // The first bit: only libraries signed by Microsoft.
+            let policy = 1u32;
+            SetProcessMitigationPolicy(ProcessSignaturePolicy, (&raw const policy).cast(), size_of_val(&policy))?;
+        }
         if let [_, width, height] = numbers[..] {
             let mode = DEVMODEW {
                 dmSize: size_of::<DEVMODEW>() as u16,
@@ -67,6 +76,11 @@ fn main() -> Result<()> {
             None,
             None,
         )?;
+        if std::env::var_os("HIDE").is_some() {
+            SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE)?;
+        }
+        // Windows only lets the program with the last input come to the front. This key is none.
+        keybd_event(0, 0, KEYBD_EVENT_FLAGS(0), 0);
         let _ = SetForegroundWindow(window);
 
         let description = DXGI_SWAP_CHAIN_DESC {

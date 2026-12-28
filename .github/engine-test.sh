@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the engine for real on a Windows machine, from the engine folder, and checks its clips.
-# Usage: engine-test.sh desktop|game|cut
+# Usage: engine-test.sh desktop|game|av1|hdr|session|cut
 set -euo pipefail
 
 github="$(cd "$(dirname "$0")" && pwd)"
@@ -49,6 +49,9 @@ check() {
   test "$brightness" -gt 30
 }
 
+# The screen of the runner is not always at 60 Hz.
+rate() { grep -o "at [0-9.]* frames per second" "$log" | tail -n 1 | cut -d ' ' -f 2; }
+
 settings() { printf '%s\n' "$@" > "$data/config.toml"; }
 
 # What a failed test may have left.
@@ -69,7 +72,7 @@ case "$1" in
     press_f8
     wait_for "Saved" 1
     desktop=$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)
-    check "$(newest "")" "$desktop" 60/1
+    check "$(newest "")" "$desktop" "$(rate)/1"
 
     settings 'shortcut = "Ctrl+Shift+F9"' 'clip_seconds = 15' 'resolution = 480' 'fps = 30' "folder = 'C:\\Rollback clips'"
     wait_for "Press Ctrl+Shift+F9" 1
@@ -88,7 +91,7 @@ case "$1" in
     press_f8
     wait_for "Saved" 3
     grep "instead of the chosen folder" "$log"
-    check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | tail -n 1 | cut -d ' ' -f 3)" 60/1
+    check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | tail -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
     powershell -NoProfile -Command "Set-DisplayResolution -Width ${desktop%x*} -Height ${desktop#*x} -Force" || true
     wait "$running"
     if grep -E "black picture|frozen picture|no frame|does not start|buffer stopped" "$log"; then exit 1; fi
@@ -101,20 +104,117 @@ case "$1" in
     settings 'clip_seconds = 15'
     # Accents and an apostrophe must survive, in the window's name and in the file's.
     cp "$game" "./Jeu d'été.exe"
-    $engine --run-for 40 --assume-exclusive < /dev/null &
+    cp "$game" ./Refuses.exe
+    cp "$game" ./Hides.exe
+    $engine --run-for 85 --assume-exclusive < /dev/null &
     running=$!
     wait_for "Press F8" 1
+    # Asked once, then left alone although it goes on.
+    REFUSE_HOOKS=1 ./Refuses.exe 20
+    grep "Refuses.exe" "$log"
+    grep "Game capture gets nothing from Refuses.exe" "$log"
+    test "$(grep -ci "attempting to hook process: Refuses.exe" "$data/logs/obs.log")" = 1
+    # Its clips would show the desktop: the user is told, and it is not entered either.
+    HIDE=1 ./Hides.exe 14 &
+    hiding=$!
+    wait_for "Hides.exe hides from captures" 1
+    sleep 7
+    press_f8
+    wait_for "The clip does not show" 1
+    wait "$hiding"
+    if grep "attempting to hook process: Hides.exe" "$data/logs/obs.log"; then exit 1; fi
     "./Jeu d'été.exe" 25 1280 720 &
     wait_for "Game capture works in Jeu d'été.exe" 1
     sleep 4
     press_f8
-    wait_for "Saved" 1
+    wait_for "Saved" 2
     wait "$running"
     grep -iE "error|warning|game-capture|hook" "$data/logs/obs.log" || true
     grep "The screen shows 1280x720" "$log"
     # The game changed the resolution, not the desktop: same buffer, same size, no black bars.
     if grep "starting a new buffer" "$log"; then exit 1; fi
-    check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" 60/1
+    check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
+    ;;
+
+  # The runner has no GPU encoder, so a slow one stands in for it.
+  av1)
+    settings 'clip_seconds = 15' 'resolution = 480' 'fps = 30'
+    script moving-window.ps1 &
+    $engine --run-for 45 --codec av1 < /dev/null &
+    running=$!
+    wait_for "Press F8" 1
+    sleep 25
+    press_f8
+    wait_for "Saved" 1
+    clip=$(newest "")
+    check "$clip" "$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$(cygpath -w "$clip")" | tr -d '\r')" 30/1
+    test "$(ffprobe -v error -select_streams v -show_entries stream=codec_name -of csv=p=0 checked.mp4 | tr -d '\r')" = av1
+    ffmpeg -v error -i checked.mp4 -f null -
+    wait "$running"
+    taskkill //f //im powershell.exe > /dev/null
+    ;;
+
+  # Same stand-in. The machine's white must come out at the 200 nits that --assume-hdr sets.
+  hdr)
+    settings 'clip_seconds = 15' 'resolution = 480' 'fps = 30'
+    script moving-window.ps1 &
+    $engine --run-for 30 --assume-hdr --codec av1 < /dev/null &
+    running=$!
+    wait_for "Press F8" 1
+    sleep 10
+    press_f8
+    wait_for "Saved" 1
+    cp "$(newest "")" checked.mp4
+    colors=$(ffprobe -v error -select_streams v -of csv=p=0 \
+      -show_entries stream=pix_fmt,color_range,color_space,color_transfer,color_primaries checked.mp4 | tr -d '\r')
+    echo "$colors"
+    test "$colors" = yuv420p10le,tv,bt2020nc,smpte2084,bt2020
+    white=$(ffmpeg -v error -sseof -1 -i checked.mp4 -frames:v 1 \
+      -vf signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=- -f null - | sed -n 's/.*YMAX=\([0-9]*\).*/\1/p' | tail -n 1)
+    # 200 nits is 0.579 in PQ, so 571 out of 1023.
+    echo "Brightest point: $white"
+    test "$white" -gt 545
+    test "$white" -lt 600
+    wait "$running"
+    taskkill //f //im powershell.exe > /dev/null
+    ;;
+
+  # What Windows tells the engine: a locked session, sleep, a second launch, the end.
+  session)
+    settings 'clip_seconds = 15'
+    script moving-window.ps1 -Noise &
+    $engine --background < /dev/null &
+    running=$!
+    wait_for "Clips are in" 1
+    script window-message.ps1 0x2B1 7
+    wait_for "Paused: the session is locked" 1
+    press_f8
+    wait_for "Clip not saved: the buffer is still empty" 1
+    script window-message.ps1 0x2B1 8
+    wait_for "Clips are in" 2
+    script window-message.ps1 0x218 4
+    wait_for "Paused: the PC goes to sleep" 1
+    script window-message.ps1 0x218 18
+    wait_for "Clips are in" 3
+    sleep 20
+    press_f8
+    wait_for "Saved" 1
+    guess=$(sed -n 's/.*measured: true.*clip_bytes: \([0-9]*\).*/\1/p' "$log" | tail -n 1)
+    size=$(stat -c %s "$(newest "")")
+    echo "Estimate: $guess bytes, clip: $size bytes"
+    test "$guess" -gt $((size * 8 / 10))
+    test "$guess" -lt $((size * 12 / 10))
+    check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
+    # The second one hands over to the first, which shows the clips as there is no interface.
+    $engine < /dev/null
+    wait_for "Opening .*Rollback" 1
+    script window-message.ps1 0x10
+    wait "$running"
+    tail -n 1 "$log"
+    # Nothing may be left.
+    if taskkill //f //im Rollback.exe &> /dev/null; then exit 1; fi
+    taskkill //f //im powershell.exe > /dev/null
+    rm -f "$(newest "")"
     ;;
 
   cut)
@@ -141,7 +241,7 @@ case "$1" in
     test -z "$errors"
     # The engine only counts the new pictures.
     seconds=$(sed -n 's/.*Saved .*about \([0-9]*\) s.*/\1/p' "$log")
-    test "$(frames "$(newest "")")" -lt $(((seconds + 2) * 60))
+    test "$(frames "$(newest "")")" -lt $(((seconds + 2) * $(rate)))
     wait "$running"
     taskkill //f //im powershell.exe > /dev/null
     # Too big to keep.

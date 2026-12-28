@@ -1,7 +1,10 @@
 //! Rollback's engine.
 //!
-//! Step 3 of the engine brief: keep the last minutes of the primary screen in memory, with the
-//! PC sound and the microphone on two tracks, and write them to a file on a global shortcut.
+//! Keeps the last minutes of the primary screen in memory, with the
+//! PC sound and the microphone on two tracks, and writes them to a file on a global shortcut.
+
+// No console: the engine lives next to the clock.
+#![windows_subsystem = "windows"]
 
 #[cfg(not(windows))]
 compile_error!("Rollback only targets Windows 11 (x86_64-pc-windows-msvc).");
@@ -13,7 +16,11 @@ mod capture;
 #[cfg(windows)]
 mod config;
 #[cfg(windows)]
+mod encoders;
+#[cfg(windows)]
 mod engine;
+#[cfg(windows)]
+mod estimate;
 #[cfg(windows)]
 mod exclusive;
 #[cfg(windows)]
@@ -23,11 +30,19 @@ mod mp4;
 #[cfg(windows)]
 mod picture;
 #[cfg(windows)]
+mod rate;
+#[cfg(windows)]
 mod save;
 #[cfg(windows)]
 mod shortcut;
 #[cfg(windows)]
+mod sound;
+#[cfg(windows)]
+mod status;
+#[cfg(windows)]
 mod system;
+#[cfg(windows)]
+mod tray;
 #[cfg(windows)]
 mod update;
 
@@ -38,21 +53,29 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(windows)]
 mod app {
-    use std::{fs, path::Path, process::ExitCode};
+    use std::{
+        fs,
+        path::Path,
+        process::{Command, ExitCode},
+        sync::Arc,
+    };
 
     use anyhow::{Context, Result};
-    use simplelog::{ColorChoice, CombinedLogger, ConfigBuilder, LevelFilter, TermLogger, TerminalMode, WriteLogger};
+    use simplelog::{ConfigBuilder, LevelFilter, WriteLogger};
 
     use crate::{
-        args::{Args, USAGE},
+        args::{Args, BACKGROUND, USAGE},
         capture::install_obs,
-        engine,
-        system::{self, Sound},
+        engine::{self, Exit},
+        sound::{Sound, play},
+        system::{self, Instance},
+        tray,
         update::{self, Restarted, Updater},
     };
 
     pub fn main() -> ExitCode {
         let restarted = update::answer_installer();
+        // Without a console, texts only show when the output goes to a file or another program.
         let args = match Args::parse(std::env::args().skip(1)) {
             Ok(Some(args)) => args,
             Ok(None) => {
@@ -65,38 +88,65 @@ mod app {
             }
         };
 
-        if let Err(error) = run(&args, restarted) {
-            log::error!("{error:#}");
-            // The log file may not be open yet.
-            eprintln!("Failed: {error:#}");
-            system::play(Sound::Failure);
-            system::pause_if_own_console();
-            return ExitCode::FAILURE;
+        match run(&args, restarted) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                log::error!("{error:#}");
+                // The log file may not be open yet.
+                eprintln!("Failed: {error:#}");
+                play(Sound::Failure);
+                // The sound stops with the process.
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                ExitCode::FAILURE
+            }
         }
-        ExitCode::SUCCESS
     }
 
     fn run(args: &Args, restarted: Restarted) -> Result<()> {
+        let Some(instance) = Instance::claim()? else {
+            if !args.background {
+                tray::ask_running_engine_to_open();
+            }
+            return Ok(());
+        };
         let data_dir = system::local_app_data()?.join("Rollback");
         let log_dir = data_dir.join("logs");
         fs::create_dir_all(&log_dir).with_context(|| format!("creating {}", log_dir.display()))?;
+        // What happened before a crash stays readable after the next start.
+        for name in ["engine", "obs"] {
+            let _ = fs::rename(log_dir.join(format!("{name}.log")), log_dir.join(format!("{name}.previous.log")));
+        }
         open_log(&log_dir.join("engine.log"))?;
         log::info!("Rollback {}, logs in {}", env!("CARGO_PKG_VERSION"), log_dir.display());
         log::info!("Windows build {}, {} monitor(s)", system::windows_build(), system::monitor_count());
 
+        // OBS looks for its game hook in ../../data too, and would then register it for every
+        // Vulkan game. No such folder exists two levels above this one.
+        std::env::set_current_dir(&log_dir)?;
         // Must come before reading the screen size, which Windows would otherwise scale down.
         system::enable_dpi_awareness();
+        system::stay_fast_in_background();
         if args.install_obs {
             return install_obs();
         }
-        let updater = Updater::new(restarted, args.updates_from.as_deref());
+        let updater = Arc::new(Updater::new(restarted, args.updates_from.as_deref()));
         // Downloaded during an earlier run. The buffer has not started, so nothing is lost.
         let options: Vec<String> = std::env::args().skip(1).collect();
         if updater.apply(&options) {
             return Ok(());
         }
         install_obs()?;
-        engine::run(args, &updater, &data_dir, &log_dir)
+        let exit = engine::run(args, &updater, &data_dir, &log_dir)?;
+        // The next engine must not find this one.
+        drop(instance);
+        if exit == Exit::Relaunch {
+            Command::new(std::env::current_exe()?)
+                .args(std::env::args().skip(1).filter(|arg| arg != BACKGROUND))
+                .arg(BACKGROUND)
+                .spawn()
+                .context("starting Rollback again")?;
+        }
+        Ok(())
     }
 
     fn open_log(path: &Path) -> Result<()> {
@@ -104,11 +154,6 @@ mod app {
         let mut builder = ConfigBuilder::new();
         // Local time, as in clip names. Falls back to UTC if Windows does not tell.
         let _ = builder.set_time_offset_to_local();
-        let config = builder.build();
-        CombinedLogger::init(vec![
-            TermLogger::new(LevelFilter::Info, config.clone(), TerminalMode::Stdout, ColorChoice::Never),
-            WriteLogger::new(LevelFilter::Debug, config, file),
-        ])
-        .context("opening the log")
+        WriteLogger::init(LevelFilter::Debug, builder.build(), file).context("opening the log")
     }
 }

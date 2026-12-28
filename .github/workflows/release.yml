@@ -118,6 +118,8 @@ jobs:
           choco install ffmpeg -y --no-progress > /dev/null
           cp -r ../stage package
           ../.github/engine-test.sh game
+          # Its encoder is in another library than the one of H.264.
+          ../.github/engine-test.sh av1
 
       - name: Checksums
         id: sums

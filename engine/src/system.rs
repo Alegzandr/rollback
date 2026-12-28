@@ -2,19 +2,27 @@
 
 use std::{
     ffi::c_void,
-    io::Read,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
-    thread,
     time::Duration,
 };
 
 use anyhow::{Context, Result, ensure};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, RECT},
+        Devices::Display::{
+            DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+            DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+            DISPLAYCONFIG_SDR_WHITE_LEVEL, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo,
+            GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+        },
+        Foundation::{
+            CloseHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, GetLastError, HANDLE, RECT,
+        },
+        Globalization::GetUserDefaultUILanguage,
         Graphics::{
-            Dxgi::{CreateDXGIFactory1, IDXGIFactory1},
+            Dxgi::{
+                Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020, CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput6,
+            },
             Gdi::{
                 DEVMODEW, ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE, ENUM_REGISTRY_SETTINGS,
                 EnumDisplaySettingsW, GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW,
@@ -24,12 +32,8 @@ use windows::{
         Storage::FileSystem::GetDiskFreeSpaceExW,
         System::{
             Com::CoTaskMemFree,
-            Console::{CTRL_CLOSE_EVENT, GetConsoleProcessList, SetConsoleCtrlHandler},
-            Diagnostics::{
-                Debug::MessageBeep,
-                ToolHelp::{
-                    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-                },
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
             },
             Registry::{
                 HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
@@ -37,26 +41,41 @@ use windows::{
             },
             SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX},
             Threading::{
-                OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+                CreateMutexW, GetCurrentProcess, OpenEventW, OpenProcess, PROCESS_NAME_WIN32,
+                PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+                PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
+                PROCESS_QUERY_LIMITED_INFORMATION, ProcessPowerThrottling, QueryFullProcessImageNameW,
+                SYNCHRONIZATION_SYNCHRONIZE, SetProcessInformation,
             },
         },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
             Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
             Shell::{
-                FOLDERID_LocalAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, QUNS_NOT_PRESENT,
-                QUNS_RUNNING_D3D_FULL_SCREEN, SHGetKnownFolderPath, SHQueryUserNotificationState,
+                FOLDERID_LocalAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, QUNS_ACCEPTS_NOTIFICATIONS, QUNS_BUSY,
+                QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHGetKnownFolderPath,
+                SHQueryUserNotificationState, ShellExecuteW,
             },
             WindowsAndMessaging::{
-                GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextW,
-                GetWindowThreadProcessId, MB_ICONASTERISK, MB_ICONHAND, SM_CMONITORS,
+                ASFW_ANY, AllowSetForegroundWindow, GetClassNameW, GetForegroundWindow, GetSystemMetrics,
+                GetWindowDisplayAffinity, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, SM_CMONITORS,
+                SW_SHOWNORMAL, WDA_NONE,
             },
         },
     },
-    core::{BOOL, GUID, HSTRING, PCWSTR, PWSTR, w},
+    core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 
 use crate::args::BACKGROUND;
+
+/// OBS's own, when Windows does not tell.
+pub const DEFAULT_SDR_WHITE_NITS: u32 = 300;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hdr {
+    /// Brightness of white in ordinary programs, which the user sets in Windows.
+    pub sdr_white_nits: u32,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Screen {
@@ -69,6 +88,8 @@ pub struct Screen {
     /// DXGI index of the GPU driving the screen, the same index OBS expects.
     pub adapter_index: u32,
     pub adapter_name: String,
+    /// `None` while Windows shows this screen in SDR.
+    pub hdr: Option<Hdr>,
 }
 
 /// A program, and what OBS needs to find its window.
@@ -79,6 +100,8 @@ pub struct App {
     pub executable: String,
     /// Whether its window covers the whole primary screen.
     pub covers_screen: bool,
+    /// Whether it asks Windows to keep its window out of captures, which then show what is behind.
+    pub hidden: bool,
 }
 
 impl App {
@@ -88,36 +111,10 @@ impl App {
     }
 }
 
-pub enum Sound {
-    Success,
-    Failure,
-}
-
-pub fn play(sound: Sound) {
-    let kind = match sound {
-        Sound::Success => MB_ICONASTERISK,
-        Sound::Failure => MB_ICONHAND,
-    };
-    // SAFETY: no pointer involved.
-    if let Err(error) = unsafe { MessageBeep(kind) } {
-        log::warn!("Could not play a sound: {error}");
-    }
-}
-
 pub fn enable_dpi_awareness() {
     // SAFETY: the constant is a documented pseudo-handle.
     if let Err(error) = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) } {
         log::warn!("Could not opt out of Windows scaling, the detected resolution may be wrong: {error}");
-    }
-}
-
-/// When double-clicked, the engine owns its console, which would close before anyone reads it.
-pub fn pause_if_own_console() {
-    let mut processes = [0u32; 2];
-    // SAFETY: the array outlives the call and the slice carries its length.
-    if unsafe { GetConsoleProcessList(&mut processes) } == 1 {
-        println!("Press Enter to close.");
-        let _ = std::io::stdin().read(&mut [0u8]);
     }
 }
 
@@ -155,10 +152,11 @@ pub fn primary_screen() -> Result<Screen> {
         .context("could not read the primary screen's display mode")?;
 
     let device = wide_to_string(&info.szDevice);
-    let (adapter_index, adapter_name) = adapter_for(&device)?.unwrap_or_else(|| {
+    let (adapter_index, adapter_name, is_hdr) = adapter_for(&device)?.unwrap_or_else(|| {
         log::warn!("No GPU reports {device}, using the first one");
-        (0, "unknown GPU".into())
+        (0, "unknown GPU".into(), false)
     });
+    let hdr = is_hdr.then(|| Hdr { sdr_white_nits: sdr_white_nits(&device).unwrap_or(DEFAULT_SDR_WHITE_NITS) });
     Ok(Screen {
         device,
         width: mode.dmPelsWidth,
@@ -166,6 +164,7 @@ pub fn primary_screen() -> Result<Screen> {
         refresh_hz: mode.dmDisplayFrequency,
         adapter_index,
         adapter_name,
+        hdr,
     })
 }
 
@@ -184,7 +183,8 @@ fn display_mode(name: &[u16], which: ENUM_DISPLAY_SETTINGS_MODE) -> Option<DEVMO
 }
 
 /// With two GPUs, DXGI duplication only works on the one driving the screen.
-fn adapter_for(device: &str) -> Result<Option<(u32, String)>> {
+/// Also tells whether Windows shows the screen in HDR.
+fn adapter_for(device: &str) -> Result<Option<(u32, String, bool)>> {
     // SAFETY: COM interfaces are reference-counted by the windows crate, no raw pointer is kept.
     unsafe {
         let factory: IDXGIFactory1 = CreateDXGIFactory1().context("DXGI unavailable")?;
@@ -193,12 +193,71 @@ fn adapter_for(device: &str) -> Result<Option<(u32, String)>> {
             for output_index in 0.. {
                 let Ok(output) = adapter.EnumOutputs(output_index) else { break };
                 if wide_to_string(&output.GetDesc()?.DeviceName) == device {
-                    return Ok(Some((index, wide_to_string(&adapter.GetDesc1()?.Description))));
+                    let color_space = output.cast::<IDXGIOutput6>().and_then(|output| output.GetDesc1());
+                    let hdr = color_space.is_ok_and(|d| d.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
+                    return Ok(Some((index, wide_to_string(&adapter.GetDesc1()?.Description), hdr)));
                 }
             }
         }
     }
     Ok(None)
+}
+
+fn sdr_white_nits(device: &str) -> Option<u32> {
+    let (mut path_count, mut mode_count) = (0, 0);
+    // SAFETY: the arrays are as long as Windows is told, and each request declares its own size
+    // and type in its header, as Windows requires.
+    unsafe {
+        let sizes = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count);
+        if sizes != ERROR_SUCCESS {
+            return None;
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
+        let (paths_out, modes_out) = (paths.as_mut_ptr(), modes.as_mut_ptr());
+        let found =
+            QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut path_count, paths_out, &mut mode_count, modes_out, None);
+        if found != ERROR_SUCCESS {
+            return None;
+        }
+        paths.iter().take(path_count as usize).find_map(|path| {
+            let mut name = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                    size: size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+                    adapterId: path.sourceInfo.adapterId,
+                    id: path.sourceInfo.id,
+                },
+                ..Default::default()
+            };
+            if DisplayConfigGetDeviceInfo(&mut name.header) != 0 || wide_to_string(&name.viewGdiDeviceName) != device {
+                return None;
+            }
+            let mut level = DISPLAYCONFIG_SDR_WHITE_LEVEL {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
+                    size: size_of::<DISPLAYCONFIG_SDR_WHITE_LEVEL>() as u32,
+                    adapterId: path.targetInfo.adapterId,
+                    id: path.targetInfo.id,
+                },
+                ..Default::default()
+            };
+            // In thousandths of 80 nits.
+            (DisplayConfigGetDeviceInfo(&mut level.header) == 0).then(|| level.SDRWhiteLevel * 80 / 1000)
+        })
+    }
+}
+
+/// How Windows sees the program in front, to hold back notifications.
+pub fn notification_state() -> &'static str {
+    // SAFETY: no pointer involved.
+    match unsafe { SHQueryUserNotificationState() } {
+        Ok(QUNS_RUNNING_D3D_FULL_SCREEN) => "exclusive fullscreen",
+        Ok(QUNS_BUSY) => "busy",
+        Ok(QUNS_PRESENTATION_MODE) => "presentation",
+        Ok(QUNS_ACCEPTS_NOTIFICATIONS) => "ordinary",
+        _ => "something else",
+    }
 }
 
 /// The program in front. Only asks Windows for names: the program's memory is never opened.
@@ -208,6 +267,7 @@ pub fn foreground_app() -> Option<App> {
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let mut process_id = 0;
     let covers_screen;
+    let mut affinity = 0;
     // SAFETY: every buffer is local and passed with its length, and the process handle is
     // closed exactly once.
     unsafe {
@@ -226,6 +286,8 @@ pub fn foreground_app() -> Option<App> {
         if process_id == 0 || process_id == std::process::id() {
             return None;
         }
+        // Reads what Windows knows of the window. A failure leaves it at zero, for "not hidden".
+        let _ = GetWindowDisplayAffinity(window, &mut affinity);
         GetWindowTextW(window, &mut title);
         GetClassNameW(window, &mut class);
 
@@ -242,7 +304,13 @@ pub fn foreground_app() -> Option<App> {
         class: wide_to_string(&class),
         executable: path.rsplit('\\').next().unwrap_or(&path).to_owned(),
         covers_screen,
+        hidden: affinity != WDA_NONE.0,
     })
+}
+
+/// The program in front, if it covers the primary screen.
+pub fn fullscreen_app() -> Option<App> {
+    foreground_app().filter(|app| app.covers_screen && !app.is_shell())
 }
 
 /// Whether a game or a film is in front, over a whole screen. Never opens its program, which a
@@ -283,6 +351,21 @@ pub fn untouched_for() -> Duration {
     let (known, now) = unsafe { (GetLastInputInfo(&mut last).as_bool(), GetTickCount()) };
     // Both counters start again from zero every 49 days.
     if known { Duration::from_millis(now.wrapping_sub(last.dwTime).into()) } else { Duration::ZERO }
+}
+
+/// Whether a program loaded OBS's hook, which then creates an event in its name. Does not open
+/// the program.
+pub fn has_obs_hook(process_id: u32) -> bool {
+    let name = HSTRING::from(format!("CaptureHook_Restart{process_id}"));
+    // SAFETY: the name outlives the call, and the handle is closed once.
+    match unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, &name) } {
+        Ok(event) => {
+            let _ = unsafe { CloseHandle(event) };
+            true
+        }
+        // Any other error means that it is there.
+        Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
+    }
 }
 
 /// Whether a program with this file name is running.
@@ -344,29 +427,79 @@ pub fn free_space(folder: &Path) -> Result<u64> {
     Ok(free)
 }
 
-static QUIT: AtomicBool = AtomicBool::new(false);
-
-/// Has Ctrl+C and the closing of the console end the engine properly.
-pub fn catch_quit() {
-    // SAFETY: the handler is a plain function that lives as long as the process.
-    if let Err(error) = unsafe { SetConsoleCtrlHandler(Some(on_console_event), true) } {
-        log::warn!("Closing the console will stop Rollback at once: {error}");
+/// Windows slows down programs without a visible window, and gives them coarse timers. OBS paces
+/// its frames with a timer.
+pub fn stay_fast_in_background() {
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        StateMask: 0,
+    };
+    let size = size_of_val(&state) as u32;
+    // SAFETY: the structure is local and passed with its size.
+    let result =
+        unsafe { SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, (&raw const state).cast(), size) };
+    if let Err(error) = result {
+        log::warn!("Windows may slow the capture down: {error}");
     }
 }
 
-pub fn quit_requested() -> bool {
-    QUIT.load(Ordering::Relaxed)
+/// The app follows the language of Windows: French, or English for any other.
+pub fn speaks_french() -> bool {
+    const PRIMARY_LANGUAGE: u16 = 0x3FF;
+    const FRENCH: u16 = 0x0C;
+    // SAFETY: no pointer involved.
+    unsafe { GetUserDefaultUILanguage() & PRIMARY_LANGUAGE == FRENCH }
 }
 
-/// Called by Windows on its own thread.
-unsafe extern "system" fn on_console_event(event: u32) -> BOOL {
-    QUIT.store(true, Ordering::Relaxed);
-    if event == CTRL_CLOSE_EVENT {
-        // Windows ends the process when this returns, or after 5 seconds. The main thread is
-        // quicker, unless a clip is being written.
-        thread::sleep(Duration::from_secs(5));
+/// Lets a program that this one starts, or talks to, come to the front.
+pub fn share_foreground() {
+    // SAFETY: no pointer involved. Without the right to share, nothing happens.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+/// Starts the interface, or brings it to the front when it runs. Without it, shows `instead`.
+pub fn open_interface(instead: Option<&Path>) {
+    let program = std::env::current_exe().map(|engine| engine.with_file_name("ui").join("Rollback-UI.exe"));
+    let target = match program {
+        Ok(program) if program.exists() => program,
+        _ => match instead {
+            Some(folder) => folder.to_owned(),
+            None => return,
+        },
+    };
+    log::info!("Opening {}", target.display());
+    share_foreground();
+    // SAFETY: the path is NUL-terminated and lives through the call.
+    let result =
+        unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(target.as_path()), None, None, SW_SHOWNORMAL) };
+    // Documented as an error code up to 32.
+    if result.0 as usize <= 32 {
+        log::error!("Could not open {}: error {}", target.display(), result.0 as usize);
     }
-    true.into()
+}
+
+/// Held by the only engine of this session.
+pub struct Instance(HANDLE);
+
+impl Instance {
+    /// `None` when another engine runs.
+    pub fn claim() -> Result<Option<Self>> {
+        // SAFETY: the name is a constant, and the handle is closed once.
+        unsafe {
+            let mutex = CreateMutexW(None, false, w!("Local\\RollbackEngine")).context("looking for another engine")?;
+            let taken = GetLastError() == ERROR_ALREADY_EXISTS;
+            let instance = Self(mutex);
+            Ok((!taken).then_some(instance))
+        }
+    }
+}
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        // SAFETY: the handle is ours and closed once.
+        let _ = unsafe { CloseHandle(self.0) };
+    }
 }
 
 pub fn monitor_count() -> i32 {

@@ -2,7 +2,7 @@
 
 Windows executable that records the screen through OBS's library. It is being built in the order set by the engine brief at the root of the repository.
 
-**Current step: 3 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the default microphone in mono. Nothing touches the disk before that.
+**Current step: 6 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the default microphone in mono. Nothing touches the disk before that.
 
 ### Buffer
 
@@ -10,6 +10,21 @@ Windows executable that records the screen through OBS's library. It is being bu
 - It goes on while a clip is written. It starts again from empty when the desktop's resolution, the length, the size or the frame rate changes.
 - Clips are hybrid MP4: written in pieces, so that a file cut halfway still plays, then turned into a regular MP4.
 - 5 GB always stay free on the disk. A clip that would go below is not written.
+
+### Codec and frame rate
+
+- Rollback tries AV1, then HEVC, then H.264, on the GPU that drives the screen, then on another one, and keeps the first encoder that really gives a picture. The CPU is the last resort, at 75 frames per second at most.
+- The automatic frame rate is that of the screen, divided by the smallest whole number that brings it to 120 or less: 144 Hz gives 72, 165 Hz gives 82.5, 480 Hz gives 120.
+- When the encoder refuses more than 5% of the frames for 20 seconds, the frame rate goes down one step and the buffer starts again. The log says so.
+- The quality setting is the same for every codec, as in OBS. It is not tuned from measurements yet.
+
+### HDR
+
+When Windows shows the primary screen in HDR, clips are in HDR10 (PQ, BT.2020, 10 bits), and ordinary programs keep the brightness set in Windows. This takes AV1 or HEVC: with H.264 alone, OBS converts the picture to SDR, where white stays white. Turning HDR on or off starts the buffer again.
+
+### Estimates
+
+Rollback measures what clips weigh, from the buffer: the average size of a clip, the memory for the chosen length and the longest possible length. The last two come from the busiest scene so far, so that a quiet desktop does not promise too much. During the first 30 seconds, a deliberately high guess stands in. `src/status.rs` holds what the interface will receive.
 
 ### Shortcut
 
@@ -21,11 +36,23 @@ Not verified: the shortcut while a program run as administrator is in front. The
 
 Clips always have the size of the desktop. A game that runs at another resolution is stretched to it, as on the screen. On an ultrawide desktop it gets black bars instead.
 
+### Next to the clock
+
+The engine has no window and no console, only an icon: a double click opens the interface, a right click offers Open, Update and Quit, in French or English like Windows. Until the interface exists, Open shows the clips. Update looks for a new version at once, or applies the one already downloaded. It stays gray in a copy that was not installed. Starting Rollback twice opens the interface of the first one.
+
+### When things go wrong
+
+- The capture stops while the session is locked or the PC sleeps, then starts again with an empty buffer.
+- It follows the primary screen when one is plugged, unplugged or changed, and waits for one when there is none.
+- When the buffer stops, a driver that restarts for example, it starts again with the same encoder three times before trying another one, more and more slowly. If it worked before and does not come back, or if another GPU drives the screen, a new process takes over.
+- `engine.previous.log` and `obs.previous.log` hold the logs of the start before.
+
 ### Exclusive fullscreen
 
 Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Flip" in PresentMon) hides from every screen capture. When such a game leaves the DXGI capture empty for 5 seconds, Rollback adds OBS's game capture on top of the screen, for that game only, and removes it when the game leaves. Every other game is filmed through the screen, and nothing is loaded in it.
 
-- Game capture loads OBS's signed hook in the game. Programs listed in `no-game-capture.txt` are never entered: add a line there to exclude one.
+- Game capture loads OBS's signed hook in the game. When the game does not load it at the first try, or gives no picture after 10 seconds, Rollback removes it and never tries that game again until it restarts. OBS alone would try every few seconds. Programs listed in `no-game-capture.txt` are never entered: add a line there to exclude one.
+- A fullscreen program can ask Windows to hide it from captures, and Valorant sometimes does. The screen then shows what is behind it. Rollback does not work around it: it says so in the log, and plays the failure sound when a clip is saved.
 - Vulkan games in exclusive fullscreen are not covered: OBS's Vulkan hook has to be registered in Windows, where every Vulkan game would load it.
 
 ## Run
@@ -33,9 +60,13 @@ Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Fl
 1. Put `Rollback.exe` in its own folder: on first launch it downloads OBS 32.1.0 next to itself.
 2. Start it: the buffer runs at once.
 3. Press F8. One sound means that the clip is on the disk, another one that it failed.
-4. Press Ctrl+C or close the window to quit.
+4. To quit, right-click the icon next to the clock.
 
 Clips go to `Videos\Rollback`, or to the folder of the settings. If that one cannot be used, the default folder takes over. The rest is in `%LOCALAPPDATA%\Rollback`: `config.toml` for the settings, applied as soon as the file is saved, and `logs`, with `engine.log` and `obs.log`.
+
+## Measure
+
+`measure.ps1` compares a game's frames per second and latency with and without Rollback, three runs each, through [PresentMon](https://github.com/GameTechDev/PresentMon/releases). It also gives Rollback's own CPU and memory. The results go to `RESULTS.md` at the root of the repository.
 
 ## Build
 
@@ -58,12 +89,18 @@ The installer and the updates are in [`packaging`](../packaging/README.md).
 | `src/engine.rs` | The main loop: settings, shortcut, screen and buffer |
 | `src/save.rs` | Writes a clip, away from the main loop |
 | `src/config.rs` | `config.toml` |
+| `src/tray.rs` | The icon next to the clock, sleep and locked sessions |
+| `src/sound.rs` | The two sounds |
 | `src/shortcut.rs` | The global shortcut |
+| `src/encoders.rs` | The encoders, and the order in which they are tried |
+| `src/rate.rs` | The automatic frame rate |
+| `src/estimate.rs` | What clips weigh |
+| `src/status.rs` | What the interface will show of the engine |
 | `src/gauge.rs` | Length and size of the buffer, which OBS does not tell |
 | `src/mp4.rs` | Tells a finished file from a cut one |
 | `src/exclusive.rs` | Notices a game in exclusive fullscreen |
 | `src/picture.rs` | Notices a black or frozen picture, for the tests |
-| `src/system.rs` | Windows calls: screen, program in front, folders, disk, sounds |
+| `src/system.rs` | Windows calls: screen, program in front, folders, disk |
 | `src/update.rs` | Finds, downloads and applies updates, at the right time |
 | `src/args.rs` | Command line options |
 

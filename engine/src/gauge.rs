@@ -15,11 +15,12 @@ pub struct Gauge {
     groups: VecDeque<Group>,
     bytes: u64,
     last_us: i64,
+    has_picture: bool,
 }
 
 impl Gauge {
     pub const fn new() -> Self {
-        Self { max_us: 0, max_bytes: 0, groups: VecDeque::new(), bytes: 0, last_us: 0 }
+        Self { max_us: 0, max_bytes: 0, groups: VecDeque::new(), bytes: 0, last_us: 0, has_picture: false }
     }
 
     pub fn reset(&mut self, length: Duration, max_bytes: u64) {
@@ -39,6 +40,12 @@ impl Gauge {
         }
         self.bytes += bytes;
         self.last_us = time_us;
+        self.has_picture |= key_frame;
+    }
+
+    /// Whether the encoder gave anything.
+    pub fn has_picture(&self) -> bool {
+        self.has_picture
     }
 
     pub fn bytes(&self) -> u64 {

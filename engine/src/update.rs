@@ -168,14 +168,12 @@ impl Updater {
         });
     }
 
-    #[allow(dead_code, reason = "for the tray icon, which comes next")]
     pub fn state(&self) -> State {
         self.shared.state.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// The user wants the update now: looks for one, then applies it without waiting for the
     /// PC to be left alone. Still not over a game.
-    #[allow(dead_code, reason = "for the tray icon, which comes next")]
     pub fn request(&self) {
         self.shared.asked.store(true, Ordering::Relaxed);
         let _ = self.wake.send(());

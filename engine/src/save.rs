@@ -13,7 +13,8 @@ use chrono::{DateTime, Local};
 
 use crate::{
     capture::{Saver, buffered},
-    system::{self, Sound},
+    sound::{Sound, play},
+    system,
 };
 
 /// Always left on the disk.
@@ -29,6 +30,8 @@ pub struct Request {
     pub application: String,
     /// The folder of the settings, if any.
     pub folder: Option<PathBuf>,
+    /// The program in front hides from captures. What came before it may still matter.
+    pub hidden: bool,
 }
 
 pub struct Worker {
@@ -45,10 +48,14 @@ impl Worker {
         let thread = thread::spawn(move || {
             for request in incoming {
                 match save(&saver, &default_folder, &request) {
-                    Ok(()) => system::play(Sound::Success),
+                    Ok(()) if request.hidden => {
+                        log::error!("The clip does not show {}, which hides from captures", request.application);
+                        play(Sound::Failure);
+                    }
+                    Ok(()) => play(Sound::Success),
                     Err(error) => {
                         log::error!("Clip not saved: {error:#}");
-                        system::play(Sound::Failure);
+                        play(Sound::Failure);
                     }
                 }
                 let _ = finished.send(());
@@ -62,7 +69,7 @@ impl Worker {
             self.pending += 1;
         } else {
             log::error!("Clip not saved: the saving thread stopped");
-            system::play(Sound::Failure);
+            play(Sound::Failure);
         }
     }
 
@@ -95,7 +102,9 @@ fn save(saver: &Saver, default_folder: &Path, request: &Request) -> Result<()> {
     );
 
     let name = free_name(folder, &file_name(request));
+    let waited = request.pressed.elapsed();
     let path = saver.save(folder, &name)?;
+    let written = request.pressed.elapsed();
     // Windows only flushes a file open for writing.
     let file = File::options().write(true).open(&path)?;
     // The sound says that the clip is on the disk, not in Windows's cache.
@@ -108,6 +117,12 @@ fn save(saver: &Saver, default_folder: &Path, request: &Request) -> Result<()> {
         request.pressed.elapsed().as_secs_f32(),
         length.as_secs_f32(),
         size as f64 / 1e6
+    );
+    log::info!(
+        "Time spent: {:.1} s before OBS, {:.1} s in OBS, {:.1} s for the disk to confirm",
+        waited.as_secs_f32(),
+        (written - waited).as_secs_f32(),
+        (request.pressed.elapsed() - written).as_secs_f32()
     );
     Ok(())
 }

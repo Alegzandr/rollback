@@ -46,7 +46,7 @@ For the frame rate, the codec and HDR, log what was chosen and why.
 - Test both OBS screen capture methods, DXGI and Windows Graphics Capture, then keep the better one based on measurements. Kept: DXGI. Both recorded 600 frames without a late or skipped one, but behind an exclusive game WGC freezes without a sign, while DXGI gives nothing, which can be detected.
 - Native resolution, no cap.
 - No frame rate cap other than the screen refresh rate and what the encoder can really sustain.
-- In "Auto", take the largest whole divisor of the screen refresh rate that does not exceed 120. Examples: 60 Hz gives 60, 144 Hz gives 72, 240 and 480 Hz give 120.
+- In "Auto", divide the screen refresh rate by the smallest whole number that brings it to 120 or less. Examples: 60 Hz gives 60, 144 Hz gives 72, 165 Hz gives 82.5, 240 and 480 Hz give 120.
 
 ### Games at another resolution
 Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must look like what they saw.
@@ -66,7 +66,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 ### Buffer
 - In RAM only. Nothing is written to disk before the shortcut is pressed.
 - Safety limit: a quarter of the PC's RAM. When it is reached, the oldest frames go first.
-- Continuously measure the real bitrate and expose these estimates, in a status file or a local API:
+- Continuously measure the real bitrate and expose these estimates to the interface:
   - RAM used for the chosen length
   - maximum length possible on this PC
   - average size of a clip
@@ -86,7 +86,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 ### Robustness
 - Recover on its own after sleep, a resolution change, an unplugged screen or a graphics driver restart.
 - Pause the capture while the Windows session is locked.
-- Tray icon handled by the Rust engine, with three actions: Pause, Open folder, Quit. Labels in English and French, following the Windows language: French if Windows is in French, English otherwise.
+- Tray icon handled by the Rust engine. A double click opens the interface. A right click shows three actions: Open, Update, Quit. Quit stops everything, the engine included. Labels in English and French, following the Windows language: French if Windows is in French, English otherwise.
 - Logs in a file, in English.
 
 ### Installation and updates
@@ -101,7 +101,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 ## Contract with the future interface
 
 - The engine never depends on the interface. It starts, records and saves without it.
-- The Electron interface will be a separate process, launched from the tray icon. Closing the window will quit every Electron process. Nothing will stay in the background.
+- The Electron interface will be a separate process, launched from the tray icon. Minimizing or closing the window sends it to the tray: every Electron process quits, and only the engine goes on.
 
 ## Success criteria
 
@@ -138,7 +138,7 @@ Measure FPS and latency with PresentMon: three runs with nothing, three with the
    - AV1, HEVC and H.264 (a command-line option, for tests only, forces the codec)
    - 60, 120, 240 and 480 frames per second
 
-Stop after each point so that I can test in game.
+Since 2026-12-28, go through all of them without stopping. What only a real game can tell is tested at the end.
 
 ## If something blocks
 
