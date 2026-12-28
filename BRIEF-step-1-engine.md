@@ -45,6 +45,17 @@ For the frame rate, the codec and HDR, log what was chosen and why.
 - No frame rate cap other than the screen refresh rate and what the encoder can really sustain.
 - In "Auto", take the largest whole divisor of the screen refresh rate that does not exceed 120. Examples: 60 Hz gives 60, 144 Hz gives 72, 240 and 480 Hz give 120.
 
+### Stretched 4:3
+Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must look like what they saw.
+
+- Always automatic, with no setting. The captured picture is never re-encoded for this.
+- If the active mode is 4:3, the screen is 16:9 and Windows reports a stretched scaling, mark the clip as displayed in 16:9. The MP4 carries the display format, the pixels stay as captured.
+- If Windows reports black bars or a centered picture, leave the clip as is.
+- If the stretch cannot be detected, for example when the monitor does it itself, leave the clip as is and mark it as uncertain. The interface lets the user correct it.
+- Never stretch on an ultrawide screen, even for a 16:9 game.
+- For each clip, record the captured size, the native format of the screen, and the display format chosen with its reason: stretched, as is or uncertain.
+- To be checked on a real PC: what Windows reports for the scaling, for each graphics card brand.
+
 ### HDR
 - Always automatic, with no setting. If HDR is on in Windows and the encoder supports 10-bit, record in HDR10 with the right metadata.
 - H.264 and CPU encoding: always SDR, with a proper color conversion.
@@ -107,6 +118,8 @@ For the frame rate, the codec and HDR, log what was chosen and why.
 | Save | Confirmation sound in under 3 seconds, nothing on screen |
 | 5 minute clip | Sound and picture in sync from start to end |
 | Audio tracks | Two separate tracks, microphone mono and centered |
+| 4:3 stretched over 16:9 | Clip displayed in 16:9, without re-encoding |
+| Ultrawide screen | Never stretched |
 | HDR | Faithful colors on an HDR screen, SDR version neither gray nor blown out |
 | FPS loss in game, at 60 frames per second | No more than the OBS Replay Buffer in the same conditions, target 3% |
 | CPU, x264 fallback excluded | Under 2% on average |
