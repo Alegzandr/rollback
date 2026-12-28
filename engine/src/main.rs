@@ -70,6 +70,12 @@ mod app {
 
         install_obs()?;
 
+        for second in (1..=args.delay).rev() {
+            log::info!("Starting in {second} s, switch to your game");
+            thread::sleep(Duration::from_secs(1));
+        }
+
+        // Read after the countdown: a fullscreen game may have changed the resolution.
         let screen = system::primary_screen()?;
         log::info!(
             "Primary screen: {} at {}x{}, {} Hz, driven by {} (adapter {})",
@@ -81,12 +87,17 @@ mod app {
             screen.adapter_index
         );
 
-        let mut recorder = Recorder::start(&screen, args.methods[0], &log_dir, &data_dir.join("obs"))?;
-
-        for second in (1..=args.delay).rev() {
-            log::info!("Starting in {second} s, switch to your game");
-            thread::sleep(Duration::from_secs(1));
+        match system::scaling_for(&screen.device) {
+            Ok(scaling) => log::info!(
+                "Scaling reported by Windows: {}, on a {}x{} monitor",
+                scaling.kind,
+                scaling.native_width,
+                scaling.native_height
+            ),
+            Err(error) => log::warn!("Scaling unknown: {error:#}"),
         }
+
+        let mut recorder = Recorder::start(&screen, args.methods[0], &log_dir, &data_dir.join("obs"))?;
 
         for &method in &args.methods {
             recorder.use_method(method)?;

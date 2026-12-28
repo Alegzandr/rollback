@@ -5,6 +5,13 @@ use std::{ffi::c_void, io::Read, path::PathBuf};
 use anyhow::{Context, Result, bail};
 use windows::{
     Win32::{
+        Devices::Display::{
+            DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE,
+            DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX,
+            DISPLAYCONFIG_SCALING_CENTERED, DISPLAYCONFIG_SCALING_IDENTITY, DISPLAYCONFIG_SCALING_STRETCHED,
+            DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_PREFERRED_MODE, DisplayConfigGetDeviceInfo,
+            GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+        },
         Graphics::{
             Dxgi::{CreateDXGIFactory1, IDXGIFactory1},
             Gdi::{
@@ -32,6 +39,15 @@ pub struct Screen {
     /// DXGI index of the GPU driving the screen, the same index OBS expects.
     pub adapter_index: u32,
     pub adapter_name: String,
+}
+
+/// How the image reaches the monitor. A 4:3 game stretched to a 16:9 screen shows up here.
+pub struct Scaling {
+    /// Scaling applied by the GPU. A monitor that stretches on its own is reported as `identity`.
+    pub kind: &'static str,
+    /// The monitor's best mode, which gives its real shape.
+    pub native_width: u32,
+    pub native_height: u32,
 }
 
 pub enum Sound {
@@ -136,6 +152,69 @@ fn adapter_for(device: &str) -> Result<Option<(u32, String)>> {
         }
     }
     Ok(None)
+}
+
+/// Reads what Windows reports about scaling for a screen such as `\\.\DISPLAY1`.
+pub fn scaling_for(device: &str) -> Result<Scaling> {
+    let (mut path_count, mut mode_count) = (0, 0);
+    // SAFETY: the vectors hold exactly the counts passed to Windows, which updates both counts,
+    // and each request header declares the type and size of the structure it starts.
+    unsafe {
+        GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count).ok()?;
+        let mut paths = vec![Default::default(); path_count as usize];
+        let mut modes = vec![Default::default(); mode_count as usize];
+        QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut path_count,
+            paths.as_mut_ptr(),
+            &mut mode_count,
+            modes.as_mut_ptr(),
+            None,
+        )
+        .ok()?;
+
+        for path in &paths[..path_count as usize] {
+            let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                    size: size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+                    adapterId: path.sourceInfo.adapterId,
+                    id: path.sourceInfo.id,
+                },
+                ..Default::default()
+            };
+            if DisplayConfigGetDeviceInfo((&raw mut source).cast()) != 0
+                || wide_to_string(&source.viewGdiDeviceName) != device
+            {
+                continue;
+            }
+            let mut preferred = DISPLAYCONFIG_TARGET_PREFERRED_MODE {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE,
+                    size: size_of::<DISPLAYCONFIG_TARGET_PREFERRED_MODE>() as u32,
+                    adapterId: path.targetInfo.adapterId,
+                    id: path.targetInfo.id,
+                },
+                ..Default::default()
+            };
+            let status = DisplayConfigGetDeviceInfo((&raw mut preferred).cast());
+            if status != 0 {
+                bail!("the monitor's native mode is unknown (error {status})");
+            }
+            return Ok(Scaling {
+                kind: match path.targetInfo.scaling {
+                    DISPLAYCONFIG_SCALING_IDENTITY => "identity",
+                    DISPLAYCONFIG_SCALING_CENTERED => "centered",
+                    DISPLAYCONFIG_SCALING_STRETCHED => "stretched",
+                    DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX => "aspect ratio kept",
+                    _ => "custom",
+                },
+                native_width: preferred.width,
+                native_height: preferred.height,
+            });
+        }
+    }
+    bail!("{device} is not an active display path")
 }
 
 fn wide_to_string(wide: &[u16]) -> String {
