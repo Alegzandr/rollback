@@ -11,7 +11,10 @@ use std::{
 
 use anyhow::{Context, Result, anyhow};
 use libobs_bootstrapper::{ObsBootstrapper, ObsBootstrapperOptions, ObsBootstrapperResult};
-use libobs_simple::sources::windows::{MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod};
+use libobs_simple::sources::windows::{
+    GameCaptureSource, GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod,
+    ObsGameCaptureMode, ObsWindowPriority,
+};
 use libobs_wrapper::{
     context::ObsContext,
     data::{
@@ -21,50 +24,39 @@ use libobs_wrapper::{
         output::ObsOutputPipeline,
         video::ObsVideoInfoBuilder,
     },
-    enums::{ObsColorspace, ObsSamplesPerSecond, ObsSpeakerLayout, ObsVideoFormat, ObsVideoRange},
+    enums::{ObsBoundsType, ObsColorspace, ObsSamplesPerSecond, ObsSpeakerLayout, ObsVideoFormat, ObsVideoRange},
     logger::FileLogger,
     run_with_obs,
     runtime::ObsRuntime,
-    scenes::{ObsSceneItemRef, ObsSceneRef},
+    scenes::{ObsSceneItemRef, ObsSceneRef, ObsTransformInfoBuilder, SceneItemTrait},
     signals::SignalReceiver,
     sources::{
-        ObsFaderScale, ObsPeakMeterType, ObsSourceAudioExt, ObsSourceBuilder, ObsSourceRef, ObsVolumeMeter,
-        VolumeMeterFrame,
+        ObsFaderScale, ObsPeakMeterType, ObsSourceAudioExt, ObsSourceBuilder, ObsSourceRef, ObsSourceTrait,
+        ObsVolumeMeter, VolumeMeterFrame,
     },
     sys,
     utils::{ObsPath, StartupInfo},
 };
 
 use crate::{
+    exclusive::{Detector, is_excluded},
     picture::{Picture, Watcher},
-    system::Screen,
+    system::{self, App, Screen},
 };
 
 /// Fixed for now. Picking a rate from the screen comes at step 4.
 const FPS: u32 = 60;
 
-/// Time for the first frame to arrive after switching methods.
-const WARM_UP: Duration = Duration::from_secs(2);
+/// How often the levels and the fullscreen game are checked.
+const TICK: Duration = Duration::from_millis(100);
+
+/// Time to notice an exclusive game, then to enter it.
+const PICTURE_TIMEOUT: Duration = Duration::from_secs(20);
+
+const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Fed by OBS while recording. OBS only runs once per process, so one is enough.
 static WATCHER: Mutex<Watcher> = Mutex::new(Watcher::new());
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Method {
-    /// The whole screen, through desktop duplication.
-    Dxgi,
-    /// The whole screen, through Windows Graphics Capture.
-    Wgc,
-}
-
-impl Method {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Dxgi => "dxgi",
-            Self::Wgc => "wgc",
-        }
-    }
-}
 
 /// An OBS 32.1.0 H.264 encoder and its constant quality settings.
 struct H264Encoder {
@@ -165,22 +157,34 @@ impl Track {
     }
 }
 
-/// Keeps a scene and its only source alive.
-struct Shown {
-    _item: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
-    _scene: ObsSceneRef,
+/// OBS's game capture, drawn over the screen. It loads OBS's signed hook in the game.
+struct GameLayer {
+    item: ObsSceneItemRef<GameCaptureSource>,
+    app: App,
+    since: Instant,
+    /// Whether the outcome was logged.
+    settled: bool,
 }
 
 pub struct Recorder {
-    // Order matters: what is shown is dropped before the context.
-    shown: Option<Shown>,
+    // Order matters: what is shown is dropped before the scene, then the context.
+    game: Option<GameLayer>,
+    monitor: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
+    scene: ObsSceneRef,
     tracks: Vec<Track>,
+    detector: Detector,
+    /// The last process game capture could not film, to log it only once.
+    refused: Option<u32>,
+    /// For the log: the process covering the screen, and whether the screen capture is empty.
+    last_state: Option<(Option<u32>, bool)>,
     screen: Screen,
+    /// For tests: no CI machine has a screen that a game can take away.
+    assume_exclusive: bool,
     context: ObsContext,
 }
 
 impl Recorder {
-    pub fn start(screen: Screen, log_dir: &Path, config_dir: &Path) -> Result<Self> {
+    pub fn start(screen: Screen, assume_exclusive: bool, log_dir: &Path, config_dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(config_dir).with_context(|| format!("creating {}", config_dir.display()))?;
 
         let video = ObsVideoInfoBuilder::new()
@@ -197,7 +201,7 @@ impl Recorder {
             .build();
         let audio = ObsAudioInfo::new(ObsSamplesPerSecond::F48000, ObsSpeakerLayout::Stereo, 960, false);
 
-        let context = StartupInfo::new()
+        let mut context = StartupInfo::new()
             .set_video_info(video)
             .set_audio_info(audio)
             .set_module_config_path(obs_path(config_dir)?)
@@ -208,33 +212,117 @@ impl Recorder {
         let runtime = context.runtime();
         let tracks = TRACKS.iter().enumerate().map(|(index, info)| Track::start(info, index, runtime));
         let tracks = tracks.collect::<Result<_>>()?;
-        Ok(Self { shown: None, tracks, screen, context })
-    }
 
-    /// Shows a new scene, which makes OBS shut down the capture of the previous one.
-    pub fn use_method(&mut self, method: Method) -> Result<()> {
-        let mut scene = self.context.scene(method.name(), Some(0))?;
-        let item = self
-            .context
+        // DXGI rather than Windows Graphics Capture: both are as smooth, but WGC freezes behind
+        // an exclusive game without a sign, while DXGI comes out empty.
+        let mut scene = context.scene("main", Some(0))?;
+        let monitor = context
             .source_builder::<MonitorCaptureSourceBuilder, _>("primary_screen")?
-            .set_monitor_id_raw(self.screen.device.as_str())
+            .set_monitor_id_raw(screen.device.as_str())
             .set_capture_cursor(true)
-            .set_capture_method(match method {
-                Method::Dxgi => ObsDisplayCaptureMethod::MethodDXGI,
-                Method::Wgc => ObsDisplayCaptureMethod::MethodWgc,
-            })
+            .set_capture_method(ObsDisplayCaptureMethod::MethodDXGI)
             .add_to_scene(&mut scene)
             .context("capturing the screen")?;
-        self.shown = Some(Shown { _item: item, _scene: scene });
-        thread::sleep(WARM_UP);
+
+        let detector = Detector::default();
+        Ok(Self {
+            game: None,
+            monitor,
+            scene,
+            tracks,
+            detector,
+            refused: None,
+            last_state: None,
+            screen,
+            assume_exclusive,
+            context,
+        })
+    }
+
+    /// Waits until there is something to record, from the screen or from an exclusive game.
+    pub fn wait_for_picture(&mut self) -> Result<()> {
+        let end = Instant::now() + PICTURE_TIMEOUT;
+        while Instant::now() < end {
+            self.follow_game()?;
+            let hooked = self.game.as_ref().is_some_and(|game| game.settled);
+            if hooked || self.detector.has_picture(Instant::now()) {
+                return Ok(());
+            }
+            thread::sleep(TICK);
+        }
+        log::warn!("Still nothing to record after {} s", PICTURE_TIMEOUT.as_secs());
         Ok(())
     }
 
-    pub fn record(&self, path: &Path, duration: Duration) -> Result<Report> {
+    /// Adds the game capture while a game in exclusive fullscreen hides the screen, and removes
+    /// it as soon as the game leaves. To be called every `TICK`.
+    fn follow_game(&mut self) -> Result<()> {
+        let app = system::fullscreen_app();
+        let empty = self.assume_exclusive || source_width(self.monitor.inner_source())? == 0;
+        let id = app.as_ref().map(|app| app.process_id);
+        if self.last_state != Some((id, empty)) {
+            let name = app.as_ref().map_or("none", |app| &app.executable);
+            log::debug!("Fullscreen program: {name}, screen capture {}", if empty { "empty" } else { "working" });
+            self.last_state = Some((id, empty));
+        }
+        let exclusive = self.detector.update(Instant::now(), id, empty);
+
+        if let Some(game) = &self.game
+            && (!exclusive || Some(game.app.process_id) != id)
+        {
+            log::info!("{} left exclusive fullscreen, back to the screen", game.app.executable);
+            self.scene.remove_item(&game.item)?;
+            self.game = None;
+        }
+
+        match (&mut self.game, app) {
+            (None, Some(app)) if exclusive => {
+                if !is_excluded(&app.executable) {
+                    self.game = Some(self.add_game(app)?);
+                } else if self.refused != id {
+                    log::warn!("{} is in exclusive fullscreen and refuses game capture", app.executable);
+                    self.refused = id;
+                }
+            }
+            (Some(game), _) if !game.settled => {
+                if source_width(game.item.inner_source())? > 0 {
+                    log::info!("Game capture works in {}", game.app.executable);
+                    game.settled = true;
+                } else if game.since.elapsed() > HOOK_TIMEOUT && self.refused != id {
+                    log::warn!("Game capture gets nothing from {}, see obs.log", game.app.executable);
+                    self.refused = id;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn add_game(&mut self, app: App) -> Result<GameLayer> {
+        log::info!("{} is in exclusive fullscreen, adding the game capture", app.executable);
+        let id = [&app.title, &app.class, &app.executable].map(|part| encode_window_part(part)).join(":");
+        let item = self
+            .context
+            .source_builder::<GameCaptureSourceBuilder, _>("game")?
+            // Never "any fullscreen": that mode enters every game.
+            .set_capture_mode(ObsGameCaptureMode::CaptureSpecificWindow)
+            .set_window_raw(id)
+            .set_priority(ObsWindowPriority::Class)
+            .set_capture_cursor(true)
+            .set_anti_cheat_hook(true)
+            .add_to_scene(&mut self.scene)
+            .context("adding the game capture")?;
+        // A game may run at another resolution than the recording.
+        let fit = ObsTransformInfoBuilder::new().set_bounds_type(ObsBoundsType::Stretch);
+        item.set_transform_info(&fit.build(self.screen.width, self.screen.height))?;
+        Ok(GameLayer { item, app, since: Instant::now(), settled: false })
+    }
+
+    pub fn record(&mut self, path: &Path, duration: Duration) -> Result<Report> {
         let (output, encoder) = self.start_output(path)?;
         self.watch(true)?;
         let before = self.frame_counts()?;
-        let peaks = self.listen(duration);
+        let peaks = self.listen(duration)?;
         let after = self.frame_counts()?;
         self.watch(false)?;
         output.stop().context("stopping the recording")?;
@@ -254,7 +342,7 @@ impl Recorder {
     }
 
     /// Waits while recording, and returns the loudest level of each track.
-    fn listen(&self, duration: Duration) -> Vec<f32> {
+    fn listen(&mut self, duration: Duration) -> Result<Vec<f32>> {
         for track in &self.tracks {
             while track.levels.try_recv().is_ok() {}
         }
@@ -264,14 +352,15 @@ impl Recorder {
             && !left.is_zero()
         {
             // The queue of levels holds 32 of them, several hundred milliseconds.
-            thread::sleep(left.min(Duration::from_millis(100)));
+            thread::sleep(left.min(TICK));
+            self.follow_game()?;
             for (track, peak) in self.tracks.iter().zip(&mut peaks) {
                 while let Ok(level) = track.levels.try_recv() {
                     *peak = level.peak.iter().copied().fold(*peak, f32::max);
                 }
             }
         }
-        peaks
+        Ok(peaks)
     }
 
     /// Actually starts each available encoder and keeps the first one that works.
@@ -369,6 +458,18 @@ unsafe extern "C" fn see_frame(_: *mut c_void, frame: *mut sys::video_data) {
         (slice::from_raw_parts(data, stride * height as usize), stride, width as usize, height as usize)
     };
     WATCHER.lock().unwrap_or_else(PoisonError::into_inner).see(luma, stride, width, height);
+}
+
+/// Zero while a source has nothing to show.
+fn source_width(source: &impl ObsSourceTrait) -> Result<u32> {
+    let (runtime, pointer) = (source.runtime().clone(), source.__native_handle());
+    // SAFETY: called on the OBS thread, with a source kept alive by its handle.
+    Ok(run_with_obs!(runtime, (pointer), move || unsafe { sys::obs_source_get_width(pointer.raw_ptr_unchecked()) })?)
+}
+
+/// OBS separates the parts of a window identifier with colons.
+fn encode_window_part(text: &str) -> String {
+    text.replace('#', "#22").replace(':', "#3A")
 }
 
 /// OBS only accepts UTF-8 paths.

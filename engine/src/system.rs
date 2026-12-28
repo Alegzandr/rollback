@@ -12,11 +12,12 @@ use windows::{
             DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_PREFERRED_MODE, DisplayConfigGetDeviceInfo,
             GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
         },
+        Foundation::{CloseHandle, RECT},
         Graphics::{
             Dxgi::{CreateDXGIFactory1, IDXGIFactory1},
             Gdi::{
                 DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY,
-                MONITORINFOEXW, MonitorFromPoint,
+                MONITORINFO, MONITORINFOEXW, MonitorFromPoint,
             },
         },
         System::{
@@ -24,14 +25,20 @@ use windows::{
             Console::GetConsoleProcessList,
             Diagnostics::Debug::MessageBeep,
             Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
+            Threading::{
+                OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+            },
         },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
             Shell::{FOLDERID_LocalAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
-            WindowsAndMessaging::{GetSystemMetrics, MB_ICONASTERISK, MB_ICONHAND, MB_OK, SM_CMONITORS},
+            WindowsAndMessaging::{
+                GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextW,
+                GetWindowThreadProcessId, MB_ICONASTERISK, MB_ICONHAND, MB_OK, SM_CMONITORS,
+            },
         },
     },
-    core::{GUID, PCWSTR, w},
+    core::{GUID, PCWSTR, PWSTR, w},
 };
 
 pub struct Screen {
@@ -53,6 +60,14 @@ pub struct Scaling {
     /// The monitor's best mode, which gives its real shape.
     pub native_width: u32,
     pub native_height: u32,
+}
+
+/// A program covering the primary screen, and what OBS needs to find its window.
+pub struct App {
+    pub process_id: u32,
+    pub title: String,
+    pub class: String,
+    pub executable: String,
 }
 
 pub enum Sound {
@@ -220,6 +235,51 @@ pub fn scaling_for(device: &str) -> Result<Scaling> {
         }
     }
     bail!("{device} is not an active display path")
+}
+
+/// The foreground program, if it covers the whole primary screen. Only asks Windows for names:
+/// the program's memory is never opened.
+pub fn fullscreen_app() -> Option<App> {
+    let (mut title, mut class, mut path) = ([0u16; 512], [0u16; 256], [0u16; 1024]);
+    let mut rect = RECT::default();
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let mut process_id = 0;
+    // SAFETY: every buffer is local and passed with its length, and the process handle is
+    // closed exactly once.
+    unsafe {
+        let window = GetForegroundWindow();
+        let monitor = MonitorFromPoint(Default::default(), MONITOR_DEFAULTTOPRIMARY);
+        if window.is_invalid() || !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return None;
+        }
+        GetWindowRect(window, &mut rect).ok()?;
+        let screen = info.rcMonitor;
+        let covers = rect.left <= screen.left
+            && rect.top <= screen.top
+            && rect.right >= screen.right
+            && rect.bottom >= screen.bottom;
+        GetWindowThreadProcessId(window, Some(&mut process_id));
+        if !covers || process_id == 0 || process_id == std::process::id() {
+            return None;
+        }
+        GetWindowTextW(window, &mut title);
+        GetClassNameW(window, &mut class);
+
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
+        let mut length = path.len() as u32;
+        let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
+        let _ = CloseHandle(process);
+        named.ok()?;
+    }
+    let path = wide_to_string(&path);
+    let executable = path.rsplit('\\').next().unwrap_or(&path).to_owned();
+    // The desktop also covers the screen.
+    (!executable.eq_ignore_ascii_case("explorer.exe")).then(|| App {
+        process_id,
+        title: wide_to_string(&title),
+        class: wide_to_string(&class),
+        executable,
+    })
 }
 
 pub fn monitor_count() -> i32 {

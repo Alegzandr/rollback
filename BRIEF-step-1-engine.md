@@ -6,13 +6,13 @@ Name: Rollback. The repository is `rollback`, the engine is `Rollback.exe` and t
 
 A Windows executable in Rust, with no interface, that always keeps the last few minutes of the screen in memory. A keyboard shortcut saves them to a file.
 
-It must work on the desktop and in any game, from the first launch, with no scene to set up and without OBS installed. Good defaults come first: Rollback picks them for this PC instead of asking the user. Nothing is asked at first launch, and Rollback must be right for most players without ever opening the settings. Only choices that are useful to a player can be changed. Technical choices, such as the codec and HDR, are made by Rollback and are not offered as settings.
+It must work on the desktop and in any game, from the first launch, with no scene for the user to set up and without OBS installed. Good defaults come first: Rollback picks them for this PC instead of asking the user. Nothing is asked at first launch, and Rollback must be right for most players without ever opening the settings. Only choices that are useful to a player can be changed. Technical choices, such as the codec and HDR, are made by Rollback and are not offered as settings.
 
 This step is there to validate the capture and how light it is. Nothing else.
 
 ## Out of scope
 
-Interface, gallery, trimming, sharing, automatic cleanup, installer, game detection.
+Interface, gallery, trimming, sharing, automatic cleanup, installer, game detection other than noticing exclusive fullscreen.
 
 ## Stack
 
@@ -39,8 +39,10 @@ For the frame rate, the codec and HDR, log what was chosen and why.
 ## Behavior
 
 ### Video
-- Capture the main screen. Never capture a game through injection.
-- Test both OBS screen capture methods, DXGI and Windows Graphics Capture, then keep the better one based on measurements.
+- Capture the main screen, with no injection, for the desktop and for every game that allows it.
+- Exception: since Windows 11 24H2, a game in true exclusive fullscreen hides from every screen capture. For such a game only, and only once the screen capture is confirmed empty, add OBS's game capture on top of the screen, then remove it when the game leaves. It is automatic, with no setting.
+- Never use the game capture in CS2 or in games known to refuse it. The list is a text file in the repository, with a source for each entry. These games stay on the screen capture.
+- Test both OBS screen capture methods, DXGI and Windows Graphics Capture, then keep the better one based on measurements. Kept: DXGI. Both recorded 600 frames without a late or skipped one, but behind an exclusive game WGC freezes without a sign, while DXGI gives nothing, which can be detected.
 - Native resolution, no cap.
 - No frame rate cap other than the screen refresh rate and what the encoder can really sustain.
 - In "Auto", take the largest whole divisor of the screen refresh rate that does not exceed 120. Examples: 60 Hz gives 60, 144 Hz gives 72, 240 and 480 Hz give 120.
@@ -115,7 +117,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 |---|---|
 | First launch | The buffer runs without asking anything |
 | Desktop, Valorant, Apex, osu!, CS2 | Correct clip, with no launch option for CS2 |
-| Exclusive full screen and borderless window | No black or frozen picture |
+| Exclusive full screen and borderless window | No black or frozen picture, except in exclusive full screen for games that refuse the game capture |
 | Single key and combination shortcuts | Work in every game tested |
 | Save | Confirmation sound in under 3 seconds, nothing on screen |
 | 5 minute clip | Sound and picture in sync from start to end |
@@ -139,7 +141,7 @@ Measure FPS and latency with PresentMon: three runs with nothing, three with the
 5. Add HDR.
 6. Add robustness and the tray icon.
 7. Write `RESULTS.md` with in-game FPS, latency, buffer RAM and clip size for:
-   - each capture method
+   - the screen capture and the game capture
    - AV1, HEVC and H.264 (a command-line option, for tests only, forces the codec)
    - 60, 120, 240 and 480 frames per second
 
@@ -151,7 +153,7 @@ If `libobs-rs` cannot do something this brief asks for, do not work around it si
 
 ## Rules
 
-- No memory reading and no injection in games.
+- No memory reading in games. No injection either, except OBS's own signed game capture, in the exclusive fullscreen case described under Video.
 - No data sent over the network, except downloading the OBS files.
 - Everything in the repository is in English: code, comments, logs, documentation, commits and pull requests.
 - Commits without any "Co-authored by" line.
