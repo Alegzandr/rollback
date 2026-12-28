@@ -48,6 +48,8 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 | Recenter | Recentrer |
 | Open folder | Ouvrir le dossier |
 | Clips folder | Dossier des clips |
+| Move clips | Déplacer les clips |
+| Leave clips | Laisser les clips |
 | Missing | Introuvable |
 | Trim | Couper |
 | Start here | Début ici |
@@ -157,8 +159,20 @@ RAM: add up all the Electron processes.
 
 - Default: `Rollback` in the Windows Videos folder. The user can pick another one with the Windows folder picker, and the setting shows the free space on that disk.
 - If the user picks the root of a disk, create a `Rollback` folder in it. If Rollback cannot write there, say so and keep the previous folder.
-- The change applies to the next clip. Older clips are not moved, and stay in the gallery with the others.
+- The change applies to the next clip. If the previous folder holds clips, ask what to do with them, with their number and size: "Move clips" or "Leave clips". Cancel keeps the previous folder. With no clip there, or if that folder cannot be reached, ask nothing.
+- Clips left behind stay where they are, and stay in the gallery with the others.
 - Rollback only counts, shows and cleans the files it created. Other videos in the same folder are never touched.
+
+### Moving clips
+
+- The engine does the work, so it goes on with the window closed. The settings show the progress and a "Stop" button.
+- Before starting, check that the new disk can hold every clip and still keep the 5 GB reserve. Otherwise only offer to leave them, and say how much space is missing.
+- Move one clip at a time, with its exports. Clips stay in the gallery, playable, during the whole move.
+- On the same disk, rename the files. On another disk: copy under a temporary name, compare the copy with the original, update the library, and only then delete the original. This is the only case where Rollback deletes a file without the recycle bin, because a checked copy exists.
+- Never overwrite a file: if the name is taken, add a number.
+- After a stop, a crash, a power cut or an unplugged disk, every clip exists in full in at least one of the two folders. At the next start, remove incomplete copies and resume. "Stop" is final: moved clips stay in the new folder, the others stay in the old one.
+- Paused while a full-screen application is in front, so that a game never shares the disk with a move. A clip that is being played, exported or cleaned waits for its turn.
+- A clip counts only once in the limit during the move. If a file cannot be moved, leave it in place, go on with the others, and say so at the end.
 
 ### Clips on several disks
 
