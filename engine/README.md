@@ -6,7 +6,7 @@ Windows executable that records the screen through OBS's library. It is being bu
 
 ## Run
 
-1. Put `rollback-clips.exe` in its own folder: on first launch it downloads OBS 32.1.0 next to itself.
+1. Put `Rollback.exe` in its own folder: on first launch it downloads OBS 32.1.0 next to itself.
 2. Start it, then switch to your game within 5 seconds.
 3. A sound marks the start and the end of each recording.
 

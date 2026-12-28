@@ -1,6 +1,6 @@
 # Rollback, step 1: clipping engine
 
-Display name: Rollback. Repository, package and executable name: `rollback-clips`, to avoid clashes with similar names.
+Name: Rollback. The repository is `rollback`, the engine is `Rollback.exe` and the interface is `Rollback-UI.exe`.
 
 ## Goal
 
