@@ -18,7 +18,8 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 - **Re-cut**: a single timeline, F8 on the right, more and more precise as it gets closer to F8. Suggested selection: the last 30 seconds. "Start here" and "End here" buttons and 0.1 s steps, because the timeline is not very precise far from F8.
 - **Re-cut buttons**: no Share button. "Export" (primary action) creates the file for the chosen destination, then opens its folder with the file selected. "Favorite", a star, protects the clip from cleanup, on or off. The same star is in the List view preview. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
 - **Destinations**: Original, Discord, YouTube, X, and "TikTok, Reels, Shorts". See "Exports".
-- **4:3 clips**: the engine already stretches them to 16:9 when the player saw them that way. In case it got it wrong, the re-cut screen shows a single "Stretch to 16:9" button, on or off, only on 4:3 clips recorded on a 16:9 screen. It applies to playback and to every export. A correction is remembered for the same captured resolution on the same screen, so no game has to be identified. Nothing in the settings, and never on an ultrawide screen.
+- **Clips narrower than 16:9** (4:3, 5:4, 16:10 desktops): the app always shows them stretched to 16:9, in playback, thumbnails and hover preview. Clips in 16:9 or wider are never stretched. The engine already records at the desktop resolution, so a game in 4:3 on a 16:9 desktop needs nothing here.
+- **Going back**: on these clips only, the re-cut screen has a "Stretch to 16:9" button, on by default. Turning it off shows the original format, which matters on native 16:10 screens such as many laptops. The choice is remembered for clips of the same size, so it is made only once. Nothing in the settings. Ignore differences under 2%, because sizes such as 1360 x 768 are 16:9 in practice.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
 - **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, frame rate, resolution and maximum space. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
 - **Sidebar**: Clips, Favorites, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
@@ -137,7 +138,7 @@ RAM: add up all the Electron processes.
 - Moving the handles and the playhead does not go through React state.
 - Video decoding by the graphics card, to be checked for AV1, HEVC and H.264.
 - The two audio tracks must be heard and adjusted separately. A regular video tag only plays one, so validate the solution in a prototype before building the screen.
-- Stretched clips: Original stays lossless and only writes the display format in the MP4. The other exports really scale the picture, because some players ignore that format.
+- Stretched clips: the recorded file never changes. Exports follow what is shown. Original stays lossless and only writes the display format in the MP4. The other exports really scale the picture, because some players ignore that format.
 - Original copies from the keyframe before the selection, so the file can start up to one second early.
 - The vertical preview reuses the frame already decoded for the main picture, with no second player.
 - Video and memory released when leaving the screen.
