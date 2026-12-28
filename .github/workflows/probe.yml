@@ -1,0 +1,20 @@
+name: probe
+on: { push: { branches: ["claude/project-thread-nhojfh"], paths: ["probe/**", ".github/workflows/probe.yml"] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Include" -Recurse -Include audiosessiontypes.h,audioclient.h | Select-String "PREVENT_LOOPBACK" -Context 6,6 | Select-Object -Last 3
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip -OutFile cable.zip
+          (Get-FileHash cable.zip).Hash
+          Expand-Archive cable.zip cable; Get-ChildItem cable | Select-Object Name
+          Get-ChildItem cable -Filter *.cat | ForEach-Object { $c = (Get-AuthenticodeSignature $_.FullName).SignerCertificate; if ($c) { $c.Subject; $s = New-Object System.Security.Cryptography.X509Certificates.X509Store "TrustedPublisher","LocalMachine"; $s.Open("ReadWrite"); $s.Add($c); $s.Close() } }
+          Start-Service audiosrv
+          $p = Start-Process .\cable\VBCABLE_Setup_x64.exe -ArgumentList "-i","-h" -PassThru; if (-not $p.WaitForExit(90000)) { "setup still running"; $p.Kill() }
+          Start-Sleep 5; Get-PnpDevice -Class AudioEndpoint,MEDIA -ErrorAction SilentlyContinue | Format-Table Status,Class,FriendlyName
+      - run: cargo run --quiet --manifest-path probe/Cargo.toml
