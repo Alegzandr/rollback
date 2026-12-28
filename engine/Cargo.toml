@@ -24,9 +24,15 @@ libobs-simple = { version = "=9.0.1", default-features = false, features = ["ena
 libobs-wrapper = { version = "=10.0.2", default-features = false, features = ["enable_runtime", "logging_crash_handler"] }
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 simplelog = "0.12"
 tokio = { version = "1", default-features = false, features = ["rt"] }
 toml = "1"
+# Already used by velopack. Here with the certificates of Windows.
+ureq = { version = "3.4", default-features = false, features = ["native-tls"] }
+# The same version as `vpk`, which the release workflow installs.
+# "public-utils" only names a type that every update source needs.
+velopack = { version = "=1.2.161", features = ["public-utils"] }
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62"
@@ -39,6 +45,7 @@ features = [
     "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
@@ -55,6 +62,10 @@ features = ["Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11"]
 
 [build-dependencies]
 libobs-bootstrapper = "=0.5.0"
+
+# The icon of the program. Needs the tools of Windows.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [profile.release]
 lto = "thin"

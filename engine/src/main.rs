@@ -28,6 +28,8 @@ mod save;
 mod shortcut;
 #[cfg(windows)]
 mod system;
+#[cfg(windows)]
+mod update;
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
@@ -46,9 +48,11 @@ mod app {
         capture::install_obs,
         engine,
         system::{self, Sound},
+        update::{self, Restarted, Updater},
     };
 
     pub fn main() -> ExitCode {
+        let restarted = update::answer_installer();
         let args = match Args::parse(std::env::args().skip(1)) {
             Ok(Some(args)) => args,
             Ok(None) => {
@@ -61,7 +65,7 @@ mod app {
             }
         };
 
-        if let Err(error) = run(&args) {
+        if let Err(error) = run(&args, restarted) {
             log::error!("{error:#}");
             // The log file may not be open yet.
             eprintln!("Failed: {error:#}");
@@ -72,7 +76,7 @@ mod app {
         ExitCode::SUCCESS
     }
 
-    fn run(args: &Args) -> Result<()> {
+    fn run(args: &Args, restarted: Restarted) -> Result<()> {
         let data_dir = system::local_app_data()?.join("Rollback");
         let log_dir = data_dir.join("logs");
         fs::create_dir_all(&log_dir).with_context(|| format!("creating {}", log_dir.display()))?;
@@ -82,8 +86,17 @@ mod app {
 
         // Must come before reading the screen size, which Windows would otherwise scale down.
         system::enable_dpi_awareness();
+        if args.install_obs {
+            return install_obs();
+        }
+        let updater = Updater::new(restarted, args.updates_from.as_deref());
+        // Downloaded during an earlier run. The buffer has not started, so nothing is lost.
+        let options: Vec<String> = std::env::args().skip(1).collect();
+        if updater.apply(&options) {
+            return Ok(());
+        }
         install_obs()?;
-        engine::run(args, &data_dir, &log_dir)
+        engine::run(args, &updater, &data_dir, &log_dir)
     }
 
     fn open_log(path: &Path) -> Result<()> {
