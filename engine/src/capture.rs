@@ -1,41 +1,43 @@
 //! The only module that touches libobs, so that it can be replaced.
 
 use std::{
-    any::Any,
     ffi::c_void,
     path::Path,
     ptr, slice,
     sync::{Mutex, PoisonError},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, anyhow};
 use libobs_bootstrapper::{ObsBootstrapper, ObsBootstrapperOptions, ObsBootstrapperResult};
-use libobs_simple::sources::windows::{
-    MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod, ObsWindowCaptureMethod, ObsWindowPriority,
-    WindowCaptureSourceBuilder,
-};
+use libobs_simple::sources::windows::{MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod};
 use libobs_wrapper::{
     context::ObsContext,
     data::{
         ObsDataSetters,
-        audio::{AudioEncoderSlot, AudioMixIndex, ObsAudioInfo},
+        audio::{AudioEncoderSlot, AudioMixIndex, AudioMixMask, ObsAudioInfo},
+        object::ObsObjectTrait,
         output::ObsOutputPipeline,
         video::ObsVideoInfoBuilder,
     },
     enums::{ObsColorspace, ObsSamplesPerSecond, ObsSpeakerLayout, ObsVideoFormat, ObsVideoRange},
     logger::FileLogger,
     run_with_obs,
-    scenes::ObsSceneRef,
-    sources::ObsSourceBuilder,
+    runtime::ObsRuntime,
+    scenes::{ObsSceneItemRef, ObsSceneRef},
+    signals::SignalReceiver,
+    sources::{
+        ObsFaderScale, ObsPeakMeterType, ObsSourceAudioExt, ObsSourceBuilder, ObsSourceRef, ObsVolumeMeter,
+        VolumeMeterFrame,
+    },
     sys,
     utils::{ObsPath, StartupInfo},
 };
 
 use crate::{
     picture::{Picture, Watcher},
-    system::{self, Screen},
+    system::Screen,
 };
 
 /// Fixed for now. Picking a rate from the screen comes at step 4.
@@ -53,10 +55,6 @@ pub enum Method {
     Dxgi,
     /// The whole screen, through Windows Graphics Capture.
     Wgc,
-    /// Only the foreground window, through Windows Graphics Capture. Nothing is injected.
-    Window,
-    /// Only the foreground window, copied the old way (BitBlt). Nothing is injected.
-    Bitblt,
 }
 
 impl Method {
@@ -64,8 +62,6 @@ impl Method {
         match self {
             Self::Dxgi => "dxgi",
             Self::Wgc => "wgc",
-            Self::Window => "window",
-            Self::Bitblt => "bitblt",
         }
     }
 }
@@ -97,6 +93,13 @@ pub struct Report {
     /// Frames the encoder did not take in time.
     pub skipped: u32,
     pub picture: Picture,
+    pub tracks: Vec<TrackReport>,
+}
+
+pub struct TrackReport {
+    pub name: &'static str,
+    /// Loudest sample, in dB below the maximum. Negative infinity when nothing was heard.
+    pub peak_db: f32,
 }
 
 /// Downloads OBS next to the executable if missing. Call before any other use of OBS.
@@ -111,15 +114,67 @@ pub fn install_obs() -> Result<()> {
     Ok(())
 }
 
+struct TrackInfo {
+    name: &'static str,
+    source: &'static str,
+    mono: bool,
+}
+
+/// One per track of the file, in this order. Both sources follow the Windows default device,
+/// and keep looking for one every few seconds when there is none. OBS picks the microphone
+/// that Windows uses for calls.
+const TRACKS: [TrackInfo; 2] = [
+    TrackInfo { name: "PC sound", source: "wasapi_output_capture", mono: false },
+    TrackInfo { name: "Microphone", source: "wasapi_input_capture", mono: true },
+];
+
+const AUDIO_KBPS: i64 = 192;
+
+struct Track {
+    // Order matters: the meter is dropped before its source.
+    levels: SignalReceiver<VolumeMeterFrame>,
+    _meter: ObsVolumeMeter,
+    _source: ObsSourceRef,
+}
+
+impl Track {
+    fn start(info: &TrackInfo, index: usize, runtime: &ObsRuntime) -> Result<Self> {
+        let source = ObsSourceRef::new(info.source, info.name, None, None, runtime.clone())
+            .with_context(|| format!("capturing: {}", info.name))?;
+        source.set_audio_mixes(AudioMixMask::from_bits(AudioMixIndex::new(index)?.bit())?)?;
+
+        let meter = source.create_volume_meter(ObsFaderScale::Logarithmic, ObsPeakMeterType::SamplePeak)?;
+        let levels = meter.on_update();
+
+        let pointer = source.__native_handle();
+        let mono = info.mono;
+        // Channel 0 shows the screen.
+        let channel = index as u32 + 1;
+        run_with_obs!(runtime, (pointer), move || {
+            // SAFETY: called on the OBS thread, with a source kept alive by its handle. OBS
+            // takes its own reference, and libobs-wrapper empties every channel on shutdown.
+            unsafe {
+                let source = pointer.raw_ptr_unchecked();
+                if mono {
+                    sys::obs_source_set_flags(source, sys::OBS_SOURCE_FLAG_FORCE_MONO);
+                }
+                sys::obs_set_output_source(channel, source);
+            }
+        })?;
+        Ok(Self { levels, _meter: meter, _source: source })
+    }
+}
+
 /// Keeps a scene and its only source alive.
 struct Shown {
-    _item: Box<dyn Any>,
+    _item: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
     _scene: ObsSceneRef,
 }
 
 pub struct Recorder {
     // Order matters: what is shown is dropped before the context.
     shown: Option<Shown>,
+    tracks: Vec<Track>,
     screen: Screen,
     context: ObsContext,
 }
@@ -150,63 +205,36 @@ impl Recorder {
             .start()
             .context("starting OBS")?;
 
-        Ok(Self { shown: None, screen, context })
+        let runtime = context.runtime();
+        let tracks = TRACKS.iter().enumerate().map(|(index, info)| Track::start(info, index, runtime));
+        let tracks = tracks.collect::<Result<_>>()?;
+        Ok(Self { shown: None, tracks, screen, context })
     }
 
     /// Shows a new scene, which makes OBS shut down the capture of the previous one.
     pub fn use_method(&mut self, method: Method) -> Result<()> {
         let mut scene = self.context.scene(method.name(), Some(0))?;
-        let item: Box<dyn Any> = match method {
-            Method::Dxgi => Box::new(self.add_screen(&mut scene, ObsDisplayCaptureMethod::MethodDXGI)?),
-            Method::Wgc => Box::new(self.add_screen(&mut scene, ObsDisplayCaptureMethod::MethodWgc)?),
-            Method::Window => Box::new(self.add_foreground_window(&mut scene, ObsWindowCaptureMethod::MethodWgc)?),
-            Method::Bitblt => Box::new(self.add_foreground_window(&mut scene, ObsWindowCaptureMethod::MethodBitBlt)?),
-        };
-        self.shown = Some(Shown { _item: item, _scene: scene });
-        thread::sleep(WARM_UP);
-        Ok(())
-    }
-
-    fn add_screen(&self, scene: &mut ObsSceneRef, method: ObsDisplayCaptureMethod) -> Result<impl Any + use<>> {
-        self.context
+        let item = self
+            .context
             .source_builder::<MonitorCaptureSourceBuilder, _>("primary_screen")?
             .set_monitor_id_raw(self.screen.device.as_str())
             .set_capture_cursor(true)
-            .set_capture_method(method)
-            .add_to_scene(scene)
-            .context("capturing the screen")
-    }
-
-    fn add_foreground_window(
-        &self,
-        scene: &mut ObsSceneRef,
-        method: ObsWindowCaptureMethod,
-    ) -> Result<impl Any + use<>> {
-        let window = system::foreground_window()?;
-        log::info!(
-            "Foreground window: {}, {}x{}, class {}",
-            window.executable,
-            window.width,
-            window.height,
-            window.class
-        );
-        let id = [&window.title, &window.class, &window.executable].map(|part| encode_window_part(part)).join(":");
-        self.context
-            .source_builder::<WindowCaptureSourceBuilder, _>("foreground_window")?
-            .set_window_raw(id)
-            .set_priority(ObsWindowPriority::Class)
-            .set_cursor(true)
-            .set_client_area(false)
-            .set_capture_method(method)
-            .add_to_scene(scene)
-            .context("capturing the foreground window")
+            .set_capture_method(match method {
+                Method::Dxgi => ObsDisplayCaptureMethod::MethodDXGI,
+                Method::Wgc => ObsDisplayCaptureMethod::MethodWgc,
+            })
+            .add_to_scene(&mut scene)
+            .context("capturing the screen")?;
+        self.shown = Some(Shown { _item: item, _scene: scene });
+        thread::sleep(WARM_UP);
+        Ok(())
     }
 
     pub fn record(&self, path: &Path, duration: Duration) -> Result<Report> {
         let (output, encoder) = self.start_output(path)?;
         self.watch(true)?;
         let before = self.frame_counts()?;
-        thread::sleep(duration);
+        let peaks = self.listen(duration);
         let after = self.frame_counts()?;
         self.watch(false)?;
         output.stop().context("stopping the recording")?;
@@ -217,7 +245,33 @@ impl Recorder {
             lagged: after.1.saturating_sub(before.1),
             skipped: after.2.saturating_sub(before.2),
             picture: WATCHER.lock().unwrap_or_else(PoisonError::into_inner).take(),
+            tracks: TRACKS
+                .iter()
+                .zip(peaks)
+                .map(|(track, peak_db)| TrackReport { name: track.name, peak_db })
+                .collect(),
         })
+    }
+
+    /// Waits while recording, and returns the loudest level of each track.
+    fn listen(&self, duration: Duration) -> Vec<f32> {
+        for track in &self.tracks {
+            while track.levels.try_recv().is_ok() {}
+        }
+        let mut peaks = vec![f32::NEG_INFINITY; self.tracks.len()];
+        let end = Instant::now() + duration;
+        while let left = end.saturating_duration_since(Instant::now())
+            && !left.is_zero()
+        {
+            // The queue of levels holds 32 of them, several hundred milliseconds.
+            thread::sleep(left.min(Duration::from_millis(100)));
+            for (track, peak) in self.tracks.iter().zip(&mut peaks) {
+                while let Ok(level) = track.levels.try_recv() {
+                    *peak = level.peak.iter().copied().fold(*peak, f32::max);
+                }
+            }
+        }
+        peaks
     }
 
     /// Actually starts each available encoder and keeps the first one that works.
@@ -248,19 +302,21 @@ impl Recorder {
         }
         let video = self.context.create_video_encoder(&video_type, "video", Some(settings))?;
 
-        // OBS's MP4 output requires an audio track. It stays silent until step 2.
-        let audio_type = self.context.encoder_type("ffmpeg_aac")?.context("AAC encoder missing")?;
-        let audio = self.context.create_audio_encoder_for_mix(&audio_type, "audio", None, AudioMixIndex::new(0)?)?;
-
         let output_type = self.context.output_type("mp4_output")?.context("MP4 output missing")?;
         let mut settings = output_type.default_settings_mut()?;
         settings.set_string("path", obs_path(path)?)?;
-        let output = self
-            .context
-            .output_pipeline(&output_type, "file", Some(settings))
-            .video_encoder(video)
-            .audio_encoder_at_slot(AudioEncoderSlot::new(0)?, audio)
-            .build()?;
+        let mut pipeline = self.context.output_pipeline(&output_type, "file", Some(settings)).video_encoder(video);
+
+        let audio_type = self.context.encoder_type("ffmpeg_aac")?.context("AAC encoder missing")?;
+        for (index, track) in TRACKS.iter().enumerate() {
+            let mut settings = audio_type.default_settings_mut()?;
+            settings.set_int("bitrate", AUDIO_KBPS)?;
+            let mix = AudioMixIndex::new(index)?;
+            // The MP4 shows the encoder's name as the track's name.
+            let audio = self.context.create_audio_encoder_for_mix(&audio_type, track.name, Some(settings), mix)?;
+            pipeline = pipeline.audio_encoder_at_slot(AudioEncoderSlot::new(index)?, audio);
+        }
+        let output = pipeline.build()?;
         output.start()?;
         Ok(Some(output))
     }
@@ -313,11 +369,6 @@ unsafe extern "C" fn see_frame(_: *mut c_void, frame: *mut sys::video_data) {
         (slice::from_raw_parts(data, stride * height as usize), stride, width as usize, height as usize)
     };
     WATCHER.lock().unwrap_or_else(PoisonError::into_inner).see(luma, stride, width, height);
-}
-
-/// OBS separates the parts of a window identifier with colons.
-fn encode_window_part(text: &str) -> String {
-    text.replace('#', "#22").replace(':', "#3A")
 }
 
 /// OBS only accepts UTF-8 paths.

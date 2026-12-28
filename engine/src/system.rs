@@ -12,7 +12,6 @@ use windows::{
             DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_PREFERRED_MODE, DisplayConfigGetDeviceInfo,
             GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
         },
-        Foundation::{CloseHandle, RECT},
         Graphics::{
             Dxgi::{CreateDXGIFactory1, IDXGIFactory1},
             Gdi::{
@@ -25,20 +24,14 @@ use windows::{
             Console::GetConsoleProcessList,
             Diagnostics::Debug::MessageBeep,
             Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
-            Threading::{
-                OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-            },
         },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
             Shell::{FOLDERID_LocalAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
-            WindowsAndMessaging::{
-                GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextW,
-                GetWindowThreadProcessId, MB_ICONASTERISK, MB_ICONHAND, MB_OK, SM_CMONITORS,
-            },
+            WindowsAndMessaging::{GetSystemMetrics, MB_ICONASTERISK, MB_ICONHAND, MB_OK, SM_CMONITORS},
         },
     },
-    core::{GUID, PCWSTR, PWSTR, w},
+    core::{GUID, PCWSTR, w},
 };
 
 pub struct Screen {
@@ -60,15 +53,6 @@ pub struct Scaling {
     /// The monitor's best mode, which gives its real shape.
     pub native_width: u32,
     pub native_height: u32,
-}
-
-/// What OBS needs to find a window again.
-pub struct Window {
-    pub title: String,
-    pub class: String,
-    pub executable: String,
-    pub width: i32,
-    pub height: i32,
 }
 
 pub enum Sound {
@@ -236,42 +220,6 @@ pub fn scaling_for(device: &str) -> Result<Scaling> {
         }
     }
     bail!("{device} is not an active display path")
-}
-
-/// Only asks Windows for the program's name: the game's memory is never opened.
-pub fn foreground_window() -> Result<Window> {
-    let (mut title, mut class, mut path) = ([0u16; 512], [0u16; 256], [0u16; 1024]);
-    let mut rect = RECT::default();
-    let mut process_id = 0;
-    // SAFETY: every buffer is local and passed with its length, and the process handle is
-    // closed exactly once.
-    unsafe {
-        let window = GetForegroundWindow();
-        if window.is_invalid() {
-            bail!("no window is in the foreground");
-        }
-        GetWindowTextW(window, &mut title);
-        GetClassNameW(window, &mut class);
-        GetWindowRect(window, &mut rect).context("reading the window's size")?;
-        GetWindowThreadProcessId(window, Some(&mut process_id));
-        if process_id == std::process::id() {
-            bail!("Rollback itself is in the foreground, switch to your game before the recording starts");
-        }
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
-            .context("Windows does not tell which program owns the window")?;
-        let mut length = path.len() as u32;
-        let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
-        let _ = CloseHandle(process);
-        named.context("reading the program's name")?;
-    }
-    let path = wide_to_string(&path);
-    Ok(Window {
-        title: wide_to_string(&title),
-        class: wide_to_string(&class),
-        executable: path.rsplit('\\').next().unwrap_or(&path).to_owned(),
-        width: rect.right - rect.left,
-        height: rect.bottom - rect.top,
-    })
 }
 
 pub fn monitor_count() -> i32 {

@@ -49,7 +49,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          # A borderless window that keeps changing, to find in the foreground.
+          # Something moving, to tell a working capture from a frozen one.
           powershell -NoProfile -File ../.github/moving-window.ps1 &
           sleep 5
           ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
@@ -59,8 +59,15 @@ jobs:
           grep -iE "error|warning|method|adapter|D3D11" "$log" || true
           grep -q "method: DXGI" "$log"
           grep -q "method: WGC" "$log"
-          grep -q "method chosen: WGC" "$log"
-          grep -q "method chosen: BitBlt" "$log"
+      # OBS Studio registers its hook as a Vulkan layer, which every Vulkan game then loads.
+      - name: Check that no game hook was registered
+        run: |
+          for root in HKCU HKLM; do
+            for view in 32 64; do
+              ! reg query "$root\\SOFTWARE\\Khronos\\Vulkan\\ImplicitLayers" "//reg:$view" 2> /dev/null | grep -i obs || exit 1
+            done
+          done
+          test ! -e "$(cygpath "$PROGRAMDATA")/obs-studio-hook"
       - name: Check that the engine saw the picture move
         run: |
           log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/engine.log"
@@ -79,8 +86,10 @@ jobs:
               -vf signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=- -f null - | sed -n 's/.*YAVG=\([0-9]*\).*/\1/p' | tail -n 1)
             echo "brightness=$brightness"
             test "$brightness" -gt 20
+            # The runner has no sound card: both tracks must be there anyway.
+            test "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$file" | wc -l)" -eq 2
           done
-          test "$count" -eq 4
+          test "$count" -eq 2
       - uses: actions/upload-artifact@v4
         if: always()
         with:

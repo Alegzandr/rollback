@@ -1,6 +1,7 @@
 //! Rollback's engine.
 //!
-//! Step 1 of the engine brief: record the primary screen for a few seconds, in SDR,
+//! Step 2 of the engine brief: record the primary screen for a few seconds, in SDR, with the
+//! PC sound and the microphone on two tracks,
 //! without a buffer, using each capture method in turn.
 
 #[cfg(not(windows))]
@@ -143,6 +144,13 @@ mod app {
             picture.frames,
             picture.black
         );
+        for track in &report.tracks {
+            if track.peak_db.is_finite() {
+                log::info!("{}: {} peaks at {:.0} dB", method.name(), track.name, track.peak_db);
+            } else {
+                log::info!("{}: {} is silent", method.name(), track.name);
+            }
+        }
         match picture.problem() {
             Some(problem) => {
                 log::warn!("{}: {problem}", method.name());

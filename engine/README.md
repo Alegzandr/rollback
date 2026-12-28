@@ -2,7 +2,9 @@
 
 Windows executable that records the screen through OBS's library. It is being built in the order set by the engine brief at the root of the repository.
 
-**Current step: 1 of 7.** It records the primary screen to MP4 for 10 seconds with each capture method: the screen through DXGI, the screen through Windows Graphics Capture (WGC), then only the foreground window through WGC and through BitBlt. A black or frozen picture is reported in `engine.log`. There is no sound, buffer or shortcut yet.
+**Current step: 2 of 7.** It records the primary screen to MP4 for 10 seconds, once with DXGI and once with Windows Graphics Capture (WGC). Track 1 holds the PC sound in stereo, track 2 the default microphone in mono. There is no buffer or shortcut yet.
+
+A black or frozen picture is reported in `engine.log`, along with the level of each track. Games in true exclusive fullscreen ("Hardware: Legacy Flip" in PresentMon) come out black or frozen on Windows 11 24H2 and later, whichever way they are captured without injection. Borderless works.
 
 ## Run
 
@@ -29,7 +31,7 @@ Any other system can still run `cargo clippy`, without linking.
 |---|---|
 | `src/capture.rs` | The only module that touches libobs |
 | `src/picture.rs` | Notices a black or frozen picture |
-| `src/system.rs` | Windows calls: screen, foreground window, folders, sounds |
+| `src/system.rs` | Windows calls: screen, folders, sounds |
 | `src/args.rs` | Temporary command line options, until `config.toml` |
 
 ## Licence

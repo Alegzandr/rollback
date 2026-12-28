@@ -5,12 +5,12 @@ use crate::capture::Method;
 pub const USAGE: &str = "\
 Rollback [options]
 
-  --method NAME       dxgi, wgc, window, bitblt or all (default: all)
+  --method NAME       dxgi, wgc or all (default: all)
   --duration SECONDS  length of each file (default: 10)
   --delay SECONDS     wait before starting (default: 5)
   --help              show this help";
 
-const ALL: [Method; 4] = [Method::Dxgi, Method::Wgc, Method::Window, Method::Bitblt];
+const ALL: [Method; 2] = [Method::Dxgi, Method::Wgc];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Args {
@@ -31,8 +31,6 @@ impl Args {
                     args.methods = match value()?.as_str() {
                         "dxgi" => vec![Method::Dxgi],
                         "wgc" => vec![Method::Wgc],
-                        "window" => vec![Method::Window],
-                        "bitblt" => vec![Method::Bitblt],
                         "all" => ALL.to_vec(),
                         other => return Err(format!("unknown method: {other}")),
                     }
