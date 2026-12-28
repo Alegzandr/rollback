@@ -16,6 +16,7 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 - **Gallery, List view**: to find older clips. List by day with length, size and status, shortcuts by month, preview on the right.
 - The last view chosen is remembered. "Kept" is an entry in the sidebar and filters both views.
 - **Re-cut**: a single timeline, F8 on the right, more and more precise as it gets closer to F8. Suggested selection: the last 30 seconds. "Start here" and "End here" buttons and 0.1 s steps, because the timeline is not very precise far from F8.
+- **4:3 clips**: the engine already stretches them to 16:9 when the player saw them that way. In case it got it wrong, the re-cut screen shows a single "Stretch to 16:9" button, on or off, only on 4:3 clips recorded on a 16:9 screen. It applies to playback, Keep and Share. A correction is remembered for that game. Nothing in the settings, and never on an ultrawide screen.
 - **Settings**: only choices that are useful to a player. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
 - **Sidebar**: Clips, Kept, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
 - **States**: empty, loading, error and success are covered on every screen.
@@ -42,6 +43,7 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 | Trim | Couper |
 | Start here | Début ici |
 | End here | Fin ici |
+| Stretch to 16:9 | Étirer en 16/9 |
 
 ## Rule number one
 
@@ -101,6 +103,7 @@ RAM: add up all the Electron processes.
 - Moving the handles and the playhead does not go through React state.
 - Video decoding by the graphics card, to be checked for AV1, HEVC and H.264.
 - The two audio tracks must be heard and adjusted separately. A regular video tag only plays one, so validate the solution in a prototype before building the screen.
+- Stretched clips: Keep stays lossless and only writes the display format in the MP4. Share really scales the picture, because some players ignore that format.
 - Video and memory released when leaving the screen.
 
 ### Dependencies
