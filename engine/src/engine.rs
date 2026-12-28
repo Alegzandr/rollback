@@ -128,7 +128,7 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
     let mut fitted = None;
     while !system::quit_requested() && args.run_for.is_none_or(|limit| start.elapsed().as_secs() < limit) {
         if shortcut::wait(TICK) {
-            worker.save(request());
+            worker.save(request(&config));
             log_quality(&mut recorder)?;
         }
         recorder.follow_levels();
@@ -206,11 +206,12 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn request() -> Request {
+fn request(config: &Config) -> Request {
     Request {
         pressed: Instant::now(),
         time: chrono::Local::now(),
         application: application_name(system::foreground_app().as_ref()),
+        folder: config.folder.clone(),
     }
 }
 

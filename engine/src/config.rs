@@ -27,6 +27,10 @@ resolution = \"native\"
 
 # \"auto\", or any number up to the refresh rate of the screen.
 fps = \"auto\"
+
+# Where clips go, such as 'D:\\Clips', between single quotes. Empty: Videos\\Rollback, which also
+# takes over when this folder cannot be used.
+folder = ''
 ";
 
 pub const MIN_CLIP_SECONDS: u32 = 15;
@@ -42,11 +46,14 @@ pub struct Config {
     /// `None`: Rollback chooses.
     #[serde(deserialize_with = "number_or_auto")]
     pub fps: Option<u32>,
+    /// `None`: the default folder.
+    #[serde(deserialize_with = "folder")]
+    pub folder: Option<PathBuf>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: Shortcut::default(), clip_seconds: 300, resolution: None, fps: None }
+        Self { shortcut: Shortcut::default(), clip_seconds: 300, resolution: None, fps: None, folder: None }
     }
 }
 
@@ -72,6 +79,17 @@ fn number_or_native<'de, D: Deserializer<'de>>(input: D) -> Result<Option<u32>, 
 
 fn number_or_auto<'de, D: Deserializer<'de>>(input: D) -> Result<Option<u32>, D::Error> {
     number_or(input, "auto")
+}
+
+fn folder<'de, D: Deserializer<'de>>(input: D) -> Result<Option<PathBuf>, D::Error> {
+    let folder = PathBuf::from(String::deserialize(input)?.trim());
+    if folder.as_os_str().is_empty() {
+        return Ok(None);
+    }
+    if !folder.is_absolute() {
+        return Err(D::Error::custom("expected a full path, such as 'D:\\Clips'"));
+    }
+    Ok(Some(folder))
 }
 
 impl Config {
@@ -138,15 +156,24 @@ mod tests {
 
     #[test]
     fn values_are_read() {
-        let text = "shortcut = \"Ctrl+F9\"\nclip_seconds = 5\nresolution = 1080\nfps = 120";
+        let text = "shortcut = \"Ctrl+F9\"\nclip_seconds = 5\nresolution = 1080\nfps = 120\nfolder = 'D:\\Clips'";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.shortcut, "ctrl+f9".parse().unwrap());
         assert_eq!((config.clip_seconds, config.resolution, config.fps), (MIN_CLIP_SECONDS, Some(1080), Some(120)));
+        assert_eq!(config.folder, Some(PathBuf::from("D:\\Clips")));
     }
 
     #[test]
     fn mistakes_are_reported() {
-        for text in ["fps = 0", "fps = \"fast\"", "resolution = -1", "shortcut = \"F99\"", "codec = \"av1\"", "fps ="] {
+        for text in [
+            "fps = 0",
+            "fps = \"fast\"",
+            "resolution = -1",
+            "shortcut = \"F99\"",
+            "codec = \"av1\"",
+            "folder = 'Clips'",
+            "fps =",
+        ] {
             assert!(Config::parse(text).is_err(), "{text}");
         }
     }

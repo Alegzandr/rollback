@@ -33,7 +33,7 @@ Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Fl
 3. Press F8. One sound means that the clip is on the disk, another one that it failed.
 4. Press Ctrl+C or close the window to quit.
 
-Clips go to `Videos\Rollback`. The rest is in `%LOCALAPPDATA%\Rollback`: `config.toml` for the settings, applied as soon as the file is saved, and `logs`, with `engine.log` and `obs.log`.
+Clips go to `Videos\Rollback`, or to the folder of the settings. If that one cannot be used, the default folder takes over. The rest is in `%LOCALAPPDATA%\Rollback`: `config.toml` for the settings, applied as soon as the file is saved, and `logs`, with `engine.log` and `obs.log`.
 
 ## Build
 

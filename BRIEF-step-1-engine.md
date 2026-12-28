@@ -33,6 +33,7 @@ One `config.toml` file, created with the default values and reloaded live. The f
 | Clip length | 5 min, or less if the RAM limit does not allow it | From 15 s to the maximum the RAM allows |
 | Resolution | Native | Any lower resolution |
 | Frames per second | Auto | Any value up to the screen refresh rate |
+| Clip folder | `Videos\Rollback` | Any folder |
 
 For the frame rate, the codec and HDR, log what was chosen and why.
 
@@ -78,7 +79,8 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 - Nothing displayed over the game: no overlay, no popup, no Windows notification.
 - The buffer keeps running during and after the save.
 - Always keep 5 GB free on the disk. If the clip would go below, do not write it and play the failure sound. Saving works again by itself as soon as there is room.
-- MP4 file in a `Rollback` folder inside the Windows Videos folder, named `YYYY-MM-DD_HH-MM-SS_application.mp4`, with the name of the foreground application.
+- MP4 file in the clip folder, named `YYYY-MM-DD_HH-MM-SS_application.mp4`, with the name of the foreground application.
+- If the chosen folder is missing or cannot be written, such as on an unplugged drive, save in the default folder rather than lose the clip, and log it.
 - Hybrid MP4, so that a crash or power cut during the write leaves a readable file. OBS's own hybrid MP4 output cannot save the replay buffer, which goes through FFmpeg, so use FFmpeg's `movflags=hybrid_fragmented` through the buffer's `muxer_settings`. If it does not survive a cut in the middle of a real save, record in MKV and export in MP4.
 
 ### Robustness

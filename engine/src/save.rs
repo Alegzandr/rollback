@@ -27,6 +27,8 @@ pub struct Request {
     pub pressed: Instant,
     pub time: DateTime<Local>,
     pub application: String,
+    /// The folder of the settings, if any.
+    pub folder: Option<PathBuf>,
 }
 
 pub struct Worker {
@@ -37,12 +39,12 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn start(saver: Saver, folder: PathBuf) -> Self {
+    pub fn start(saver: Saver, default_folder: PathBuf) -> Self {
         let (requests, incoming) = channel::<Request>();
         let (finished, done) = channel();
         let thread = thread::spawn(move || {
             for request in incoming {
-                match save(&saver, &folder, &request) {
+                match save(&saver, &default_folder, &request) {
                     Ok(()) => system::play(Sound::Success),
                     Err(error) => {
                         log::error!("Clip not saved: {error:#}");
@@ -81,10 +83,10 @@ impl Drop for Worker {
     }
 }
 
-fn save(saver: &Saver, folder: &Path, request: &Request) -> Result<()> {
+fn save(saver: &Saver, default_folder: &Path, request: &Request) -> Result<()> {
     let (length, expected) = buffered();
     ensure!(length >= SHORTEST, "the buffer is still empty");
-    fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
+    let folder = choose_folder(request.folder.as_deref(), default_folder)?;
     let free = system::free_space(folder)?;
     ensure!(
         fits(free, expected),
@@ -108,6 +110,26 @@ fn save(saver: &Saver, folder: &Path, request: &Request) -> Result<()> {
         size as f64 / 1e6
     );
     Ok(())
+}
+
+/// A clip in the default folder is better than no clip, when a drive is unplugged for example.
+fn choose_folder<'a>(chosen: Option<&'a Path>, default: &'a Path) -> Result<&'a Path> {
+    if let Some(chosen) = chosen {
+        match prepare(chosen) {
+            Ok(()) => return Ok(chosen),
+            Err(error) => log::warn!("Using {} instead of the chosen folder: {error:#}", default.display()),
+        }
+    }
+    prepare(default)?;
+    Ok(default)
+}
+
+/// Creates the folder if needed, and makes sure that it accepts files.
+fn prepare(folder: &Path) -> Result<()> {
+    fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
+    let probe = folder.join(".rollback-test");
+    File::create(&probe).with_context(|| format!("writing in {}", folder.display()))?;
+    fs::remove_file(&probe).with_context(|| format!("writing in {}", folder.display()))
 }
 
 fn fits(free: u64, clip: u64) -> bool {
@@ -142,6 +164,18 @@ mod tests {
         assert!(fits(6 * GB, GB));
         assert!(!fits(6 * GB - 1, GB));
         assert!(!fits(0, 0));
+    }
+
+    #[test]
+    fn an_unusable_folder_gives_way_to_the_default_one() {
+        let folder = std::env::temp_dir().join(format!("rollback-folder-{}", std::process::id()));
+        let (default, chosen) = (folder.join("default"), folder.join("chosen"));
+        assert_eq!(choose_folder(None, &default).unwrap(), default);
+        assert_eq!(choose_folder(Some(&chosen), &default).unwrap(), chosen);
+        // A file stands where the folder should be.
+        fs::write(folder.join("file"), "").unwrap();
+        assert_eq!(choose_folder(Some(&folder.join("file")), &default).unwrap(), default);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

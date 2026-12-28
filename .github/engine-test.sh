@@ -65,21 +65,23 @@ case "$1" in
     desktop=$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)
     check "$(newest "")" "$desktop" 60/1
 
-    settings 'shortcut = "Ctrl+Shift+F9"' 'clip_seconds = 15' 'resolution = 480' 'fps = 30'
+    settings 'shortcut = "Ctrl+Shift+F9"' 'clip_seconds = 15' 'resolution = 480' 'fps = 30' "folder = 'C:\\Rollback clips'"
     wait_for "Press Ctrl+Shift+F9" 1
     wait_for "starting a new buffer" 1
     sleep 4
     script key.ps1 0x11,0x10,0x78
     wait_for "Saved" 2
-    check "$(newest "")" "$((${desktop%x*} * 480 / ${desktop#*x} / 4 * 4))x480" 30/1
+    check "$(ls "/c/Rollback clips"/*.mp4)" "$((${desktop%x*} * 480 / ${desktop#*x} / 4 * 4))x480" 30/1
 
-    settings 'clip_seconds = 15'
+    # An unplugged drive: the clip goes to the default folder.
+    settings 'clip_seconds = 15' "folder = 'Q:\\Clips'"
     powershell -NoProfile -Command "Set-DisplayResolution -Width 1280 -Height 720 -Force" || true
     wait_for "starting a new buffer" 2
     sleep 5
     grep "desktop at" "$log" | tail -n 1
     press_f8
     wait_for "Saved" 3
+    grep "instead of the chosen folder" "$log"
     check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | tail -n 1 | cut -d ' ' -f 3)" 60/1
     powershell -NoProfile -Command "Set-DisplayResolution -Width ${desktop%x*} -Height ${desktop#*x} -Force" || true
     wait "$running"
