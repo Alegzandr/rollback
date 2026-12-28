@@ -198,7 +198,7 @@ function RateRow({ snapshot, write, problem }: SettingProps) {
   const id = useId();
   const { status, settings } = snapshot;
   // Whole parts of the refresh rate: any other rate would repeat some pictures and skip others.
-  const rates = [1, 2, 3, 4, 5, 6, 8].map((part) => status.screenHz / part).filter((fps) => fps >= 30);
+  const rates = [1, 2, 3, 4, 5, 6, 8].map((part) => status.screenHz / part).filter((fps) => fps >= 30 && Number.isInteger(fps));
   const part = Math.max(1, Math.round(status.screenHz / status.autoFps));
   const help = settings.fps ? t.frameRateOwn : t.frameRateWhy(rate(status.autoFps), rate(status.screenHz), part);
   return (

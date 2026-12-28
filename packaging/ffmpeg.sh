@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fetches the FFmpeg that makes the previews and the exports:
+# On Windows, fetches the FFmpeg that makes the previews and the exports:
 #   packaging/ffmpeg.sh OUT
 # Puts ffmpeg.exe in OUT, with its licence and the address of its source.
 set -euo pipefail
@@ -13,7 +13,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 curl -fsSL --retry 3 -o "$work/ffmpeg.zip" "https://github.com/GyanD/codexffmpeg/releases/download/$version/$name.zip"
 echo "$sum  $work/ffmpeg.zip" | sha256sum -c > /dev/null
-unzip -q "$work/ffmpeg.zip" "$name/bin/ffmpeg.exe" "$name/LICENSE" "$name/README.txt" -d "$work"
+# The tar of Windows reads zip files, and the one of Git does not.
+(cd "$work" && "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf ffmpeg.zip)
 mkdir -p "$out/licenses"
 cp "$work/$name/bin/ffmpeg.exe" "$out/"
 cp "$work/$name/LICENSE" "$out/licenses/FFMPEG-LICENSE.txt"
