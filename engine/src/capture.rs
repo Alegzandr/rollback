@@ -56,6 +56,9 @@ use crate::{
 /// OBS sends its hook once, then looks after 4 seconds, at the slow rate asked for here, whether
 /// the game loaded it. If not, it sends it again, forever. A game or its anti-cheat that refused
 /// it once must not be asked again, so Rollback looks just before.
+///
+/// Once the hook is in, trying again only signals it. OBS then has to be quick: at the slow rate,
+/// the end of its helper, around 4 seconds too, could undo a capture that was about to work.
 const HOOK_LOADED_AFTER: Duration = Duration::from_millis(3500);
 
 /// The hook is in, but gives no picture.
@@ -200,7 +203,7 @@ impl Track {
     }
 
     /// The buffer goes on. Without the chosen device, records the one of Windows until it is back.
-    fn follow_device(&mut self, chosen: Option<&str>, runtime: &ObsRuntime) -> Result<()> {
+    fn follow_device(&mut self, chosen: Option<&str>) -> Result<()> {
         let plugged = chosen.filter(|id| audio::is_plugged(id));
         let device = plugged.unwrap_or(DEFAULT_DEVICE);
         if self.device == device {
@@ -211,16 +214,10 @@ impl Track {
             (Some(id), _) => log::info!("{}: recording {id}", self.name),
             _ => log::info!("{}: following Windows", self.name),
         }
-        let (pointer, id) = (self.source.__native_handle(), CString::new(device)?);
-        run_with_obs!(runtime, (pointer, id), move || {
-            // SAFETY: called on the OBS thread, with a source kept alive by its handle. OBS copies
-            // the settings.
-            unsafe {
-                let settings = sys::obs_data_create();
-                sys::obs_data_set_string(settings, c"device_id".as_ptr(), id.as_ptr());
-                sys::obs_source_update(pointer.raw_ptr_unchecked(), settings);
-                sys::obs_data_release(settings);
-            }
+        let id = CString::new(device)?;
+        update_source(&self.source, move |settings| {
+            // SAFETY: OBS lends these settings, and copies the text.
+            unsafe { sys::obs_data_set_string(settings, c"device_id".as_ptr(), id.as_ptr()) }
         })?;
         self.device = device.into();
         Ok(())
@@ -360,6 +357,8 @@ struct GameLayer {
     item: ObsSceneItemRef<GameCaptureSource>,
     app: App,
     since: Instant,
+    /// Whether the game loaded the hook.
+    hooked: bool,
     /// Whether the outcome was logged.
     settled: bool,
 }
@@ -506,11 +505,19 @@ impl Recorder {
                 }
             }
             (Some(game), _) if !game.settled => {
+                if !game.hooked && system::has_obs_hook(game.app.process_id) {
+                    game.hooked = true;
+                    let rate = sys::hook_rate_HOOK_RATE_FAST;
+                    update_source(game.item.inner_source(), move |settings| {
+                        // SAFETY: OBS lends these settings.
+                        unsafe { sys::obs_data_set_int(settings, c"hook_rate".as_ptr(), rate.into()) }
+                    })?;
+                }
                 if source_width(game.item.inner_source())? > 0 {
                     log::info!("Game capture works in {}", game.app.executable);
                     game.settled = true;
                 } else if game.since.elapsed() > HOOK_TIMEOUT
-                    || (game.since.elapsed() > HOOK_LOADED_AFTER && !system::has_obs_hook(game.app.process_id))
+                    || (!game.hooked && game.since.elapsed() > HOOK_LOADED_AFTER)
                 {
                     log::warn!("Game capture gets nothing from {}, leaving it alone", game.app.executable);
                     self.refused = id;
@@ -540,7 +547,7 @@ impl Recorder {
             .add_to_scene(&mut self.scene)
             .context("adding the game capture")?;
         fill_desktop(&item, &self.screen)?;
-        Ok(GameLayer { item, app, since: Instant::now(), settled: false })
+        Ok(GameLayer { item, app, since: Instant::now(), hooked: false, settled: false })
     }
 
     /// Empties the buffer and starts it again, possibly in another format. With `same`, nothing
@@ -673,7 +680,7 @@ impl Recorder {
                 Kind::Output => output,
                 Kind::Microphone => microphone,
             };
-            track.follow_device(chosen, self.context.runtime())?;
+            track.follow_device(chosen)?;
         }
         Ok(())
     }
@@ -974,6 +981,25 @@ unsafe extern "C" fn see_frame(_: *mut c_void, frame: *mut sys::video_data) {
 }
 
 /// Zero while a source has nothing to show.
+/// Changes some settings of a source, and keeps the others.
+fn update_source(
+    source: &impl ObsSourceTrait,
+    change: impl FnOnce(*mut sys::obs_data_t) + Send + 'static,
+) -> Result<()> {
+    let (runtime, pointer) = (source.runtime().clone(), source.__native_handle());
+    run_with_obs!(runtime, (pointer), move || {
+        // SAFETY: called on the OBS thread, with a source kept alive by its handle. OBS copies the
+        // settings.
+        unsafe {
+            let settings = sys::obs_data_create();
+            change(settings);
+            sys::obs_source_update(pointer.raw_ptr_unchecked(), settings);
+            sys::obs_data_release(settings);
+        }
+    })?;
+    Ok(())
+}
+
 fn source_width(source: &impl ObsSourceTrait) -> Result<u32> {
     let (runtime, pointer) = (source.runtime().clone(), source.__native_handle());
     // SAFETY: called on the OBS thread, with a source kept alive by its handle.
