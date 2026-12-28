@@ -120,8 +120,10 @@ RAM: add up all the Electron processes.
 - A single rule: a maximum space, in GB or TB. No rule in days.
 - Default: 10% of the disk that holds the clips, between 25 GB and 200 GB. A 1 TB disk gives 100 GB, about 90 clips of 5 minutes. The floor keeps around twenty clips on a small disk, and the ceiling avoids filling a large one with clips nobody will watch again.
 - The user can change this limit, up to the size of the disk, with an estimate of the number of clips.
-- Whatever the limit, always leave at least 20 GB free on the disk. Cleanup starts earlier if needed.
-- When the limit is reached, the oldest clips that are not kept go first, to the Windows recycle bin.
+- If the disk is already nearly full at first launch, lower this default so that 20 GB stay free.
+- When the limit is reached, the oldest clips that are not kept go first, to the Windows recycle bin, where they can still be recovered.
+- The limit only counts the clips folder. A clip in the recycle bin still takes up disk space until the bin is emptied, so never send more clips there because the disk itself is low on space: it would free nothing.
+- If less than 20 GB are free on the disk, show a warning in the interface that suggests emptying the recycle bin.
 - A kept clip is never deleted. If kept clips fill the space on their own, show a warning in the interface.
 - No cleanup during a game.
 
