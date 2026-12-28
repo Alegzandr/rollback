@@ -37,10 +37,10 @@ jobs:
       - name: Package
         run: |
           mkdir -p package
-          cp "$OUT/rollback-clips.exe" package/
+          cp "$OUT/Rollback.exe" package/
       - uses: actions/upload-artifact@v4
         with:
-          name: rollback-clips
+          name: Rollback
           path: engine/package
           if-no-files-found: error
 
@@ -48,7 +48,7 @@ jobs:
       - name: Record the runner's screen
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./package/rollback-clips.exe --duration 5 --delay 0 < /dev/null
+        run: ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
       - name: Check that OBS used both capture methods
         run: |
           log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/obs.log"

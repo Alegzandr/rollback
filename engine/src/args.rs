@@ -3,7 +3,7 @@
 use crate::capture::Method;
 
 pub const USAGE: &str = "\
-rollback-clips [options]
+Rollback [options]
 
   --method dxgi|wgc|both   capture method (default: both)
   --duration SECONDS       length of each file (default: 10)
