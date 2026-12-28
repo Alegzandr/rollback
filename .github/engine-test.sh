@@ -139,7 +139,9 @@ case "$1" in
     errors=$(ffmpeg -v error -i "$(newest "")" -f null - 2>&1)
     echo "$(frames "$(newest "")") frames in the next clip. $errors"
     test -z "$errors"
-    test "$(frames "$(newest "")")" -lt 900
+    # The engine only counts the new pictures.
+    seconds=$(sed -n 's/.*Saved .*about \([0-9]*\) s.*/\1/p' "$log")
+    test "$(frames "$(newest "")")" -lt $(((seconds + 2) * 60))
     wait "$running"
     taskkill //f //im powershell.exe > /dev/null
     # Too big to keep.
