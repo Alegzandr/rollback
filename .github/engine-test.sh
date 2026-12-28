@@ -149,10 +149,10 @@ case "$1" in
   administrator)
     settings 'clip_seconds = 15'
     # This runner is an administrator. The engine starts with the rights of a normal user.
-    runas //trustlevel:0x20000 "cmd /c whoami /groups > C:\\level.txt"
+    runas //trustlevel:0x20000 "cmd /c whoami /groups > $(cygpath -w "$data/level.txt")"
     sleep 3
-    grep -a "Mandatory Level" /c/level.txt
-    grep -aq "Medium Mandatory Level" /c/level.txt
+    grep -a "Mandatory Level" "$data/level.txt"
+    grep -aq "Medium Mandatory Level" "$data/level.txt"
     whoami //groups | grep "High Mandatory Level"
     runas //trustlevel:0x20000 "$(cygpath -w "$PWD/package/Rollback.exe") --run-for 30"
     wait_for "Press F8" 1
