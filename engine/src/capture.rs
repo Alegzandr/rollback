@@ -4,7 +4,10 @@ use std::{
     ffi::{CStr, CString, c_char, c_void},
     path::{Path, PathBuf},
     ptr, slice,
-    sync::{Mutex, PoisonError},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -35,10 +38,12 @@ use libobs_wrapper::{
         ObsVolumeMeter, VolumeMeterFrame,
     },
     sys,
+    unsafe_send::SmartPointerSendable,
     utils::{ObsPath, StartupInfo},
 };
 
 use crate::{
+    audio::{self, Kind},
     encoders::{Codec, Encoder, candidates},
     exclusive::{Detector, is_excluded},
     gauge::Gauge,
@@ -120,27 +125,43 @@ pub fn install_obs() -> Result<()> {
 struct TrackInfo {
     name: &'static str,
     source: &'static str,
+    kind: Kind,
     mono: bool,
 }
 
-/// One per track of the file, in this order. Both sources follow the Windows default device,
-/// and keep looking for one every few seconds when there is none. OBS picks the microphone
-/// that Windows uses for calls.
+/// One per track of the file, in this order. Both sources follow the Windows default device unless
+/// told otherwise, and keep looking for one every few seconds when there is none. OBS picks the
+/// microphone that Windows uses for calls.
 const TRACKS: [TrackInfo; 2] = [
-    TrackInfo { name: "PC sound", source: "wasapi_output_capture", mono: false },
-    TrackInfo { name: "Microphone", source: "wasapi_input_capture", mono: true },
+    TrackInfo { name: "PC sound", source: "wasapi_output_capture", kind: Kind::Output, mono: false },
+    TrackInfo { name: "Microphone", source: "wasapi_input_capture", kind: Kind::Microphone, mono: true },
 ];
 
 const AUDIO_KBPS: i64 = 192;
 
+/// For OBS, whatever Windows uses at the time.
+const DEFAULT_DEVICE: &str = "default";
+
+const OTHERS_ID: &CStr = c"rollback_others";
+
+const FADE_STEPS: u32 = 10;
+const FADE_STEP: Duration = Duration::from_millis(4);
+
+const STAND_IN_TIMEOUT: Duration = Duration::from_millis(300);
+
+const SOUND_TAIL: Duration = Duration::from_millis(300);
+
 struct Track {
     name: &'static str,
+    kind: Kind,
+    /// What OBS was told to record.
+    device: String,
     /// Loudest sample since the last report, in dB below the maximum.
     peak_db: f32,
     // Order matters: the meter is dropped before its source.
     levels: SignalReceiver<VolumeMeterFrame>,
     _meter: ObsVolumeMeter,
-    _source: ObsSourceRef,
+    source: ObsSourceRef,
 }
 
 impl Track {
@@ -167,8 +188,171 @@ impl Track {
                 sys::obs_set_output_source(channel, source);
             }
         })?;
-        Ok(Self { name: info.name, peak_db: f32::NEG_INFINITY, levels, _meter: meter, _source: source })
+        Ok(Self {
+            name: info.name,
+            kind: info.kind,
+            device: DEFAULT_DEVICE.into(),
+            peak_db: f32::NEG_INFINITY,
+            levels,
+            _meter: meter,
+            source,
+        })
     }
+
+    /// The buffer goes on. Without the chosen device, records the one of Windows until it is back.
+    fn follow_device(&mut self, chosen: Option<&str>, runtime: &ObsRuntime) -> Result<()> {
+        let plugged = chosen.filter(|id| audio::is_plugged(id));
+        let device = plugged.unwrap_or(DEFAULT_DEVICE);
+        if self.device == device {
+            return Ok(());
+        }
+        match (chosen, plugged) {
+            (Some(_), None) => log::warn!("{}: the chosen device is gone, following Windows", self.name),
+            (Some(id), _) => log::info!("{}: recording {id}", self.name),
+            _ => log::info!("{}: following Windows", self.name),
+        }
+        let (pointer, id) = (self.source.__native_handle(), CString::new(device)?);
+        run_with_obs!(runtime, (pointer, id), move || {
+            // SAFETY: called on the OBS thread, with a source kept alive by its handle. OBS copies
+            // the settings.
+            unsafe {
+                let settings = sys::obs_data_create();
+                sys::obs_data_set_string(settings, c"device_id".as_ptr(), id.as_ptr());
+                sys::obs_source_update(pointer.raw_ptr_unchecked(), settings);
+                sys::obs_data_release(settings);
+            }
+        })?;
+        self.device = device.into();
+        Ok(())
+    }
+}
+
+type SourcePointer = SmartPointerSendable<*mut sys::obs_source_t>;
+
+/// What replaces the PC sound while Rollback plays its own.
+struct StandIn {
+    pc_sound: SourcePointer,
+    /// Fed by `keep_out_of_clips`, and silent the rest of the time.
+    others: SourcePointer,
+}
+
+static STAND_IN: Mutex<Option<StandIn>> = Mutex::new(None);
+
+/// Its drop waits for the end of the current sound.
+struct StandInGuard {
+    _source: ObsSourceRef,
+}
+
+impl Drop for StandInGuard {
+    fn drop(&mut self) {
+        *lock(&STAND_IN) = None;
+    }
+}
+
+impl StandInGuard {
+    fn start(pc_sound: &ObsSourceRef, runtime: &ObsRuntime) -> Result<Self> {
+        run_with_obs!(runtime, move || {
+            // SAFETY: called on the OBS thread. Every field may be zero, for "none", and OBS copies
+            // the structure. Its texts are constants.
+            unsafe {
+                let info = sys::obs_source_info {
+                    id: OTHERS_ID.as_ptr(),
+                    type_: sys::obs_source_type_OBS_SOURCE_TYPE_INPUT,
+                    output_flags: sys::OBS_SOURCE_AUDIO,
+                    get_name: Some(others_name),
+                    create: Some(create_others),
+                    destroy: Some(destroy_others),
+                    ..std::mem::zeroed()
+                };
+                sys::obs_register_source_s(&info, size_of_val(&info));
+            }
+        })?;
+        let source = ObsSourceRef::new(OTHERS_ID.to_str()?, "PC sound without Rollback", None, None, runtime.clone())?;
+        source.set_audio_mixes(AudioMixMask::from_bits(AudioMixIndex::new(0)?.bit())?)?;
+        let others = source.__native_handle();
+        // After the screen and the tracks.
+        let channel = TRACKS.len() as u32 + 1;
+        run_with_obs!(runtime, (others), move || {
+            // SAFETY: as for the tracks.
+            unsafe {
+                sys::obs_source_set_volume(others.raw_ptr_unchecked(), 0.0);
+                sys::obs_set_output_source(channel, others.raw_ptr_unchecked());
+            }
+        })?;
+        *lock(&STAND_IN) = Some(StandIn { pc_sound: pc_sound.__native_handle(), others: source.__native_handle() });
+        Ok(Self { _source: source })
+    }
+}
+
+unsafe extern "C" fn others_name(_: *mut c_void) -> *const c_char {
+    c"PC sound without Rollback".as_ptr()
+}
+
+/// OBS takes null for a failure.
+unsafe extern "C" fn create_others(_: *mut sys::obs_data_t, _: *mut sys::obs_source_t) -> *mut c_void {
+    ptr::NonNull::<c_void>::dangling().as_ptr()
+}
+
+unsafe extern "C" fn destroy_others(_: *mut c_void) {}
+
+impl StandIn {
+    fn hear(&self, samples: &[f32], time_ns: u64) {
+        let mut audio = sys::obs_source_audio {
+            data: [ptr::null(); 8],
+            frames: (samples.len() / audio::CHANNELS) as u32,
+            speakers: sys::speaker_layout_SPEAKERS_STEREO,
+            format: sys::audio_format_AUDIO_FORMAT_FLOAT,
+            samples_per_sec: audio::SAMPLE_RATE,
+            timestamp: time_ns,
+        };
+        audio.data[0] = samples.as_ptr().cast();
+        // SAFETY: OBS takes sound from any thread, and copies it before it returns.
+        unsafe { sys::obs_source_output_audio(self.others.raw_ptr_unchecked(), &audio) };
+    }
+
+    /// Both captures hold the same sound a few milliseconds apart: a fade hides the seam.
+    fn fade(&self, to_others: bool) {
+        for step in 1..=FADE_STEPS {
+            let progress = step as f32 / FADE_STEPS as f32;
+            let others = if to_others { progress } else { 1.0 - progress };
+            // SAFETY: OBS changes volumes from any thread, and the handles keep the sources alive.
+            unsafe {
+                sys::obs_source_set_volume(self.others.raw_ptr_unchecked(), others);
+                sys::obs_source_set_volume(self.pc_sound.raw_ptr_unchecked(), 1.0 - others);
+            }
+            thread::sleep(FADE_STEP);
+        }
+    }
+}
+
+/// Runs `play`, which plays a sound to its end, while the clips record everything else. Windows
+/// can leave one program out of a capture, but only over all devices at once: too much to record
+/// that way all the time, as programs that send the sound from a device to another would double it.
+pub fn keep_out_of_clips(play: impl FnOnce()) {
+    let stand_in = lock(&STAND_IN);
+    let Some(stand_in) = stand_in.as_ref() else { return play() };
+    let (stop, heard) = (AtomicBool::new(false), AtomicBool::new(false));
+    thread::scope(|scope| {
+        let capture = scope.spawn(|| {
+            audio::capture_without_rollback(&stop, |samples, time_ns| {
+                stand_in.hear(samples, time_ns);
+                heard.store(true, Ordering::Relaxed);
+            })
+        });
+        let start = Instant::now();
+        while !heard.load(Ordering::Relaxed) && !capture.is_finished() && start.elapsed() < STAND_IN_TIMEOUT {
+            thread::sleep(Duration::from_millis(5));
+        }
+        stand_in.fade(true);
+        play();
+        // Windows may still hold the end of the sound.
+        thread::sleep(SOUND_TAIL);
+        stand_in.fade(false);
+        stop.store(true, Ordering::Relaxed);
+        if let Ok(Err(error)) = capture.join() {
+            log::warn!("The PC sound is silent for a moment, to keep Rollback's own out of clips: {error:#}");
+        }
+    });
 }
 
 /// OBS's game capture, drawn over the screen. It loads OBS's signed hook in the game.
@@ -209,6 +393,8 @@ pub struct Recorder {
     /// Frame counters of OBS when the buffer started.
     counted: (u32, u32, u32),
     watch_picture: bool,
+    /// Before the tracks, which it points to.
+    _stand_in: StandInGuard,
     tracks: Vec<Track>,
     detector: Detector,
     /// The last process game capture could not film, never tried again.
@@ -237,7 +423,8 @@ impl Recorder {
 
         let runtime = context.runtime();
         let tracks = TRACKS.iter().enumerate().map(|(index, info)| Track::start(info, index, runtime));
-        let tracks = tracks.collect::<Result<_>>()?;
+        let tracks = tracks.collect::<Result<Vec<_>>>()?;
+        let stand_in = StandInGuard::start(&tracks[0].source, runtime).context("preparing the sounds")?;
 
         // DXGI rather than Windows Graphics Capture: both are as smooth, but WGC freezes behind
         // an exclusive game without a sign, while DXGI comes out empty.
@@ -271,6 +458,7 @@ impl Recorder {
             forced_codec: options.codec,
             counted: (0, 0, 0),
             watch_picture: options.watch_picture,
+            _stand_in: stand_in,
             tracks,
             detector,
             refused: None,
@@ -475,6 +663,19 @@ impl Recorder {
     pub fn take_peaks(&mut self) -> Vec<(&'static str, f32)> {
         self.follow_levels();
         self.tracks.iter_mut().map(|t| (t.name, std::mem::replace(&mut t.peak_db, f32::NEG_INFINITY))).collect()
+    }
+
+    /// Records the devices of the settings, or those of Windows. Cheap enough to be called every
+    /// second, which notices a device that comes or goes.
+    pub fn follow_devices(&mut self, output: Option<&str>, microphone: Option<&str>) -> Result<()> {
+        for track in &mut self.tracks {
+            let chosen = match track.kind {
+                Kind::Output => output,
+                Kind::Microphone => microphone,
+            };
+            track.follow_device(chosen, self.context.runtime())?;
+        }
+        Ok(())
     }
 
     /// The queue of levels only holds several hundred milliseconds: call as often as `follow_game`.

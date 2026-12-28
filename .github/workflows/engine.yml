@@ -68,6 +68,12 @@ jobs:
       - name: Cut a clip while it is written
         if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh cut
+      # Last, as the other tests run without sound, which also happens on real PCs.
+      - name: Record a game without Rollback's own sounds, and choose the devices
+        if: ${{ !cancelled() }}
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ../.github/virtual-sound-card.ps1
+          ../.github/engine-test.sh sound
       - name: Check that the OBS files are the signed originals
         shell: pwsh
         run: |

@@ -31,6 +31,11 @@ fps = \"auto\"
 # Where clips go, such as 'D:\\Clips', between single quotes. Empty: Videos\\Rollback, which also
 # takes over when this folder cannot be used.
 folder = ''
+
+# The sound output and the microphone to record, by their Windows identifiers, which engine.log
+# lists. Empty: whatever Windows uses, which also takes over while a chosen device is unplugged.
+sound_device = ''
+microphone_device = ''
 ";
 
 pub const MIN_CLIP_SECONDS: u32 = 15;
@@ -49,11 +54,24 @@ pub struct Config {
     /// `None`: the default folder.
     #[serde(deserialize_with = "folder")]
     pub folder: Option<PathBuf>,
+    /// `None`: whatever Windows uses.
+    #[serde(deserialize_with = "device")]
+    pub sound_device: Option<String>,
+    #[serde(deserialize_with = "device")]
+    pub microphone_device: Option<String>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: Shortcut::default(), clip_seconds: 300, resolution: None, fps: None, folder: None }
+        Self {
+            shortcut: Shortcut::default(),
+            clip_seconds: 300,
+            resolution: None,
+            fps: None,
+            folder: None,
+            sound_device: None,
+            microphone_device: None,
+        }
     }
 }
 
@@ -90,6 +108,14 @@ fn folder<'de, D: Deserializer<'de>>(input: D) -> Result<Option<PathBuf>, D::Err
         return Err(D::Error::custom("expected a full path, such as 'D:\\Clips'"));
     }
     Ok(Some(folder))
+}
+
+fn device<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    let id = String::deserialize(input)?.trim().to_owned();
+    if id.contains('\0') {
+        return Err(D::Error::custom("expected the identifier of a sound device"));
+    }
+    Ok(Some(id).filter(|id| !id.is_empty()))
 }
 
 impl Config {
@@ -156,11 +182,12 @@ mod tests {
 
     #[test]
     fn values_are_read() {
-        let text = "shortcut = \"Ctrl+F9\"\nclip_seconds = 5\nresolution = 1080\nfps = 120\nfolder = 'D:\\Clips'";
+        let text = "shortcut = \"Ctrl+F9\"\nclip_seconds = 5\nresolution = 1080\nfps = 120\nfolder = 'D:\\Clips'\nsound_device = '{0.0}'";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.shortcut, "ctrl+f9".parse().unwrap());
         assert_eq!((config.clip_seconds, config.resolution, config.fps), (MIN_CLIP_SECONDS, Some(1080), Some(120)));
         assert_eq!(config.folder, Some(PathBuf::from("D:\\Clips")));
+        assert_eq!((config.sound_device.as_deref(), config.microphone_device), (Some("{0.0}"), None));
     }
 
     #[test]

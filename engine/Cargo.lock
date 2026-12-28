@@ -1612,6 +1612,7 @@ dependencies = [
  "ureq",
  "velopack",
  "windows",
+ "windows-core",
  "winresource",
 ]
 

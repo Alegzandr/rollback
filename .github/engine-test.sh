@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the engine for real on a Windows machine, from the engine folder, and checks its clips.
-# Usage: engine-test.sh desktop|game|av1|hdr|session|cut
+# Usage: engine-test.sh desktop|game|av1|hdr|session|cut|sound
 set -euo pipefail
 
 github="$(cd "$(dirname "$0")" && pwd)"
@@ -134,6 +134,44 @@ case "$1" in
     # The game changed the resolution, not the desktop: same buffer, same size, no black bars.
     if grep "starting a new buffer" "$log"; then exit 1; fi
     check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
+    ;;
+
+  # Needs virtual-sound-card.ps1. The second clip holds the moment when the first one was confirmed.
+  sound)
+    settings 'clip_seconds = 15'
+    ffplay -v error -nodisp -f lavfi "sine=frequency=440:sample_rate=48000" < /dev/null &
+    game=$!
+    $engine --run-for 70 < /dev/null &
+    running=$!
+    wait_for "Press F8" 1
+    sleep 6
+    press_f8
+    wait_for "Saved" 1
+    sleep 6
+    press_f8
+    wait_for "Saved" 2
+    python "$github/check-sound.py" "$(newest "")"
+
+    # Another output, where nothing plays, and a microphone that is not there.
+    other="$(grep "Sound output: CABLE In 16 Ch" "$log" | cut -d "'" -f 2)"
+    settings 'clip_seconds = 15' "sound_device = '$other'" "microphone_device = '{0.0.1.00000000}.{gone}'"
+    wait_for "PC sound: recording" 1
+    wait_for "Microphone: the chosen device is gone" 1
+    # The first press also reports what came before the change.
+    sleep 1
+    press_f8
+    wait_for "Saved" 3
+    sleep 3
+    press_f8
+    wait_for "Saved" 4
+    wait_for "PC sound is silent" 1
+    # And back.
+    settings 'clip_seconds = 15'
+    wait_for "PC sound: following Windows" 1
+    wait "$running"
+    kill "$game"
+    if grep "starting a new buffer" "$log"; then exit 1; fi
+    grep -E "Sound output|Microphone|PC sound" "$log"
     ;;
 
   # The runner has no GPU encoder, so a slow one stands in for it.
