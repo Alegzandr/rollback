@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
@@ -45,19 +49,26 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./package/rollback-clips.exe --duration 5 --delay 0 < /dev/null
+      - name: Check that OBS used both capture methods
+        run: |
+          log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/obs.log"
+          grep -iE "error|warning|method:|adapter|D3D11" "$log" || true
+          grep -q "method: DXGI" "$log"
+          grep -q "method: WGC" "$log"
       - name: Check the recordings
         run: |
           choco install ffmpeg -y --no-progress > /dev/null
-          videos="$(cygpath "$USERPROFILE")/Videos/Rollback"
           count=0
-          for file in "$videos"/*.mp4; do
+          for file in "$(cygpath "$USERPROFILE")"/Videos/Rollback/*.mp4; do
             count=$((count + 1))
             echo "== $file"
             ffprobe -v error -count_frames -show_entries \
-              stream=codec_name,width,height,avg_frame_rate,nb_read_frames,duration,color_space -of default=nw=1 "$file"
-            ffmpeg -hide_banner -v info -i "$file" -vf blackdetect=d=1,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=- -an -f null - 2>&1 \
-              | grep -E "black_start|YAVG" | uniq -c | tail -5
-            ffmpeg -v error -y -ss 2 -i "$file" -frames:v 1 "${file%.mp4}.png"
+              stream=codec_name,width,height,avg_frame_rate,nb_read_frames,duration -of default=nw=1 "$file"
+            # Mean brightness: 16 is a black frame.
+            brightness=$(ffmpeg -v error -ss 2 -i "$file" -frames:v 1 \
+              -vf signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=- -f null - | sed -n 's/.*YAVG=\([0-9]*\).*/\1/p')
+            echo "brightness=$brightness"
+            test "$brightness" -gt 20
           done
           test "$count" -eq 2
       - uses: actions/upload-artifact@v4
