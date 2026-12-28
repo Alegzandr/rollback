@@ -48,6 +48,8 @@ use crate::{
 
 const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
 
+const STOP_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Writing starts with the next encoded frame.
 const SAVE_START_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -346,7 +348,7 @@ impl Recorder {
         if failed {
             // When a clip cannot be written, OBS stops the buffer but keeps its content, and would
             // mix it with the new one. Only a normal stop empties it.
-            self.output.stop().context("emptying the buffer")?;
+            self.stop_output().context("emptying the buffer")?;
             encoder = self.start_output(limits)?;
         }
         self.encoder = Some(encoder);
@@ -366,10 +368,21 @@ impl Recorder {
             None
         };
         self.encoder = None;
-        self.output.stop().context("stopping the buffer")?;
+        self.stop_output().context("stopping the buffer")?;
         // Lets go of the encoders, which belong to the current video format.
         self.output.apply_composition(ObsOutputComposition::new())?;
         Ok(picture)
+    }
+
+    /// OBS announces the stop slightly before the output accepts changes again.
+    fn stop_output(&self) -> Result<()> {
+        self.output.stop()?;
+        let start = Instant::now();
+        while self.output.is_active()? {
+            ensure!(start.elapsed() < STOP_TIMEOUT, "OBS did not stop");
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
     }
 
     /// False when the encoder failed along the way.

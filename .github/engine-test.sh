@@ -91,7 +91,7 @@ case "$1" in
     check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | tail -n 1 | cut -d ' ' -f 3)" 60/1
     powershell -NoProfile -Command "Set-DisplayResolution -Width ${desktop%x*} -Height ${desktop#*x} -Force" || true
     wait "$running"
-    if grep -E "black picture|frozen picture|no frame" "$log"; then exit 1; fi
+    if grep -E "black picture|frozen picture|no frame|does not start|buffer stopped" "$log"; then exit 1; fi
     # Close the moving window, which would stay on top.
     taskkill //f //im powershell.exe > /dev/null
     ;;
