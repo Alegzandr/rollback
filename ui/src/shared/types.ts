@@ -108,6 +108,8 @@ export interface Snapshot {
   status: Status;
   engineMemory: number;
   problem: 'diskFull' | 'notSaved' | null;
+  /** The game that hid from the last clip. */
+  hiddenGame: string | null;
   move: { clips: number; done: number; failed: number; over: boolean; stopped: boolean } | null;
   exports: Export[];
   memory: Partial<Memory> | null;

@@ -50,6 +50,8 @@ export const en = {
   diskFullHelp: 'Rollback always leaves 5 GB free. Make some room, for example by emptying the recycle bin.',
   notSaved: 'The last clip was not saved.',
   notSavedHelp: 'The next one will be tried normally.',
+  gameHidden: (app: string) => `${app} is hiding from recordings, so the last clip does not show it.`,
+  gameHiddenHelp: 'Restarting the game usually fixes it.',
   folderMissing: (path: string) => `The folder ${path} cannot be found.`,
   folderMissingHelp: (path: string) =>
     `Meanwhile, your clips go to ${path}. Plug the disk back in or choose another folder.`,

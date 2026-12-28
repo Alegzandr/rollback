@@ -4,7 +4,7 @@
 //! cargo run --example standalone -- DATA_FOLDER CLIPS_FOLDER PIPE
 //! ```
 //!
-//! Then type `save FILE`, `full`, `game`, `desktop` or `quit`. The recycle bin is a folder.
+//! Then type `save FILE`, `hidden FILE`, `full`, `game`, `desktop` or `quit`. The recycle bin is a folder.
 
 use std::{
     fs,
@@ -101,8 +101,10 @@ fn main() -> Result<()> {
                 services.set_status(status.clone());
             }
             command => {
-                if let Some(path) = command.strip_prefix("save ") {
-                    let saved = Saved { path: path.into(), app: "cs2".into(), taken_at: chrono::Local::now() };
+                if let Some((word @ ("save" | "hidden"), path)) = command.split_once(' ') {
+                    let game_hidden = word == "hidden";
+                    let app = if game_hidden { "VALORANT-Win64-Shipping" } else { "cs2" }.into();
+                    let saved = Saved { path: path.into(), app, taken_at: chrono::Local::now(), game_hidden };
                     services.clip_saved(saved);
                 }
             }

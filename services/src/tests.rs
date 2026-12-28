@@ -106,7 +106,12 @@ impl Desktop {
     fn save(&self, minute: u32) -> PathBuf {
         let path = self.folder.join("clips").join(format!("2026-12-28_20-{minute:02}-00_cs2.mp4"));
         make_clip(&path, 3, "320x180", 30);
-        self.services().clip_saved(Saved { path: path.clone(), app: "cs2".into(), taken_at: at(minute) });
+        self.services().clip_saved(Saved {
+            path: path.clone(),
+            app: "cs2".into(),
+            taken_at: at(minute),
+            game_hidden: false,
+        });
         path
     }
 
@@ -160,6 +165,19 @@ impl Client {
 
 fn count(snapshot: &Value) -> usize {
     snapshot["clips"].as_array().unwrap().len()
+}
+
+#[test]
+fn a_game_that_hides_is_named_until_the_next_clip() {
+    let desktop = Desktop::new("hidden");
+    let mut client = desktop.connect();
+    let path = desktop.save(1);
+    let hidden = path.with_file_name("hidden.mp4");
+    fs::copy(&path, &hidden).unwrap();
+    desktop.services().clip_saved(Saved { path: hidden, app: "VALORANT".into(), taken_at: at(2), game_hidden: true });
+    client.wait("the hidden game", |s| s["hiddenGame"] == "VALORANT");
+    desktop.save(3);
+    client.wait("a good clip", |s| s["hiddenGame"].is_null());
 }
 
 #[test]

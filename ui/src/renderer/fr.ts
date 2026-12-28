@@ -48,6 +48,8 @@ export const fr: Texts = {
   diskFullHelp: 'Rollback laisse toujours 5 Go libres. Fais de la place, par exemple en vidant la corbeille.',
   notSaved: 'Le dernier clip n’est pas sauvegardé.',
   notSavedHelp: 'Le prochain sera tenté normalement.',
+  gameHidden: (app) => `${app} se cache des enregistrements, le dernier clip ne le montre donc pas.`,
+  gameHiddenHelp: 'Relancer le jeu règle souvent le problème.',
   folderMissing: (path) => `Le dossier ${path} est introuvable.`,
   folderMissingHelp: (path) =>
     `En attendant, tes clips vont dans ${path}. Rebranche le disque ou choisis un autre dossier.`,
