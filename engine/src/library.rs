@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use rollback_services::{Host, Options, Services, pipe_name};
+use rollback_services::{Host, Options, Services, SoundDevice, SoundDevices, pipe_name};
 use windows::{
     Win32::{
         Foundation::{E_ABORT, MAX_PATH},
@@ -23,6 +23,7 @@ use windows::{
 };
 
 use crate::{
+    audio::{self, Kind},
     capture::buffered,
     config::Config,
     rate::{Rate, nominal},
@@ -102,6 +103,18 @@ impl Host for Windows {
             return 0;
         }
         (counters.PrivateUsage as u64).saturating_sub(buffered().1)
+    }
+
+    fn sound_devices(&self) -> Result<SoundDevices> {
+        let list = |kind| -> Result<Vec<SoundDevice>> {
+            let device = |device: audio::Device| SoundDevice {
+                id: device.id,
+                name: device.name,
+                is_default: device.is_default,
+            };
+            Ok(audio::devices(kind)?.into_iter().map(device).collect())
+        };
+        Ok(SoundDevices { outputs: list(Kind::Output)?, microphones: list(Kind::Microphone)? })
     }
 }
 

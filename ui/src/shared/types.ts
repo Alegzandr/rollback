@@ -83,6 +83,9 @@ export interface Settings {
   fps: number | null;
   folder: string | null;
   maxSpace: number | null;
+  /** Identifiers of Windows. */
+  soundDevice: string | null;
+  microphoneDevice: string | null;
 }
 
 export type SettingChange = { [K in Exclude<keyof Settings, 'folder'>]: { key: K; value: Settings[K] } }[Exclude<
@@ -138,6 +141,19 @@ export interface FolderQuestion {
   missingSpace: number;
 }
 
+export interface SoundDevice {
+  id: string;
+  name: string;
+  /** The one of Windows. */
+  isDefault: boolean;
+}
+
+/** Only what is plugged now. */
+export interface SoundDevices {
+  outputs: SoundDevice[];
+  microphones: SoundDevice[];
+}
+
 /** What the user finds again when the window comes back. */
 export interface Memory {
   screen: 'gallery' | 'settings';
@@ -170,6 +186,7 @@ export interface Calls {
   'export.start': [ExportRequest, number];
   'export.cancel': [number, null];
   'settings.set': [SettingChange, null];
+  'sound.devices': [undefined, SoundDevices];
   'folder.change': [{ path: string; moveClips?: boolean }, FolderQuestion | null];
   'move.stop': [undefined, null];
   'move.acknowledge': [undefined, null];

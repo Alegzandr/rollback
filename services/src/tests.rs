@@ -19,7 +19,7 @@ use chrono::{DateTime, Local};
 use serde_json::{Value, json};
 
 use crate::{
-    Host, Options, Problem, Saved, Services, Status,
+    Host, Options, Problem, Saved, Services, SoundDevices, Status,
     cleanup::GB,
     probe::probe,
     testing::{Folder, make_clip},
@@ -53,6 +53,10 @@ impl Host for Desk {
 
     fn engine_memory(&self) -> u64 {
         60_000_000
+    }
+
+    fn sound_devices(&self) -> Result<SoundDevices> {
+        Ok(SoundDevices::default())
     }
 }
 

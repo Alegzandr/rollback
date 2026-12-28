@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import type { FolderQuestion, SettingChange, Snapshot } from '../shared/types.ts';
+import type { FolderQuestion, SettingChange, Snapshot, SoundDevice, SoundDevices } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { gigabytes, rate, size } from './format.ts';
 import { Icon } from './Icon.tsx';
@@ -49,6 +49,7 @@ export function SettingsScreen() {
           <RateRow snapshot={snapshot} write={write} problem={problem('fps')} />
           <ResolutionRow snapshot={snapshot} write={write} problem={problem('resolution')} />
         </section>
+        <SoundSection snapshot={snapshot} write={write} problem={problem} />
         <section className="card">
           <h2>{t.cleanup}</h2>
           <SpaceRow snapshot={snapshot} write={writeSoon} problem={problem('maxSpace')} />
@@ -244,6 +245,78 @@ function ResolutionRow({ snapshot, write, problem }: SettingProps) {
         {heights.map((height) => (
           <option key={height} value={height}>
             {widthFor(height)} x {height}
+          </option>
+        ))}
+      </select>
+    </Row>
+  );
+}
+
+interface SoundProps {
+  snapshot: Snapshot;
+  write: (change: SettingChange) => void;
+  problem: (key: SettingChange['key']) => string | false;
+}
+
+function SoundSection({ snapshot, write, problem }: SoundProps) {
+  const [devices, setDevices] = useState<SoundDevices | null>(null);
+  useEffect(() => {
+    const ask = () => void call('sound.devices').then(setDevices, () => {});
+    ask();
+    // A headset is often plugged after looking for it here.
+    window.addEventListener('focus', ask);
+    return () => window.removeEventListener('focus', ask);
+  }, []);
+  const { soundDevice, microphoneDevice } = snapshot.settings;
+  return (
+    <section className="card">
+      <h2>{t.sound}</h2>
+      <DeviceRow
+        name={t.soundDevice}
+        devices={devices?.outputs}
+        chosen={soundDevice}
+        problem={problem('soundDevice')}
+        onChoose={(value) => write({ key: 'soundDevice', value })}
+      />
+      <DeviceRow
+        name={t.microphoneDevice}
+        devices={devices?.microphones}
+        chosen={microphoneDevice}
+        problem={problem('microphoneDevice')}
+        onChoose={(value) => write({ key: 'microphoneDevice', value })}
+      />
+    </section>
+  );
+}
+
+interface DeviceProps {
+  name: string;
+  /** `undefined` until Windows has answered. */
+  devices: SoundDevice[] | undefined;
+  chosen: string | null;
+  problem: string | false;
+  onChoose: (id: string | null) => void;
+}
+
+function DeviceRow({ name, devices, chosen, problem, onChoose }: DeviceProps) {
+  const id = useId();
+  const byDefault = devices?.find((device) => device.isDefault)?.name;
+  const unplugged = chosen !== null && devices !== undefined && !devices.some((device) => device.id === chosen);
+  const help = unplugged
+    ? t.deviceUnplugged(byDefault)
+    : chosen !== null
+      ? t.deviceOwn
+      : devices && !byDefault
+        ? t.deviceNone
+        : t.deviceWhy;
+  return (
+    <Row id={id} name={name} help={help} failed={problem}>
+      <select id={id} value={chosen ?? ''} onChange={(event) => onChoose(event.target.value || null)}>
+        <option value="">{t.deviceAuto(byDefault)}</option>
+        {unplugged && <option value={chosen}>{t.deviceMissing}</option>}
+        {devices?.map((device) => (
+          <option key={device.id} value={device.id}>
+            {device.name}
           </option>
         ))}
       </select>

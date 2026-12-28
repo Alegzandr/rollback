@@ -52,6 +52,25 @@ pub trait Host: Send + Sync + 'static {
 
     /// Bytes used by the engine, without the buffer.
     fn engine_memory(&self) -> u64;
+
+    /// What the settings can record instead of following Windows. Only what is plugged now.
+    fn sound_devices(&self) -> Result<SoundDevices>;
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundDevices {
+    pub outputs: Vec<SoundDevice>,
+    pub microphones: Vec<SoundDevice>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundDevice {
+    pub id: String,
+    pub name: String,
+    /// The one of Windows.
+    pub is_default: bool,
 }
 
 pub struct Options {
