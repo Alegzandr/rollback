@@ -37,6 +37,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       sums: ${{ steps.sums.outputs.sums }}
+      previous: ${{ steps.previous.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,6 +95,7 @@ jobs:
           curl -fsSL -o "$name" "$latest/$name"
           echo "${hash,,}  $name" | sha256sum -c
           echo "package=$name" >> "$GITHUB_OUTPUT"
+          jq -r '"version=" + (.Assets[] | select(.Type == "Full") | .Version)' previous.json | tr -d '\r' >> "$GITHUB_OUTPUT"
       - name: Pack
         run: packaging/pack.sh stage "${{ steps.version.outputs.version }}" release ${{ steps.previous.outputs.package }}
 
@@ -176,6 +178,8 @@ jobs:
 
           Or download \`Rollback-Setup.exe\`. An installed Rollback updates itself.
           NOTES
+          echo >> notes.md
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$tag" --jq .body >> notes.md
           # Installed copies only see it once everything is there. Never add a target: GitHub
           # refuses one that differs from main in its workflows.
           gh release create "$tag" --verify-tag --draft --title "Rollback $VERSION" --notes-file notes.md release/*
@@ -186,3 +190,30 @@ jobs:
             *-*) gh release edit "$tag" --draft=false --prerelease ;;
             *) gh release edit "$tag" --draft=false --latest ;;
           esac
+
+  # What people are about to go through, with the real files: the release before, from its own
+  # installer, must become this one.
+  verify:
+    needs: [build, publish]
+    if: needs.build.outputs.previous != '' && !contains(needs.build.outputs.version, '-')
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      FROM: ${{ needs.build.outputs.previous }}
+      TO: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Update the previous release from GitHub
+        run: |
+          releases=https://github.com/$GITHUB_REPOSITORY/releases
+          mkdir from to
+          curl -fsSL --output-dir from -O "$releases/download/v$FROM/releases.win-x64.json" -O "$releases/download/v$FROM/Rollback-Setup.exe"
+          # GitHub may take a moment to call it the latest.
+          for _ in $(seq 30); do
+            curl -fsSL -o to/releases.win-x64.json "$releases/latest/download/releases.win-x64.json"
+            if grep -qF "\"$TO\"" to/releases.win-x64.json; then break; fi
+            sleep 5
+          done
+          packaging/update-test.sh from to published

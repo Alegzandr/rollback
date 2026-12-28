@@ -1,12 +1,13 @@
 #!/bin/bash
 # Installs Rollback for real, lets it update itself, uses it and removes it. Only on a
 # disposable Windows machine, from the engine folder:
-#   ../packaging/update-test.sh CURRENT NEXT
-# CURRENT and NEXT are two outputs of pack.sh, NEXT being made from CURRENT.
+#   ../packaging/update-test.sh CURRENT NEXT [published]
+# CURRENT and NEXT are two outputs of pack.sh, NEXT being made from CURRENT. Once NEXT is
+# published, the update comes from GitHub, and only the installer and the feeds are needed.
 set -euo pipefail
 
 github="$(cd "$(dirname "$0")/../.github" && pwd)"
-current="$1" next="$2"
+current="$1" next="$2" published="${3:-}"
 root="$(cygpath "$LOCALAPPDATA")/RollbackApp"
 data="$(cygpath "$LOCALAPPDATA")/Rollback"
 log="$data/logs/engine.log"
@@ -44,28 +45,35 @@ MSYS_NO_PATHCONV=1 reg query "$startup" /v Rollback | grep -F -- '--background' 
 test -f "$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/Rollback.lnk" || fail "not in the Start menu"
 ok "$from is installed"
 
-python -u -m http.server 8123 --bind 127.0.0.1 --directory "$(cygpath -w "$next")" &> served.log &
-server=$!
-trap 'kill $server 2> /dev/null || true' EXIT
-"$game" 45 &
-playing=$!
-sleep 3
-rm -f "$log"
-"$root/current/Rollback.exe" --background --updates-from http://127.0.0.1:8123/ &> /dev/null &
-wait_for "Version $to is available" 60
-sleep 15
-kill -0 "$playing" 2> /dev/null || fail "the game stopped too early to prove anything"
-if logged "Updating to" || logged "downloaded in"; then fail "updated during a game"; fi
-ok "nothing happens during a game"
+if [ -n "$published" ]; then
+  rm -f "$log"
+  "$root/current/Rollback.exe" --background &> /dev/null &
+else
+  python -u -m http.server 8123 --bind 127.0.0.1 --directory "$(cygpath -w "$next")" &> served.log &
+  server=$!
+  trap 'kill $server 2> /dev/null || true' EXIT
+  "$game" 45 &
+  playing=$!
+  sleep 3
+  rm -f "$log"
+  "$root/current/Rollback.exe" --background --updates-from http://127.0.0.1:8123/ &> /dev/null &
+  wait_for "Version $to is available" 60
+  sleep 15
+  kill -0 "$playing" 2> /dev/null || fail "the game stopped too early to prove anything"
+  if logged "Updating to" || logged "downloaded in"; then fail "updated during a game"; fi
+  ok "nothing happens during a game"
+fi
 
 # The new version starts a new log.
 wait_for "Installed as version $to" 120
 wait_for "Press F8" 60
 logged "OBS already present" || fail "OBS was not in the package"
-grep -F 'GET /' served.log
-grep -q -- '-delta.nupkg' served.log || fail "the difference was not used"
-if grep -q -- '-full.nupkg' served.log; then fail "the whole package was downloaded"; fi
-ok "$from became $to by itself, from the difference"
+if [ -z "$published" ]; then
+  grep -F 'GET /' served.log
+  grep -q -- '-delta.nupkg' served.log || fail "the difference was not used"
+  if grep -q -- '-full.nupkg' served.log; then fail "the whole package was downloaded"; fi
+fi
+ok "$from became $to by itself"
 
 sleep 5
 powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$github/key.ps1")" 0x77
