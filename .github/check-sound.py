@@ -57,4 +57,4 @@ if own_microphone < 0.05:
 # The seam between the two captures spreads a little of the game over every note.
 if own_pc > own_microphone / 10:
     problems.append("Rollback's own sound is in the clip")
-sys.exit("; ".join(problems))
+sys.exit("; ".join(problems) or 0)

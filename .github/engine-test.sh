@@ -157,7 +157,7 @@ case "$1" in
     fi
 
     # Another output, where nothing plays, and a microphone that is not there.
-    other="$(grep "Sound output: CABLE In 16 Ch" "$log" | cut -d "'" -f 2)"
+    other="$(grep "Sound output: CABLE In 16ch" "$log" | cut -d "'" -f 2)"
     settings 'clip_seconds = 15' "sound_device = '$other'" "microphone_device = '{0.0.1.00000000}.{gone}'"
     wait_for "PC sound: recording" 1
     wait_for "Microphone: the chosen device is gone" 1
