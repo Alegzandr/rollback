@@ -46,7 +46,9 @@ cd engine
 cargo build --release
 ```
 
-Any other system can still run `cargo clippy`, without linking.
+Any other system can still run clippy, with `./check.sh --all-targets -- -D warnings`.
+
+The installer and the updates are in [`packaging`](../packaging/README.md).
 
 ## Layout
 
@@ -62,7 +64,8 @@ Any other system can still run `cargo clippy`, without linking.
 | `src/exclusive.rs` | Notices a game in exclusive fullscreen |
 | `src/picture.rs` | Notices a black or frozen picture, for the tests |
 | `src/system.rs` | Windows calls: screen, program in front, folders, disk, sounds |
-| `src/args.rs` | Command line options, for the tests |
+| `src/update.rs` | Finds, downloads and applies updates, at the right time |
+| `src/args.rs` | Command line options |
 
 ## Licence
 

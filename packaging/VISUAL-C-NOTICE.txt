@@ -1,0 +1,7 @@
+Microsoft Visual C++ runtime (msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll), unmodified,
+which OBS Studio needs.
+
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+Distributable code of Visual Studio, given with Rollback under the terms of its licence:
+https://visualstudio.microsoft.com/license-terms

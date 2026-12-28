@@ -8,12 +8,13 @@ use std::{
 use anyhow::{Context, Result};
 
 use crate::{
-    args::Args,
+    args::{Args, BACKGROUND},
     capture::{Format, Limits, Options, Recorder},
     config::{Config, ConfigFile},
     save::{Request, Worker},
     shortcut::{self, Registration},
     system::{self, App, Screen, Sound},
+    update::{Moment, Updater},
 };
 
 /// Between two looks at the fullscreen game. The shortcut does not wait for it.
@@ -95,7 +96,7 @@ fn application_name(app: Option<&App>) -> String {
     }
 }
 
-pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
+pub fn run(args: &Args, updater: &Updater, data_dir: &Path, log_dir: &Path) -> Result<()> {
     let memory = system::total_memory()?;
     let mut file = ConfigFile::open(data_dir.join("config.toml"))?;
     log::info!("Settings in {}", file.path().display());
@@ -138,6 +139,11 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
             continue;
         }
         last_slow_tick = Instant::now();
+
+        let moment = Moment { running: start.elapsed(), buffer: setup.limits.length };
+        if !worker.is_busy() && updater.should_apply(&moment) && updater.apply(&[BACKGROUND.into()]) {
+            break;
+        }
 
         match file.changed() {
             Some(Ok(new)) => {
