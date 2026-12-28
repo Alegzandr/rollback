@@ -28,6 +28,8 @@ mod exclusive;
 #[cfg(windows)]
 mod gauge;
 #[cfg(windows)]
+mod library;
+#[cfg(windows)]
 mod mp4;
 #[cfg(windows)]
 mod picture;

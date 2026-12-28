@@ -32,6 +32,10 @@ fps = \"auto\"
 # takes over when this folder cannot be used.
 folder = ''
 
+# The most that clips may take, in GB. Past it, the oldest ones go to the recycle bin, never the
+# favorites. \"auto\": a tenth of the disk, between 25 and 200 GB.
+max_space = \"auto\"
+
 # The sound output and the microphone to record, by their Windows identifiers, which engine.log
 # lists. Empty: whatever Windows uses, which also takes over while a chosen device is unplugged.
 sound_device = ''
@@ -54,6 +58,10 @@ pub struct Config {
     /// `None`: the default folder.
     #[serde(deserialize_with = "folder")]
     pub folder: Option<PathBuf>,
+    /// Only checked here: the services read it by themselves.
+    #[serde(deserialize_with = "number_or_auto")]
+    #[allow(dead_code)]
+    pub max_space: Option<u32>,
     /// `None`: whatever Windows uses.
     #[serde(deserialize_with = "device")]
     pub sound_device: Option<String>,
@@ -69,6 +77,7 @@ impl Default for Config {
             resolution: None,
             fps: None,
             folder: None,
+            max_space: None,
             sound_device: None,
             microphone_device: None,
         }
@@ -119,7 +128,7 @@ fn device<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Erro
 }
 
 impl Config {
-    fn parse(text: &str) -> Result<Self> {
+    pub fn parse(text: &str) -> Result<Self> {
         let mut config: Self = toml::from_str(text)?;
         if config.clip_seconds < MIN_CLIP_SECONDS {
             log::warn!("clip_seconds is {}, using the minimum of {MIN_CLIP_SECONDS}", config.clip_seconds);

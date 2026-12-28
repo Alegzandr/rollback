@@ -8,6 +8,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use rollback_services::Services;
 
 use crate::{
     args::{Args, BACKGROUND},
@@ -16,6 +17,7 @@ use crate::{
     config::{Config, ConfigFile},
     encoders::Maker,
     estimate::Estimator,
+    library,
     rate::{CPU_MAX, Rate},
     save::{Request, Worker},
     shortcut::{self, Registration},
@@ -167,6 +169,8 @@ pub fn run(args: &Args, updater: &Arc<Updater>, data_dir: &Path, log_dir: &Path)
 struct Engine<'a> {
     // Order matters: clips are finished before the recorder stops.
     worker: Worker,
+    /// What the interface talks to.
+    services: Option<Arc<Services>>,
     recorder: Recorder,
     args: &'a Args,
     memory: u64,
@@ -213,8 +217,10 @@ impl<'a> Engine<'a> {
         let options =
             Options { watch_picture: args.watch_picture, assume_exclusive: args.assume_exclusive, codec: args.codec };
         let recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &data_dir.join("obs"))?;
+        let services = library::start(data_dir, clips).map(Arc::new);
         let mut engine = Self {
-            worker: Worker::start(recorder.saver(), clips.to_owned()),
+            worker: Worker::start(recorder.saver(), clips.to_owned(), services.clone()),
+            services,
             recorder,
             args,
             memory,
@@ -276,6 +282,7 @@ impl<'a> Engine<'a> {
                         if self.locked { "the session is locked" } else { "the PC goes to sleep" }
                     );
                     self.pause()?;
+                    self.tell_interface()?;
                 }
                 continue;
             }
@@ -284,12 +291,14 @@ impl<'a> Engine<'a> {
             if last_slow_tick.elapsed() >= SLOW_TICK {
                 last_slow_tick = Instant::now();
                 let moment = Moment { running: start.elapsed(), buffer: self.setup.limits.length };
-                if !self.worker.is_busy() && updater.should_apply(&moment) && updater.apply(&[BACKGROUND.into()]) {
+                let busy = self.worker.is_busy() || self.services.as_ref().is_some_and(|services| services.is_busy());
+                if !busy && updater.should_apply(&moment) && updater.apply(&[BACKGROUND.into()]) {
                     return Ok(Exit::Quit);
                 }
                 self.follow_settings();
                 self.follow_devices()?;
                 self.follow_losses()?;
+                self.tell_interface()?;
                 if let Some(exit) = self.follow_screen()? {
                     return Ok(exit);
                 }
@@ -309,6 +318,13 @@ impl<'a> Engine<'a> {
         log_quality(&mut self.recorder)?;
         if let Some(status) = self.status()? {
             log_status(&status);
+        }
+        Ok(())
+    }
+
+    fn tell_interface(&self) -> Result<()> {
+        if let (Some(services), Some(status)) = (&self.services, self.status()?) {
+            services.set_status(library::status_for_interface(&status));
         }
         Ok(())
     }

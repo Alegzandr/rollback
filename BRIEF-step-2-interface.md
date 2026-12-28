@@ -88,8 +88,8 @@ The user picks a destination by its name, and Rollback decides everything else. 
 
 **Window closed or minimized: no Electron process.**
 
-- Closing the window quits the application.
-- Minimizing the window also quits it after 30 seconds. When it is reopened, the user gets back the same view, the same clip, the same selection and the same position.
+- Closing or minimizing the window quits the application at once. Only the tray icon of the engine remains: a double click opens the interface, a right click offers Open, Update and Close.
+- When it is reopened, the user gets back the same view, the same clip, the same selection and the same position.
 - A running export carries on, because it runs in the Rust engine.
 - Window visible but inactive, for example on a second screen during a game: playback paused, no animation, no rendering.
 - No launch at Windows startup. Only the engine starts.
