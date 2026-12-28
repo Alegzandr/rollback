@@ -1,0 +1,161 @@
+//! Edits `config.toml`, which stays the only place for the settings. The engine reads the file
+//! again whenever it changes.
+
+use std::{fs, path::PathBuf};
+
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+use toml_edit::{DocumentMut, Item, value};
+
+use crate::cleanup::GB;
+
+/// `None`: Rollback chooses.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub shortcut: String,
+    pub clip_seconds: u32,
+    /// Height of the clips.
+    pub resolution: Option<u32>,
+    pub fps: Option<f64>,
+    pub folder: Option<PathBuf>,
+    /// Bytes.
+    pub max_space: Option<u64>,
+}
+
+/// One change, as asked by the interface.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "key", content = "value", rename_all = "camelCase")]
+pub enum Change {
+    Shortcut(String),
+    ClipSeconds(u32),
+    Resolution(Option<u32>),
+    Fps(Option<f64>),
+    /// Bytes.
+    MaxSpace(Option<u64>),
+    /// Needs more than a new value: see `folder.change`.
+    #[serde(skip)]
+    Folder(Option<PathBuf>),
+}
+
+pub struct SettingsFile {
+    path: PathBuf,
+}
+
+impl SettingsFile {
+    pub fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    fn document(&self) -> Result<DocumentMut> {
+        let text = match fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(error).with_context(|| format!("reading {}", self.path.display())),
+        };
+        text.parse().with_context(|| format!("reading {}", self.path.display()))
+    }
+
+    /// Whatever is absent or not understood takes its default value, as in the engine.
+    pub fn read(&self) -> Settings {
+        let document = self.document().unwrap_or_else(|error| {
+            log::warn!("{error:#}");
+            DocumentMut::new()
+        });
+        let get = |key: &str| document.get(key);
+        let whole = |key| get(key).and_then(Item::as_integer).and_then(|number| u32::try_from(number).ok());
+        let number = |key| {
+            let item = get(key)?;
+            item.as_float().or_else(|| item.as_integer().map(|number| number as f64)).filter(|number| *number > 0.0)
+        };
+        let text = |key| get(key).and_then(Item::as_str).map(str::trim).filter(|text| !text.is_empty());
+        Settings {
+            shortcut: text("shortcut").unwrap_or("F8").to_owned(),
+            clip_seconds: whole("clip_seconds").unwrap_or(300),
+            resolution: whole("resolution"),
+            fps: number("fps"),
+            folder: text("folder").map(PathBuf::from),
+            max_space: number("max_space").map(|size| (size * GB as f64) as u64),
+        }
+    }
+
+    /// `check` is the engine's own reading: a file that it refuses is never written.
+    pub fn write(&self, change: &Change, check: impl FnOnce(&str) -> Result<()>) -> Result<()> {
+        let mut document = self.document()?;
+        let (key, new) = match change {
+            Change::Shortcut(shortcut) => ("shortcut", value(shortcut)),
+            Change::ClipSeconds(length) => ("clip_seconds", value(i64::from(*length))),
+            Change::Resolution(height) => ("resolution", height.map_or(value("native"), |h| value(i64::from(h)))),
+            Change::Fps(Some(fps)) if fps.fract() == 0.0 => ("fps", value(*fps as i64)),
+            Change::Fps(fps) => ("fps", fps.map_or(value("auto"), value)),
+            Change::MaxSpace(size) => ("max_space", size.map_or(value("auto"), |s| value((s / GB).max(1) as i64))),
+            Change::Folder(None) => ("folder", value("")),
+            Change::Folder(Some(folder)) => {
+                let Some(folder) = folder.to_str() else { bail!("path that is not text: {}", folder.display()) };
+                ("folder", value(folder))
+            }
+        };
+        match document.get_mut(key) {
+            // Keeps the comments around the value.
+            Some(item) => match (item.as_value_mut(), new.into_value()) {
+                (Some(old), Ok(mut new)) => {
+                    *new.decor_mut() = old.decor().clone();
+                    *old = new;
+                }
+                _ => bail!("{key} is not a value in {}", self.path.display()),
+            },
+            None => document[key] = new,
+        }
+        let text = document.to_string();
+        check(&text)?;
+        // The engine never sees a half-written file.
+        let part = self.path.with_extension("toml.part");
+        fs::write(&part, text)?;
+        fs::rename(&part, &self.path).with_context(|| format!("writing {}", self.path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::Folder;
+
+    #[test]
+    fn a_change_keeps_the_rest_of_the_file() {
+        let folder = Folder::new("settings");
+        let path = folder.join("config.toml");
+        fs::write(&path, "# A key.\nshortcut = \"F8\" # mine\n\n# Long.\nclip_seconds = 300\nfps = \"auto\"\n")
+            .unwrap();
+        let file = SettingsFile::new(path.clone());
+        let write = |change| file.write(&change, |_| Ok(())).unwrap();
+        write(Change::ClipSeconds(60));
+        write(Change::Shortcut("Ctrl+F9".into()));
+        write(Change::Fps(Some(82.5)));
+        write(Change::MaxSpace(Some(100 * GB)));
+        write(Change::Folder(Some(r"D:\Clips".into())));
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("# A key.\nshortcut = \"Ctrl+F9\" # mine\n\n# Long.\nclip_seconds = 60\n"), "{text}");
+        let expected = Settings {
+            shortcut: "Ctrl+F9".into(),
+            clip_seconds: 60,
+            resolution: None,
+            fps: Some(82.5),
+            folder: Some(r"D:\Clips".into()),
+            max_space: Some(100 * GB),
+        };
+        assert_eq!(file.read(), expected);
+        write(Change::Fps(None));
+        write(Change::MaxSpace(None));
+        write(Change::Folder(None));
+        assert_eq!(file.read(), Settings { fps: None, max_space: None, folder: None, ..expected });
+    }
+
+    #[test]
+    fn what_the_engine_refuses_is_not_written() {
+        let folder = Folder::new("settings");
+        let file = SettingsFile::new(folder.join("config.toml"));
+        assert_eq!((file.read().clip_seconds, file.read().shortcut), (300, "F8".into()));
+        assert!(file.write(&Change::Shortcut("F99".into()), |_| bail!("unknown key")).is_err());
+        assert!(!folder.join("config.toml").exists());
+    }
+}

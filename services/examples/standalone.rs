@@ -1,0 +1,112 @@
+//! Runs the services without recording, to work on the interface on any system:
+//!
+//! ```text
+//! cargo run --example standalone -- DATA_FOLDER CLIPS_FOLDER PIPE
+//! ```
+//!
+//! Then type `save FILE`, `full`, `game`, `desktop` or `quit`. The recycle bin is a folder.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, ensure};
+use rollback_services::{Host, Options, Problem, Saved, Services, Status};
+
+const GB: u64 = 1024 * 1024 * 1024;
+
+struct Desk {
+    bin: PathBuf,
+}
+
+impl Host for Desk {
+    fn check_settings(&self, text: &str) -> Result<()> {
+        ensure!(!text.contains("F12"), "Windows reserves F12");
+        Ok(())
+    }
+
+    fn space(&self, _: &Path) -> Result<(u64, u64)> {
+        Ok((812 * GB, 1000 * GB))
+    }
+
+    fn same_disk(&self, _: &Path, _: &Path) -> bool {
+        true
+    }
+
+    fn recycle(&self, file: &Path) -> Result<()> {
+        fs::rename(file, self.bin.join(file.file_name().context("no name")?))?;
+        Ok(())
+    }
+
+    fn engine_memory(&self) -> u64 {
+        60_000_000
+    }
+}
+
+struct Log;
+
+impl log::Log for Log {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.target().starts_with("rollback")
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            eprintln!("{} {}", record.level(), record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+fn main() -> Result<()> {
+    let _ = log::set_logger(&Log).map(|()| log::set_max_level(log::LevelFilter::Debug));
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [data, clips, pipe] = args.as_slice() else { anyhow::bail!("expected: DATA_FOLDER CLIPS_FOLDER PIPE") };
+    let data_dir = PathBuf::from(data);
+    let bin = data_dir.join("bin");
+    fs::create_dir_all(&bin)?;
+    let ffmpeg = std::env::var_os("ROLLBACK_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from);
+    let options = Options { data_dir, default_folder: clips.into(), ffmpeg, pipe: pipe.clone() };
+    let services = Services::start(options, Desk { bin })?;
+
+    let mut status = Status {
+        measured: true,
+        buffer_seconds: 300.0,
+        buffer_bytes: 11 * GB / 10,
+        needed_bytes: 11 * GB / 10,
+        max_bytes: 8 * GB,
+        max_seconds: 2160.0,
+        clip_bytes: 11 * GB / 10,
+        screen_width: 2560,
+        screen_height: 1440,
+        screen_hz: 240.0,
+        width: 2560,
+        height: 1440,
+        fps: 120.0,
+        auto_fps: 120.0,
+        codec: "av1".into(),
+        shortcut: true,
+        paused: false,
+        game_in_front: false,
+    };
+    services.set_status(status.clone());
+    for line in std::io::stdin().lines() {
+        match line?.trim() {
+            "quit" => break,
+            "full" => services.save_failed(Problem::DiskFull),
+            command @ ("game" | "desktop") => {
+                status.game_in_front = command == "game";
+                services.set_status(status.clone());
+            }
+            command => {
+                if let Some(path) = command.strip_prefix("save ") {
+                    let saved = Saved { path: path.into(), app: "cs2".into(), taken_at: chrono::Local::now() };
+                    services.clip_saved(saved);
+                }
+            }
+        }
+    }
+    Ok(())
+}
