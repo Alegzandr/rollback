@@ -1,5 +1,6 @@
 //! A tiny game for tests: asks for exclusive fullscreen, then keeps changing colour.
-//! `cargo run --example fullscreen_game -- SECONDS`
+//! `cargo run --example fullscreen_game -- SECONDS [WIDTH HEIGHT]`
+//! With a size, it first switches the screen to it, as games do, until it quits.
 
 use std::time::{Duration, Instant};
 
@@ -16,6 +17,7 @@ use windows::{
                 Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_MODE_DESC, DXGI_SAMPLE_DESC},
                 DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC, DXGI_USAGE_RENDER_TARGET_OUTPUT,
             },
+            Gdi::{CDS_FULLSCREEN, ChangeDisplaySettingsW, DEVMODEW, DM_PELSHEIGHT, DM_PELSWIDTH},
         },
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DispatchMessageW, GetSystemMetrics, MSG, PM_REMOVE, PeekMessageW,
@@ -32,11 +34,22 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
 }
 
 fn main() -> Result<()> {
-    let seconds = std::env::args().nth(1).and_then(|text| text.parse().ok()).unwrap_or(30);
+    let numbers: Vec<u32> = std::env::args().skip(1).map(|text| text.parse().expect("a number")).collect();
+    let seconds = numbers.first().copied().unwrap_or(30);
 
     // SAFETY: a single thread owns the window and the device, and every structure passed to
     // Windows is local and outlives the call.
     unsafe {
+        if let [_, width, height] = numbers[..] {
+            let mode = DEVMODEW {
+                dmSize: size_of::<DEVMODEW>() as u16,
+                dmFields: DM_PELSWIDTH | DM_PELSHEIGHT,
+                dmPelsWidth: width,
+                dmPelsHeight: height,
+                ..Default::default()
+            };
+            println!("Switching to {width}x{height}: {:?}", ChangeDisplaySettingsW(Some(&mode), CDS_FULLSCREEN));
+        }
         let (width, height) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let class = WNDCLASSW { lpfnWndProc: Some(window_proc), lpszClassName: w!("TestGame"), ..Default::default() };
         RegisterClassW(&class);
@@ -107,7 +120,7 @@ fn main() -> Result<()> {
         let target = target.expect("a render target");
 
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(seconds) {
+        while start.elapsed() < Duration::from_secs(seconds.into()) {
             let mut message = MSG::default();
             while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
                 DispatchMessageW(&message);

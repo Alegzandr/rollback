@@ -1205,8 +1205,10 @@ dependencies = [
  "libobs-simple",
  "libobs-wrapper",
  "log",
+ "serde",
  "simplelog",
  "tokio",
+ "toml",
  "windows",
 ]
 

@@ -1,0 +1,153 @@
+#!/bin/bash
+# Runs the engine for real on a Windows machine, from the engine folder, and checks its clips.
+# Usage: engine-test.sh desktop|game|cut|administrator
+set -euo pipefail
+
+github="$(cd "$(dirname "$0")" && pwd)"
+data="$(cygpath "$LOCALAPPDATA")/Rollback"
+videos="$(cygpath "$USERPROFILE")/Videos/Rollback"
+log="$data/logs/engine.log"
+engine=./package/Rollback.exe
+game=target/x86_64-pc-windows-msvc/debug/examples/fullscreen_game.exe
+
+script() { powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$github/$1")" "${@:2}"; }
+press_f8() { script key.ps1 0x77; }
+
+# Waits until the log holds this many lines with this text.
+wait_for() {
+  for _ in $(seq "${3:-60}"); do
+    if [ "$(grep -c "$1" "$log" 2> /dev/null)" -ge "$2" ]; then return; fi
+    sleep 1
+  done
+  echo "Never logged: $1"
+  cat "$log"
+  exit 1
+}
+
+newest() { ls -t "$videos"/*"$1".mp4 | head -n 1; }
+
+frames() {
+  ffprobe -v error -select_streams v -count_packets -show_entries stream=nb_read_packets -of csv=p=0 "$1" | tr -dc 0-9
+}
+
+# check FILE SIZE RATE: the format, both sound tracks, and a picture that reaches the top edge.
+check() {
+  echo "== $1, $(frames "$1") frames"
+  ffprobe -v error -show_entries stream=codec_name,width,height,duration -of default=nw=1 "$1"
+  test "$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$1" | tr -d '\r')" = "$2"
+  test "$(ffprobe -v error -select_streams v -show_entries stream=avg_frame_rate -of csv=p=0 "$1" | tr -d '\r')" = "$3"
+  # The runner has no sound card: both tracks must be there anyway.
+  test "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$1" | wc -l)" -eq 2
+  # 16 is black.
+  brightness=$(ffmpeg -v error -sseof -1 -i "$1" -frames:v 1 \
+    -vf crop=iw:16:0:0,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=- -f null - |
+    sed -n 's/.*YAVG=\([0-9]*\).*/\1/p' | tail -n 1)
+  echo "brightness at the top: $brightness"
+  test "$brightness" -gt 30
+}
+
+settings() { printf '%s\n' "$@" > "$data/config.toml"; }
+
+rm -f "$log"
+case "$1" in
+  desktop)
+    script moving-window.ps1 &
+    script key.ps1 -TakeF8 45 &
+    sleep 5
+    $engine --run-for 75 --watch-picture < /dev/null &
+    running=$!
+    # F8 is taken at first, which must be reported, then comes back.
+    wait_for "the shortcut does not work" 1 120
+    wait_for "Press F8 to save a clip" 1
+    sleep 5
+    press_f8
+    wait_for "Saved" 1
+    desktop=$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)
+    check "$(newest "")" "$desktop" 60/1
+
+    settings 'shortcut = "Ctrl+Shift+F9"' 'clip_seconds = 15' 'resolution = 480' 'fps = 30'
+    wait_for "Press Ctrl+Shift+F9" 1
+    wait_for "starting a new buffer" 1
+    sleep 4
+    script key.ps1 0x11,0x10,0x78
+    wait_for "Saved" 2
+    check "$(newest "")" "$((${desktop%x*} * 480 / ${desktop#*x} / 4 * 4))x480" 30/1
+
+    settings 'clip_seconds = 15'
+    powershell -NoProfile -Command "Set-DisplayResolution -Width 1280 -Height 720 -Force" || true
+    wait_for "starting a new buffer" 2
+    sleep 5
+    grep "desktop at" "$log" | tail -n 1
+    press_f8
+    wait_for "Saved" 3
+    check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | tail -n 1 | cut -d ' ' -f 3)" 60/1
+    powershell -NoProfile -Command "Set-DisplayResolution -Width ${desktop%x*} -Height ${desktop#*x} -Force" || true
+    wait "$running"
+    cat "$log"
+    if grep -E "black picture|frozen picture|no frame" "$log"; then exit 1; fi
+    # Close the moving window, which would stay on top.
+    taskkill //f //im powershell.exe > /dev/null
+    ;;
+
+  # A game cannot take the screen away from this machine, so the detection is told it did.
+  game)
+    settings 'clip_seconds = 15'
+    # Accents and an apostrophe must survive, in the window's name and in the file's.
+    cp "$game" "./Jeu d'été.exe"
+    $engine --run-for 40 --assume-exclusive < /dev/null &
+    running=$!
+    wait_for "Press F8" 1
+    "./Jeu d'été.exe" 25 1280 720 &
+    wait_for "Game capture works in Jeu d'été.exe" 1
+    sleep 4
+    press_f8
+    wait_for "Saved" 1
+    wait "$running"
+    cat "$log"
+    grep -iE "error|warning|game-capture|hook" "$data/logs/obs.log" || true
+    grep "The screen shows 1280x720" "$log"
+    # The game changed the resolution, not the desktop: same buffer, same size, no black bars.
+    if grep "starting a new buffer" "$log"; then exit 1; fi
+    check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" 60/1
+    ;;
+
+  cut)
+    settings 'clip_seconds = 60'
+    script moving-window.ps1 -Noise &
+    sleep 5
+    $engine --run-for 70 < /dev/null &
+    running=$!
+    wait_for "Press F8" 1
+    sleep 35
+    script cut-save.ps1 "$(cygpath -w "$videos")"
+    cut=$(newest "")
+    wait_for "Clip not saved" 1
+    echo "Frames left in the cut clip: $(frames "$cut")"
+    ffmpeg -v error -i "$cut" -f null -
+    test "$(frames "$cut")" -gt 60
+    # The buffer went on: the next clip is complete.
+    press_f8
+    wait_for "Saved" 1
+    ffmpeg -v error -i "$(newest "")" -f null -
+    test "$(frames "$(newest "")")" -gt "$(frames "$cut")"
+    wait "$running"
+    cat "$log"
+    taskkill //f //im powershell.exe > /dev/null
+    # Too big to keep.
+    rm -f "$cut" "$(newest "")"
+    ;;
+
+  administrator)
+    settings 'clip_seconds = 15'
+    # This runner is an administrator. The engine starts with the rights of a normal user.
+    runas //trustlevel:0x20000 "$(cygpath -w "$PWD/package/Rollback.exe") --run-for 30"
+    wait_for "Press F8" 1
+    "$game" 20 &
+    sleep 6
+    press_f8
+    wait_for "Saved .*fullscreen_game" 1
+    grep "Saved" "$log"
+    powershell -NoProfile -Command "Get-Process Rollback | Format-List Id, Path"
+    wait_for "Quitting" 1
+    ;;
+esac

@@ -1,15 +1,15 @@
 //! The only module that touches libobs, so that it can be replaced.
 
 use std::{
-    ffi::c_void,
-    path::Path,
+    ffi::{CStr, CString, c_char, c_void},
+    path::{Path, PathBuf},
     ptr, slice,
     sync::{Mutex, PoisonError},
     thread,
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use libobs_bootstrapper::{ObsBootstrapper, ObsBootstrapperOptions, ObsBootstrapperResult};
 use libobs_simple::sources::windows::{
     GameCaptureSource, GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod,
@@ -21,8 +21,8 @@ use libobs_wrapper::{
         ObsDataSetters,
         audio::{AudioEncoderSlot, AudioMixIndex, AudioMixMask, ObsAudioInfo},
         object::ObsObjectTrait,
-        output::ObsOutputPipeline,
-        video::ObsVideoInfoBuilder,
+        output::{ObsOutputComposition, ObsOutputRef, ObsOutputTrait},
+        video::{ObsVideoInfo, ObsVideoInfoBuilder},
     },
     enums::{ObsBoundsType, ObsColorspace, ObsSamplesPerSecond, ObsSpeakerLayout, ObsVideoFormat, ObsVideoRange},
     logger::FileLogger,
@@ -40,23 +40,25 @@ use libobs_wrapper::{
 
 use crate::{
     exclusive::{Detector, is_excluded},
+    gauge::Gauge,
+    mp4,
     picture::{Picture, Watcher},
     system::{self, App, Screen},
 };
 
-/// Fixed for now. Picking a rate from the screen comes at step 4.
-const FPS: u32 = 60;
-
-/// How often the levels and the fullscreen game are checked.
-const TICK: Duration = Duration::from_millis(100);
-
-/// Time to notice an exclusive game, then to enter it.
-const PICTURE_TIMEOUT: Duration = Duration::from_secs(20);
-
 const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Fed by OBS while recording. OBS only runs once per process, so one is enough.
+/// Writing starts with the next encoded frame.
+const SAVE_START_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Enough for a clip of several GB on a slow hard drive.
+const SAVE_TIMEOUT: Duration = Duration::from_secs(300);
+
+const SAVE_POLL: Duration = Duration::from_millis(50);
+
+/// Both are fed by OBS. It only runs once per process, so one of each is enough.
 static WATCHER: Mutex<Watcher> = Mutex::new(Watcher::new());
+static GAUGE: Mutex<Gauge> = Mutex::new(Gauge::new());
 
 /// An OBS 32.1.0 H.264 encoder and its constant quality settings.
 struct H264Encoder {
@@ -77,21 +79,28 @@ const H264_ENCODERS: [H264Encoder; 4] = [
 /// Temporary: quality gets tuned per codec, from measurements, at step 4.
 const QUALITY: i64 = 20;
 
-pub struct Report {
-    pub encoder: &'static str,
+/// What the clips are made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Format {
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+}
+
+/// How long the buffer is, and the memory it may use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub length: Duration,
+    pub bytes: u64,
+}
+
+/// Since the buffer started.
+pub struct FrameCounts {
     pub rendered: u32,
     /// Frames the GPU did not render in time.
     pub lagged: u32,
     /// Frames the encoder did not take in time.
     pub skipped: u32,
-    pub picture: Picture,
-    pub tracks: Vec<TrackReport>,
-}
-
-pub struct TrackReport {
-    pub name: &'static str,
-    /// Loudest sample, in dB below the maximum. Negative infinity when nothing was heard.
-    pub peak_db: f32,
 }
 
 /// Downloads OBS next to the executable if missing. Call before any other use of OBS.
@@ -123,6 +132,9 @@ const TRACKS: [TrackInfo; 2] = [
 const AUDIO_KBPS: i64 = 192;
 
 struct Track {
+    name: &'static str,
+    /// Loudest sample since the last report, in dB below the maximum.
+    peak_db: f32,
     // Order matters: the meter is dropped before its source.
     levels: SignalReceiver<VolumeMeterFrame>,
     _meter: ObsVolumeMeter,
@@ -153,7 +165,7 @@ impl Track {
                 sys::obs_set_output_source(channel, source);
             }
         })?;
-        Ok(Self { levels, _meter: meter, _source: source })
+        Ok(Self { name: info.name, peak_db: f32::NEG_INFINITY, levels, _meter: meter, _source: source })
     }
 }
 
@@ -166,11 +178,26 @@ struct GameLayer {
     settled: bool,
 }
 
+/// For tests.
+#[derive(Clone, Copy)]
+pub struct Options {
+    /// Looks for a black or frozen picture. This copies each frame back from the GPU, which
+    /// normal use avoids.
+    pub watch_picture: bool,
+    /// No CI machine has a screen that a game can take away.
+    pub assume_exclusive: bool,
+}
+
 pub struct Recorder {
     // Order matters: what is shown is dropped before the scene, then the context.
     game: Option<GameLayer>,
     monitor: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
     scene: ObsSceneRef,
+    output: ObsOutputRef,
+    encoder: Option<&'static H264Encoder>,
+    /// Frame counters of OBS when the buffer started.
+    counted: (u32, u32, u32),
+    watch_picture: bool,
     tracks: Vec<Track>,
     detector: Detector,
     /// The last process game capture could not film, to log it only once.
@@ -178,31 +205,19 @@ pub struct Recorder {
     /// For the log: the process covering the screen, and whether the screen capture is empty.
     last_state: Option<(Option<u32>, bool)>,
     screen: Screen,
-    /// For tests: no CI machine has a screen that a game can take away.
     assume_exclusive: bool,
     context: ObsContext,
 }
 
 impl Recorder {
-    pub fn start(screen: Screen, assume_exclusive: bool, log_dir: &Path, config_dir: &Path) -> Result<Self> {
+    /// Starts OBS and the capture. The buffer is empty until `start_buffer`.
+    pub fn new(screen: Screen, format: Format, options: Options, log_dir: &Path, config_dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(config_dir).with_context(|| format!("creating {}", config_dir.display()))?;
 
-        let video = ObsVideoInfoBuilder::new()
-            .adapter(screen.adapter_index)
-            .fps_num(FPS)
-            .fps_den(1)
-            .base_width(screen.width)
-            .base_height(screen.height)
-            .output_width(screen.width)
-            .output_height(screen.height)
-            .output_format(ObsVideoFormat::NV12)
-            .colorspace(ObsColorspace::CS709)
-            .range(ObsVideoRange::Partial)
-            .build();
         let audio = ObsAudioInfo::new(ObsSamplesPerSecond::F48000, ObsSpeakerLayout::Stereo, 960, false);
 
         let mut context = StartupInfo::new()
-            .set_video_info(video)
+            .set_video_info(video_info(&screen, format))
             .set_audio_info(audio)
             .set_module_config_path(obs_path(config_dir)?)
             .set_logger(Box::new(FileLogger::from_file(&log_dir.join("obs.log"))?))
@@ -224,40 +239,40 @@ impl Recorder {
             .add_to_scene(&mut scene)
             .context("capturing the screen")?;
 
+        let output_type = context.output_type("replay_buffer")?.context("replay buffer missing")?;
+        let output = context.create_output(&output_type, "buffer", None)?;
+        let pointer = output.__native_handle();
+        run_with_obs!(context.runtime(), (pointer), move || {
+            // SAFETY: called on the OBS thread, with an output kept alive by its handle. The
+            // callback is a plain function without a parameter.
+            unsafe {
+                sys::obs_output_add_packet_callback(pointer.raw_ptr_unchecked(), Some(see_packet), ptr::null_mut());
+            }
+        })?;
+
         let detector = Detector::default();
         Ok(Self {
             game: None,
             monitor,
             scene,
+            output,
+            encoder: None,
+            counted: (0, 0, 0),
+            watch_picture: options.watch_picture,
             tracks,
             detector,
             refused: None,
             last_state: None,
             screen,
-            assume_exclusive,
+            assume_exclusive: options.assume_exclusive,
             context,
         })
     }
 
-    /// Waits until there is something to record, from the screen or from an exclusive game.
-    pub fn wait_for_picture(&mut self) -> Result<()> {
-        let end = Instant::now() + PICTURE_TIMEOUT;
-        while Instant::now() < end {
-            self.follow_game()?;
-            let hooked = self.game.as_ref().is_some_and(|game| game.settled);
-            if hooked || self.detector.has_picture(Instant::now()) {
-                return Ok(());
-            }
-            thread::sleep(TICK);
-        }
-        log::warn!("Still nothing to record after {} s", PICTURE_TIMEOUT.as_secs());
-        Ok(())
-    }
-
     /// Adds the game capture while a game in exclusive fullscreen hides the screen, and removes
-    /// it as soon as the game leaves. To be called every `TICK`.
-    fn follow_game(&mut self) -> Result<()> {
-        let app = system::fullscreen_app();
+    /// it as soon as the game leaves. The buffer goes on. To be called several times per second.
+    pub fn follow_game(&mut self) -> Result<()> {
+        let app = system::foreground_app().filter(|app| app.covers_screen && !app.is_shell());
         let empty = self.assume_exclusive || source_width(self.monitor.inner_source())? == 0;
         let id = app.as_ref().map(|app| app.process_id);
         if self.last_state != Some((id, empty)) {
@@ -312,75 +327,82 @@ impl Recorder {
             .set_anti_cheat_hook(true)
             .add_to_scene(&mut self.scene)
             .context("adding the game capture")?;
-        // A game may run at another resolution than the recording.
-        let fit = ObsTransformInfoBuilder::new().set_bounds_type(ObsBoundsType::Stretch);
-        item.set_transform_info(&fit.build(self.screen.width, self.screen.height))?;
+        fill_desktop(&item, &self.screen)?;
         Ok(GameLayer { item, app, since: Instant::now(), settled: false })
     }
 
-    pub fn record(&mut self, path: &Path, duration: Duration) -> Result<Report> {
-        let (output, encoder) = self.start_output(path)?;
-        self.watch(true)?;
-        let before = self.frame_counts()?;
-        let peaks = self.listen(duration)?;
-        let after = self.frame_counts()?;
-        self.watch(false)?;
-        output.stop().context("stopping the recording")?;
+    /// Empties the buffer and starts it again, possibly in another format.
+    pub fn start_buffer(&mut self, screen: &Screen, format: Format, limits: Limits) -> Result<()> {
+        self.stop_buffer()?;
+        self.context.reset_video(video_info(screen, format)).context("changing the video format")?;
+        self.screen = screen.clone();
+        if let Some(game) = &self.game {
+            fill_desktop(&game.item, screen)?;
+        }
+        fill_desktop(&self.monitor, screen)?;
 
-        Ok(Report {
-            encoder,
-            rendered: after.0.saturating_sub(before.0),
-            lagged: after.1.saturating_sub(before.1),
-            skipped: after.2.saturating_sub(before.2),
-            picture: WATCHER.lock().unwrap_or_else(PoisonError::into_inner).take(),
-            tracks: TRACKS
-                .iter()
-                .zip(peaks)
-                .map(|(track, peak_db)| TrackReport { name: track.name, peak_db })
-                .collect(),
-        })
+        let encoder = self.start_output(limits)?;
+        self.encoder = Some(encoder);
+        self.counted = self.total_frames()?;
+        if self.watch_picture {
+            self.watch(true)?;
+        }
+        Ok(())
     }
 
-    /// Waits while recording, and returns the loudest level of each track.
-    fn listen(&mut self, duration: Duration) -> Result<Vec<f32>> {
-        for track in &self.tracks {
-            while track.levels.try_recv().is_ok() {}
-        }
-        let mut peaks = vec![f32::NEG_INFINITY; self.tracks.len()];
-        let end = Instant::now() + duration;
-        while let left = end.saturating_duration_since(Instant::now())
-            && !left.is_zero()
-        {
-            // The queue of levels holds 32 of them, several hundred milliseconds.
-            thread::sleep(left.min(TICK));
-            self.follow_game()?;
-            for (track, peak) in self.tracks.iter().zip(&mut peaks) {
-                while let Ok(level) = track.levels.try_recv() {
-                    *peak = level.peak.iter().copied().fold(*peak, f32::max);
-                }
+    /// Empties the buffer. Returns what was seen of the picture, when asked to watch it.
+    pub fn stop_buffer(&mut self) -> Result<Option<Picture>> {
+        let picture = if self.watch_picture && self.encoder.is_some() {
+            self.watch(false)?;
+            Some(lock(&WATCHER).take())
+        } else {
+            None
+        };
+        self.encoder = None;
+        self.output.stop().context("stopping the buffer")?;
+        // Lets go of the encoders, which belong to the current video format.
+        self.output.apply_composition(ObsOutputComposition::new())?;
+        Ok(picture)
+    }
+
+    /// False when the encoder failed along the way.
+    pub fn is_buffering(&self) -> Result<bool> {
+        Ok(self.output.is_active()?)
+    }
+
+    /// Loudest level of each track since the last call, in dB. Negative infinity: silence.
+    pub fn take_peaks(&mut self) -> Vec<(&'static str, f32)> {
+        self.follow_levels();
+        self.tracks.iter_mut().map(|t| (t.name, std::mem::replace(&mut t.peak_db, f32::NEG_INFINITY))).collect()
+    }
+
+    /// The queue of levels only holds several hundred milliseconds: call as often as `follow_game`.
+    pub fn follow_levels(&mut self) {
+        for track in &mut self.tracks {
+            while let Ok(level) = track.levels.try_recv() {
+                track.peak_db = level.peak.iter().copied().fold(track.peak_db, f32::max);
             }
         }
-        Ok(peaks)
     }
 
     /// Actually starts each available encoder and keeps the first one that works.
-    fn start_output(&self, path: &Path) -> Result<(ObsOutputPipeline, &'static str)> {
+    fn start_output(&self, limits: Limits) -> Result<&'static H264Encoder> {
         for encoder in &H264_ENCODERS {
-            match self.try_encoder(encoder, path) {
-                Ok(Some(output)) => {
+            match self.try_encoder(encoder, limits) {
+                Ok(true) => {
                     log::info!("Using encoder {}, the first in the list to start", encoder.id);
-                    return Ok((output, encoder.id));
+                    return Ok(encoder);
                 }
-                Ok(None) => log::info!("Encoder {} is not available on this PC", encoder.id),
+                Ok(false) => log::info!("Encoder {} is not available on this PC", encoder.id),
                 Err(error) => log::warn!("Encoder {} rejected: {error:#}", encoder.id),
             }
         }
         Err(anyhow!("no H.264 encoder starts"))
     }
 
-    fn try_encoder(&self, encoder: &H264Encoder, path: &Path) -> Result<Option<ObsOutputPipeline>> {
+    fn try_encoder(&self, encoder: &H264Encoder, limits: Limits) -> Result<bool> {
         let Some(video_type) = self.context.encoder_type(encoder.id)? else {
-            return Ok(None);
+            return Ok(false);
         };
         let mut settings = video_type.default_settings_mut()?;
         settings.set_string("rate_control", encoder.rate_control)?;
@@ -390,11 +412,7 @@ impl Recorder {
             settings.set_string("preset", preset)?;
         }
         let video = self.context.create_video_encoder(&video_type, "video", Some(settings))?;
-
-        let output_type = self.context.output_type("mp4_output")?.context("MP4 output missing")?;
-        let mut settings = output_type.default_settings_mut()?;
-        settings.set_string("path", obs_path(path)?)?;
-        let mut pipeline = self.context.output_pipeline(&output_type, "file", Some(settings)).video_encoder(video);
+        let mut composition = ObsOutputComposition::new().with_video_encoder(video);
 
         let audio_type = self.context.encoder_type("ffmpeg_aac")?.context("AAC encoder missing")?;
         for (index, track) in TRACKS.iter().enumerate() {
@@ -403,15 +421,29 @@ impl Recorder {
             let mix = AudioMixIndex::new(index)?;
             // The MP4 shows the encoder's name as the track's name.
             let audio = self.context.create_audio_encoder_for_mix(&audio_type, track.name, Some(settings), mix)?;
-            pipeline = pipeline.audio_encoder_at_slot(AudioEncoderSlot::new(index)?, audio);
+            composition = composition.with_audio_encoder_at_slot(AudioEncoderSlot::new(index)?, audio);
         }
-        let output = pipeline.build()?;
-        output.start()?;
-        Ok(Some(output))
+
+        let mut settings = self.context.data()?;
+        settings.set_int("max_time_sec", limits.length.as_secs() as i64)?;
+        settings.set_int("max_size_mb", (limits.bytes / (1024 * 1024)) as i64)?;
+        // Writes the MP4 in pieces, so that a cut leaves a readable file, then turns it into a
+        // regular one.
+        settings.set_string("muxer_settings", "movflags=hybrid_fragmented")?;
+        self.output.update_settings(settings)?;
+        self.output.apply_composition(composition)?;
+
+        lock(&GAUGE).reset(limits.length, limits.bytes);
+        self.output.start()?;
+        Ok(true)
     }
 
-    /// Has OBS hand every frame to `see_frame`. This copies each frame back from the GPU:
-    /// fine for a test, to be measured or replaced before the replay buffer keeps it on.
+    /// Writes clips, from any thread. To be dropped before the recorder.
+    pub fn saver(&self) -> Saver {
+        Saver { output: self.output.clone() }
+    }
+
+    /// Has OBS hand every frame to `see_frame`.
     fn watch(&self, on: bool) -> Result<()> {
         let runtime = self.context.runtime().clone();
         run_with_obs!(runtime, (), move || {
@@ -428,8 +460,17 @@ impl Recorder {
         Ok(())
     }
 
-    /// Frames rendered, late, then skipped by the encoder, since OBS started.
-    fn frame_counts(&self) -> Result<(u32, u32, u32)> {
+    pub fn frame_counts(&self) -> Result<FrameCounts> {
+        let (now, start) = (self.total_frames()?, self.counted);
+        Ok(FrameCounts {
+            rendered: now.0.saturating_sub(start.0),
+            lagged: now.1.saturating_sub(start.1),
+            skipped: now.2.saturating_sub(start.2),
+        })
+    }
+
+    /// Frames rendered, late, then skipped by the encoder, as OBS counts them.
+    fn total_frames(&self) -> Result<(u32, u32, u32)> {
         let runtime = self.context.runtime().clone();
         Ok(run_with_obs!(runtime, (), move || {
             // SAFETY: called on the OBS thread, while the context is alive.
@@ -442,6 +483,148 @@ impl Recorder {
             }
         })?)
     }
+}
+
+/// What the buffer holds right now: its length, and the size of the file it would make.
+pub fn buffered() -> (Duration, u64) {
+    let gauge = lock(&GAUGE);
+    (gauge.length(), gauge.bytes())
+}
+
+pub struct Saver {
+    output: ObsOutputRef,
+}
+
+/// Where OBS stands with the last clip it was asked for.
+enum Writing {
+    NotStarted,
+    Ongoing,
+    Ended,
+}
+
+impl Saver {
+    /// Writes the content of the buffer to `folder/name.mp4`, and returns once the file is
+    /// complete. The buffer goes on meanwhile. One call at a time.
+    pub fn save(&self, folder: &Path, name: &str) -> Result<PathBuf> {
+        let folder_text = folder.to_str().with_context(|| format!("path OBS cannot read: {}", folder.display()))?;
+        let settings = [(c"directory", folder_text), (c"format", name), (c"extension", "mp4")];
+        self.request(settings.map(|(key, value)| CString::new(value).map(|value| (key, value))))?;
+
+        // OBS writes the path this way.
+        let expected = format!("{}/{name}.mp4", folder_text.replace('\\', "/"));
+        let path = folder.join(format!("{name}.mp4"));
+        let start = Instant::now();
+        let mut ended = false;
+        loop {
+            thread::sleep(SAVE_POLL);
+            match self.writing(&expected)? {
+                Writing::NotStarted if start.elapsed() > SAVE_START_TIMEOUT => bail!("OBS did not start writing"),
+                Writing::NotStarted => {}
+                Writing::Ongoing if start.elapsed() > SAVE_TIMEOUT => bail!("OBS is still writing after 5 minutes"),
+                Writing::Ongoing => ended = false,
+                // OBS says so just before it starts too, hence a second look. It does not tell
+                // when it fails: the file does.
+                Writing::Ended if ended => break,
+                Writing::Ended => ended = true,
+            }
+        }
+        let mut file = std::fs::File::open(&path).with_context(|| format!("{} was not written", path.display()))?;
+        let size = file.metadata()?.len();
+        mp4::check_finished(&mut file, size).with_context(|| format!("writing {}", path.display()))?;
+        Ok(path)
+    }
+
+    fn request(&self, settings: [Result<(&'static CStr, CString), std::ffi::NulError>; 3]) -> Result<()> {
+        let settings = settings.into_iter().collect::<Result<Vec<_>, _>>()?;
+        let pointer = self.output.__native_handle();
+        let called = run_with_obs!(self.output.runtime(), (pointer), move || {
+            // SAFETY: called on the OBS thread, with an output kept alive by its handle. OBS
+            // copies the strings, and the settings are released once. The replay buffer's
+            // `save` takes no parameter, and an empty calldata is all zeros.
+            unsafe {
+                let output = pointer.raw_ptr_unchecked();
+                let data = sys::obs_output_get_settings(output);
+                for (key, value) in &settings {
+                    sys::obs_data_set_string(data, key.as_ptr(), value.as_ptr());
+                }
+                sys::obs_data_release(data);
+                let mut parameters: sys::calldata_t = std::mem::zeroed();
+                let handler = sys::obs_output_get_proc_handler(output);
+                let called = sys::proc_handler_call(handler, c"save".as_ptr(), &mut parameters);
+                sys::bfree(parameters.stack.cast());
+                called
+            }
+        })?;
+        ensure!(called, "OBS refused to save the buffer");
+        Ok(())
+    }
+
+    /// OBS gives the path of the last clip, except while it writes one.
+    fn writing(&self, expected: &str) -> Result<Writing> {
+        let pointer = self.output.__native_handle();
+        let path = run_with_obs!(self.output.runtime(), (pointer), move || {
+            // SAFETY: called on the OBS thread, with an output kept alive by its handle. The path
+            // is copied before the calldata that holds it is freed.
+            unsafe {
+                let handler = sys::obs_output_get_proc_handler(pointer.raw_ptr_unchecked());
+                let mut parameters: sys::calldata_t = std::mem::zeroed();
+                sys::proc_handler_call(handler, c"get_last_replay".as_ptr(), &mut parameters);
+                let mut path: *const c_char = ptr::null();
+                let found = sys::calldata_get_string(&parameters, c"path".as_ptr(), &mut path);
+                let path = (found && !path.is_null()).then(|| CStr::from_ptr(path).to_string_lossy().into_owned());
+                sys::bfree(parameters.stack.cast());
+                (found, path)
+            }
+        })?;
+        Ok(match path {
+            (false, _) => Writing::Ongoing,
+            (true, Some(path)) if path == expected => Writing::Ended,
+            _ => Writing::NotStarted,
+        })
+    }
+}
+
+fn video_info(screen: &Screen, format: Format) -> ObsVideoInfo {
+    ObsVideoInfoBuilder::new()
+        .adapter(screen.adapter_index)
+        .fps_num(format.fps)
+        .fps_den(1)
+        .base_width(screen.width)
+        .base_height(screen.height)
+        .output_width(format.width)
+        .output_height(format.height)
+        .output_format(ObsVideoFormat::NV12)
+        .colorspace(ObsColorspace::CS709)
+        .range(ObsVideoRange::Partial)
+        .build()
+}
+
+/// The clip always has the size of the desktop. A game may switch the screen to another one, or
+/// draw at its own: it is stretched, as players see it, except on an ultrawide desktop, which
+/// gets black bars.
+fn fill_desktop(item: &impl SceneItemTrait, desktop: &Screen) -> Result<()> {
+    let ultrawide = desktop.width >= desktop.height * 2;
+    let bounds = if ultrawide { ObsBoundsType::ScaleInner } else { ObsBoundsType::Stretch };
+    let fit = ObsTransformInfoBuilder::new().set_bounds_type(bounds);
+    item.set_transform_info(&fit.build(desktop.width, desktop.height))?;
+    Ok(())
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Called by OBS for each encoded packet, right before the buffer keeps it.
+unsafe extern "C" fn see_packet(
+    _: *mut sys::obs_output_t,
+    packet: *mut sys::encoder_packet,
+    _: *mut sys::encoder_packet_time,
+    _: *mut c_void,
+) {
+    // SAFETY: OBS passes a valid packet.
+    let packet = unsafe { &*packet };
+    let key_frame = packet.type_ == sys::obs_encoder_type_OBS_ENCODER_VIDEO && packet.keyframe;
+    lock(&GAUGE).add(packet.dts_usec, packet.size as u64, key_frame);
 }
 
 /// Called by OBS on its video thread, with frames in the NV12 output format.
@@ -457,7 +640,7 @@ unsafe extern "C" fn see_frame(_: *mut c_void, frame: *mut sys::video_data) {
         }
         (slice::from_raw_parts(data, stride * height as usize), stride, width as usize, height as usize)
     };
-    WATCHER.lock().unwrap_or_else(PoisonError::into_inner).see(luma, stride, width, height);
+    lock(&WATCHER).see(luma, stride, width, height);
 }
 
 /// Zero while a source has nothing to show.
