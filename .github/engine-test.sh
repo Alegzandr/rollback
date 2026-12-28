@@ -156,14 +156,26 @@ case "$1" in
     grep "Mandatory Level" "$data/level.txt"
     grep -q "S-1-16-8192" "$data/level.txt"
     /c/Windows/System32/whoami.exe //groups | grep "S-1-16-12288"
-    script normal-user.ps1 "$(cygpath -w "$PWD/package/Rollback.exe") --run-for 30"
+    script normal-user.ps1 "$(cygpath -w "$PWD/package/Rollback.exe") --run-for 60"
+    sleep 1
     wait_for "Press F8" 1
+    sleep 3
+    # First with only programs of a normal user, to tell the shortcut from the test's own keys.
+    press_f8
+    sleep 3
+    echo "Nothing in front: $(grep "Saved" "$log" || echo "not saved")"
+    script normal-user.ps1 "$(cygpath -w "$PWD/$game") 12"
+    sleep 5
+    press_f8
+    sleep 3
+    echo "Normal game in front: $(grep "Saved .*fullscreen_game" "$log" || echo "not saved")"
+    sleep 8
     "$game" 20 &
     sleep 6
     press_f8
-    wait_for "Saved .*fullscreen_game" 1
-    grep "Saved" "$log"
-    powershell -NoProfile -Command "Get-Process Rollback | Format-List Id, Path"
+    sleep 3
+    echo "Administrator game in front: $(grep "Saved .*fullscreen_game" "$log" | sed -n 2p)"
+    test "$(grep -c "Saved .*fullscreen_game" "$log")" -eq 2
     wait_for "Quitting" 1
     ;;
 esac
