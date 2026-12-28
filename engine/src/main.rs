@@ -43,6 +43,8 @@ mod status;
 mod system;
 #[cfg(windows)]
 mod tray;
+#[cfg(windows)]
+mod update;
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
@@ -55,21 +57,24 @@ mod app {
         fs,
         path::Path,
         process::{Command, ExitCode},
+        sync::Arc,
     };
 
     use anyhow::{Context, Result};
     use simplelog::{ConfigBuilder, LevelFilter, WriteLogger};
 
     use crate::{
-        args::{Args, USAGE},
+        args::{Args, BACKGROUND, USAGE},
         capture::install_obs,
         engine::{self, Exit},
         sound::{Sound, play},
         system::{self, Instance},
         tray,
+        update::{self, Restarted, Updater},
     };
 
     pub fn main() -> ExitCode {
+        let restarted = update::answer_installer();
         // Without a console, texts only show when the output goes to a file or another program.
         let args = match Args::parse(std::env::args().skip(1)) {
             Ok(Some(args)) => args,
@@ -83,7 +88,7 @@ mod app {
             }
         };
 
-        match run(&args) {
+        match run(&args, restarted) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 log::error!("{error:#}");
@@ -97,7 +102,7 @@ mod app {
         }
     }
 
-    fn run(args: &Args) -> Result<()> {
+    fn run(args: &Args, restarted: Restarted) -> Result<()> {
         let Some(instance) = Instance::claim()? else {
             if !args.background {
                 tray::ask_running_engine_to_open();
@@ -121,14 +126,23 @@ mod app {
         // Must come before reading the screen size, which Windows would otherwise scale down.
         system::enable_dpi_awareness();
         system::stay_fast_in_background();
+        if args.install_obs {
+            return install_obs();
+        }
+        let updater = Arc::new(Updater::new(restarted, args.updates_from.as_deref()));
+        // Downloaded during an earlier run. The buffer has not started, so nothing is lost.
+        let options: Vec<String> = std::env::args().skip(1).collect();
+        if updater.apply(&options) {
+            return Ok(());
+        }
         install_obs()?;
-        let exit = engine::run(args, &data_dir, &log_dir)?;
+        let exit = engine::run(args, &updater, &data_dir, &log_dir)?;
         // The next engine must not find this one.
         drop(instance);
         if exit == Exit::Relaunch {
             Command::new(std::env::current_exe()?)
-                .args(std::env::args().skip(1).filter(|arg| arg != "--background"))
-                .arg("--background")
+                .args(std::env::args().skip(1).filter(|arg| arg != BACKGROUND))
+                .arg(BACKGROUND)
                 .spawn()
                 .context("starting Rollback again")?;
         }

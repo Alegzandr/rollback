@@ -12,7 +12,7 @@ This step is there to validate the capture and how light it is. Nothing else.
 
 ## Out of scope
 
-Interface, gallery, trimming, sharing, automatic cleanup, installer, game detection other than noticing exclusive fullscreen.
+Interface, gallery, trimming, sharing, automatic cleanup, game detection other than noticing exclusive fullscreen.
 
 ## Stack
 
@@ -89,6 +89,15 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 - Tray icon handled by the Rust engine. A double click opens the interface. A right click shows three actions: Open, Update, Quit. Quit stops everything, the engine included. Labels in English and French, following the Windows language: French if Windows is in French, English otherwise.
 - Logs in a file, in English.
 
+### Installation and updates
+- One silent installer, for the current user, with no question and no administrator rights. OBS comes in the package, reduced to the parts Rollback uses. Rollback then starts with Windows, which the user can turn off in the settings of Windows.
+- The engine and the interface are installed and updated together, as one version.
+- Updates come from the GitHub releases and install themselves. The engine looks at launch, then every 6 hours, because it runs for days.
+- An update restarts the engine and empties the buffer. Never download nor apply one while something covers the screen, during a save, or while the interface is open. Apply it at launch, in the first 2 minutes, or once the PC has been left alone for longer than the buffer lasts, 10 minutes at least.
+- "Update" in the tray menu applies it without waiting for the PC to be left alone.
+- Clips, settings and logs stay outside the installation folder. Neither an update nor an uninstall touches them.
+- Releases are not signed, for lack of a budget: Windows warns about an installer downloaded with a browser.
+
 ## Contract with the future interface
 
 - The engine never depends on the interface. It starts, records and saves without it.
@@ -111,6 +120,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 | FPS loss in game, at 60 frames per second | No more than the OBS Replay Buffer in the same conditions, target 3% |
 | CPU, x264 fallback excluded | Under 2% on average |
 | Estimates | Less than 20% off the real size, after 5 minutes of play |
+| Update available during a game | Nothing happens before the game ends |
 | 4 hour evening | No crash, stable memory |
 
 Measure FPS and latency with PresentMon: three runs with nothing, three with the app and three with the OBS Replay Buffer, in the same situation.
@@ -137,6 +147,6 @@ If `libobs-rs` cannot do something this brief asks for, do not work around it si
 ## Rules
 
 - No memory reading in games. No injection either, except OBS's own signed game capture, in the exclusive fullscreen case described under Video.
-- No data sent over the network, except downloading the OBS files.
+- No data sent over the network. The only connections are to GitHub: to look for updates and download them and, for a copy that was not installed, to download the OBS files.
 - Everything in the repository is in English: code, comments, logs, documentation, commits and pull requests.
 - Commits without any "Co-authored by" line.

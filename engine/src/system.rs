@@ -3,6 +3,7 @@
 use std::{
     ffi::c_void,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use anyhow::{Context, Result, ensure};
@@ -23,14 +24,20 @@ use windows::{
             Gdi::{
                 DEVMODEW, ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE, ENUM_REGISTRY_SETTINGS,
                 EnumDisplaySettingsW, GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW,
-                MonitorFromPoint,
+                MonitorFromPoint, MonitorFromWindow,
             },
         },
         Storage::FileSystem::GetDiskFreeSpaceExW,
         System::{
             Com::CoTaskMemFree,
-            Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
-            SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+            },
+            Registry::{
+                HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
+                RegSetKeyValueW,
+            },
+            SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX},
             Threading::{
                 CreateMutexW, GetCurrentProcess, OpenProcess, PROCESS_NAME_WIN32,
                 PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
@@ -41,9 +48,10 @@ use windows::{
         },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
+            Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
             Shell::{
                 FOLDERID_LocalAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, QUNS_ACCEPTS_NOTIFICATIONS, QUNS_BUSY,
-                QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHGetKnownFolderPath,
+                QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHGetKnownFolderPath,
                 SHQueryUserNotificationState, ShellExecuteW,
             },
             WindowsAndMessaging::{
@@ -54,6 +62,8 @@ use windows::{
     },
     core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, w},
 };
+
+use crate::args::BACKGROUND;
 
 /// OBS's own, when Windows does not tell.
 pub const DEFAULT_SDR_WHITE_NITS: u32 = 300;
@@ -287,6 +297,88 @@ pub fn foreground_app() -> Option<App> {
         executable: path.rsplit('\\').next().unwrap_or(&path).to_owned(),
         covers_screen,
     })
+}
+
+/// Whether a game or a film is in front, over a whole screen. Never opens its program, which a
+/// protected game may refuse.
+pub fn something_covers_screen() -> bool {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let (mut rect, mut class) = (RECT::default(), [0u16; 256]);
+    // SAFETY: every structure is local, declares its size and outlives the call.
+    unsafe {
+        match SHQueryUserNotificationState() {
+            Ok(QUNS_RUNNING_D3D_FULL_SCREEN) => return true,
+            // The session is locked, behind a window that covers the screen too.
+            Ok(QUNS_NOT_PRESENT) => return false,
+            _ => {}
+        }
+        let window = GetForegroundWindow();
+        if window.is_invalid()
+            || GetWindowRect(window, &mut rect).is_err()
+            || !GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &mut info).as_bool()
+        {
+            return false;
+        }
+        GetClassNameW(window, &mut class);
+    }
+    let desktop = matches!(wide_to_string(&class).as_str(), "Progman" | "WorkerW");
+    let screen = info.rcMonitor;
+    !desktop
+        && rect.left <= screen.left
+        && rect.top <= screen.top
+        && rect.right >= screen.right
+        && rect.bottom >= screen.bottom
+}
+
+/// Since the last key or mouse move. Windows does not count the controllers.
+pub fn untouched_for() -> Duration {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, ..Default::default() };
+    // SAFETY: the structure is local and declares its size.
+    let (known, now) = unsafe { (GetLastInputInfo(&mut last).as_bool(), GetTickCount()) };
+    // Both counters start again from zero every 49 days.
+    if known { Duration::from_millis(now.wrapping_sub(last.dwTime).into()) } else { Duration::ZERO }
+}
+
+/// Whether a program with this file name is running.
+pub fn is_running(name: &str) -> bool {
+    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    // SAFETY: the structure is local and declares its size, and the handle is closed exactly once.
+    unsafe {
+        let Ok(list) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return false };
+        let mut found = false;
+        let mut more = Process32FirstW(list, &mut entry).is_ok();
+        while more && !found {
+            found = wide_to_string(&entry.szExeFile).eq_ignore_ascii_case(name);
+            more = Process32NextW(list, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(list);
+        found
+    }
+}
+
+/// The folder of `Rollback.exe`.
+pub fn program_dir() -> Result<PathBuf> {
+    let program = std::env::current_exe().context("finding this program")?;
+    Ok(program.parent().context("no parent folder")?.to_owned())
+}
+
+/// Starts the engine with Windows, or no longer does. The user can also turn it off in the
+/// settings of Windows, which are kept elsewhere.
+pub fn start_with_windows(start: bool) -> Result<()> {
+    let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+    let name = w!("Rollback");
+    if !start {
+        // SAFETY: both names are constants.
+        return unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name) }.ok().context("leaving the startup list");
+    }
+    let program = std::env::current_exe().context("finding this program")?;
+    let command = HSTRING::from(format!("\"{}\" {BACKGROUND}", program.display()));
+    // With the final zero.
+    let bytes = size_of::<u16>() * (command.len() + 1);
+    // SAFETY: the text ends with a zero, is passed with its size in bytes and outlives the call.
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ.0, Some(command.as_ptr().cast()), bytes as u32) }
+        .ok()
+        .context("joining the startup list")
 }
 
 /// Memory of the PC, in bytes.

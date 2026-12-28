@@ -5,6 +5,7 @@ use std::{
     cell::RefCell,
     path::PathBuf,
     sync::{
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, Sender, channel, sync_channel},
     },
@@ -28,25 +29,27 @@ use windows::{
             },
             WindowsAndMessaging::{
                 AppendMenuW, CreatePopupMenu, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW,
-                DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW, IDI_APPLICATION, LoadIconW,
-                MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PostMessageW,
-                PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetForegroundWindow, SetMenuDefaultItem,
-                TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WINDOW_EX_STYLE, WM_APP, WM_CLOSE,
-                WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_NULL, WM_POWERBROADCAST,
-                WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_OVERLAPPED, WTS_SESSION_LOCK,
-                WTS_SESSION_UNLOCK,
+                DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW, GetSystemMetrics, HICON,
+                IMAGE_ICON, LR_SHARED, LoadImageW, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC,
+                PBT_APMSUSPEND, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
+                SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+                TrackPopupMenuEx, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION,
+                WM_LBUTTONDBLCLK, WM_NULL, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WNDCLASSW,
+                WS_OVERLAPPED, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
             },
         },
     },
     core::{HSTRING, PCWSTR, w},
 };
 
-use crate::system;
+use crate::{
+    system,
+    update::{self, Updater},
+};
 
 /// What the engine has to act on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    Update,
     Quit,
     Suspend,
     Resume,
@@ -68,8 +71,8 @@ const OPEN: usize = 1;
 const UPDATE: usize = 2;
 const QUIT: usize = 3;
 
-/// Nothing answers "Update" until the installer exists.
-const CAN_UPDATE: bool = false;
+/// Number that `build.rs` gives to the icon of the program.
+const PROGRAM_ICON: PCWSTR = PCWSTR(1 as _);
 
 /// Windows gives a program 5 seconds to finish when the session ends.
 const END_TIMEOUT: Duration = Duration::from_millis(4500);
@@ -80,6 +83,7 @@ static FINISHED: AtomicBool = AtomicBool::new(false);
 struct State {
     events: Sender<Event>,
     clips: PathBuf,
+    updater: Arc<Updater>,
     french: bool,
     /// Sent by the taskbar when it starts again, without its icons.
     taskbar_created: u32,
@@ -97,11 +101,11 @@ pub struct Tray {
 
 impl Tray {
     /// `clips`: the folder that "Open" shows while there is no interface.
-    pub fn start(clips: PathBuf) -> Result<Self> {
+    pub fn start(clips: PathBuf, updater: Arc<Updater>) -> Result<Self> {
         let (events, incoming) = channel();
         let (ready, window) = sync_channel(1);
         let thread = thread::Builder::new().name("tray".into()).spawn(move || {
-            let window = create_window(events, clips);
+            let window = create_window(events, clips, updater);
             let failed = window.is_err();
             let _ = ready.send(window.map(|window| window.0 as isize));
             if !failed {
@@ -147,7 +151,7 @@ pub fn ask_running_engine_to_open() -> bool {
 }
 
 /// A hidden window: messages meant for every program skip the "message-only" ones.
-fn create_window(events: Sender<Event>, clips: PathBuf) -> Result<HWND> {
+fn create_window(events: Sender<Event>, clips: PathBuf, updater: Arc<Updater>) -> Result<HWND> {
     // SAFETY: the class and the window belong to this thread, which runs their messages, and
     // the names are constants.
     unsafe {
@@ -162,7 +166,7 @@ fn create_window(events: Sender<Event>, clips: PathBuf) -> Result<HWND> {
             return Err(windows::core::Error::from_thread()).context("registering the tray window");
         }
         let taskbar_created = RegisterWindowMessageW(w!("TaskbarCreated"));
-        let state = State { events, clips, french: system::speaks_french(), taskbar_created };
+        let state = State { events, clips, updater, french: system::speaks_french(), taskbar_created };
         STATE.set(Some(state));
         let window = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -218,11 +222,22 @@ fn icon_data(window: HWND) -> NOTIFYICONDATAW {
     data
 }
 
+/// In the size of the taskbar. Windows keeps it, so it is never freed.
+fn program_icon() -> windows::core::Result<HICON> {
+    // SAFETY: the number names an icon of this program, or none, which is an error.
+    unsafe {
+        let program = GetModuleHandleW(None)?;
+        let (width, height) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+        let icon = LoadImageW(Some(program.into()), PROGRAM_ICON, IMAGE_ICON, width, height, LR_SHARED)?;
+        Ok(HICON(icon.0))
+    }
+}
+
 fn add_icon(window: HWND) {
     let mut data = icon_data(window);
     // SAFETY: the structure is local and declares its size.
     unsafe {
-        data.hIcon = LoadIconW(None, IDI_APPLICATION).unwrap_or_default();
+        data.hIcon = program_icon().unwrap_or_default();
         // The taskbar may not be there yet when Windows starts. It then calls for icons itself.
         if Shell_NotifyIconW(NIM_ADD, &data).as_bool() {
             let _ = Shell_NotifyIconW(NIM_SETVERSION, &data);
@@ -299,17 +314,43 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM,
     LRESULT(0)
 }
 
+/// The label, and whether it answers a click.
+fn update_item(state: &update::State, french: bool) -> (String, bool) {
+    use update::State::{Checking, Downloading, Failed, NotInstalled, Ready, UpToDate};
+    let [update, checking, downloading, ready] = if french {
+        [
+            "Mettre à jour",
+            "Recherche d'une mise à jour...",
+            "Téléchargement de la mise à jour...",
+            "Passer à la version",
+        ]
+    } else {
+        ["Update", "Looking for an update...", "Downloading the update...", "Update to version"]
+    };
+    match state {
+        NotInstalled => (update.into(), false),
+        UpToDate | Failed => (update.into(), true),
+        Checking => (checking.into(), false),
+        Downloading => (downloading.into(), false),
+        Ready(version) => (format!("{ready} {version}"), true),
+    }
+}
+
 fn show_menu(window: HWND, position: WPARAM) {
-    let french = STATE.with_borrow(|state| state.as_ref().is_some_and(|state| state.french));
-    let [open_label, update_label, quit_label] =
-        if french { ["Ouvrir", "Mettre à jour", "Fermer"] } else { ["Open", "Update", "Quit"] };
+    let Some((french, updater)) =
+        STATE.with_borrow(|state| state.as_ref().map(|state| (state.french, state.updater.clone())))
+    else {
+        return;
+    };
+    let [open_label, quit_label] = if french { ["Ouvrir", "Fermer"] } else { ["Open", "Quit"] };
+    let (update_label, can_update) = update_item(&updater.state(), french);
     // Negative on a screen to the left of the primary one, or above it.
     let (x, y) = (position.0 as i16, (position.0 >> 16) as i16);
     // SAFETY: the menu is local and destroyed once. The labels are copied by Windows.
     let chosen = unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         let _ = AppendMenuW(menu, MF_STRING, OPEN, &HSTRING::from(open_label));
-        let update_flags = if CAN_UPDATE { MF_STRING } else { MF_STRING | MF_GRAYED };
+        let update_flags = if can_update { MF_STRING } else { MF_STRING | MF_GRAYED };
         let _ = AppendMenuW(menu, update_flags, UPDATE, &HSTRING::from(update_label));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, QUIT, &HSTRING::from(quit_label));
@@ -324,7 +365,7 @@ fn show_menu(window: HWND, position: WPARAM) {
     };
     match chosen {
         OPEN => open(),
-        UPDATE => send(Event::Update),
+        UPDATE => updater.request(),
         QUIT => send(Event::Quit),
         _ => {}
     }

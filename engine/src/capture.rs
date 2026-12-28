@@ -435,6 +435,8 @@ impl Recorder {
         };
         self.encoder = None;
         self.stop_output().context("stopping the buffer")?;
+        // A clip asked for from now on has nothing to hold.
+        lock(&GAUGE).reset(Duration::ZERO, 0);
         // Lets go of the encoders, which belong to the current video format.
         self.output.apply_composition(ObsOutputComposition::new())?;
         Ok(picture)

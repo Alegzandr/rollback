@@ -1,0 +1,12 @@
+Rollback includes parts of OBS Studio 32.1.0, unmodified: libobs, its plugins for the capture,
+the sound and the encoders, and the libraries they use, such as FFmpeg and x264.
+
+OBS Studio is Copyright (c) Lain Bailey and its contributors, under the GNU General Public
+License, version 2 or later. FFmpeg, as built for OBS Studio, and x264 are under the same licence.
+
+Source code:
+  OBS Studio      https://github.com/obsproject/obs-studio/tree/32.1.0
+  Its libraries   https://github.com/obsproject/obs-deps
+  Rollback        https://github.com/Alegzandr/rollback
+
+Rollback is not made nor endorsed by the OBS Project.

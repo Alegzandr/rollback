@@ -2,6 +2,9 @@
 
 use crate::encoders::Codec;
 
+/// Given by Windows at startup and after an update, when nobody asked to see Rollback.
+pub const BACKGROUND: &str = "--background";
+
 pub const USAGE: &str = "\
 Rollback [options]
 
@@ -13,16 +16,20 @@ For tests:
   --watch-picture     report a black or frozen picture, which slows the capture down
   --assume-exclusive  treat any fullscreen program as an exclusive game
   --assume-hdr        record as if the screen were in HDR
-  --codec NAME        only use av1, hevc or h264";
+  --codec NAME        only use av1, hevc or h264
+  --install-obs       download OBS next to this program, then quit
+  --updates-from URL  look for updates there instead of GitHub";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
-    pub background: bool,
     pub run_for: Option<u64>,
     pub watch_picture: bool,
     pub assume_exclusive: bool,
     pub assume_hdr: bool,
     pub codec: Option<Codec>,
+    pub background: bool,
+    pub install_obs: bool,
+    pub updates_from: Option<String>,
 }
 
 impl Args {
@@ -31,12 +38,14 @@ impl Args {
         let mut args = Self::default();
         while let Some(option) = raw.next() {
             match option.as_str() {
-                "--background" => args.background = true,
                 "--run-for" => {
                     let value = raw.next().ok_or("--run-for needs a value")?;
                     args.run_for = Some(value.parse().map_err(|_| format!("invalid number of seconds: {value}"))?);
                 }
                 "--watch-picture" => args.watch_picture = true,
+                BACKGROUND => args.background = true,
+                "--install-obs" => args.install_obs = true,
+                "--updates-from" => args.updates_from = Some(raw.next().ok_or("--updates-from needs an address")?),
                 "--assume-exclusive" => args.assume_exclusive = true,
                 "--assume-hdr" => args.assume_hdr = true,
                 "--codec" => args.codec = Some(raw.next().ok_or("--codec needs a value")?.parse()?),
@@ -61,12 +70,14 @@ mod tests {
         assert_eq!(parse(&[]), Ok(Some(Args::default())));
         let args = parse(&["--run-for", "3", "--assume-exclusive", "--codec", "av1"]).unwrap().unwrap();
         assert_eq!(args, Args { run_for: Some(3), assume_exclusive: true, codec: Some(Codec::Av1), ..Args::default() });
+        let args = parse(&["--background", "--updates-from", "http://localhost/"]).unwrap().unwrap();
+        assert_eq!(args, Args { background: true, updates_from: Some("http://localhost/".into()), ..Args::default() });
         assert_eq!(parse(&["--help"]), Ok(None));
     }
 
     #[test]
     fn mistakes_are_reported() {
-        for raw in [&["--run-for"][..], &["--run-for", "x"], &["--codec", "mpeg"], &["--foo"]] {
+        for raw in [&["--run-for"][..], &["--run-for", "x"], &["--codec", "mpeg"], &["--updates-from"], &["--foo"]] {
             assert!(parse(raw).is_err(), "{raw:?}");
         }
     }

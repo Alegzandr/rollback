@@ -38,7 +38,7 @@ Clips always have the size of the desktop. A game that runs at another resolutio
 
 ### Next to the clock
 
-The engine has no window and no console, only an icon: a double click opens the interface, a right click offers Open, Update and Quit, in French or English like Windows. Until the interface exists, Open shows the clips. Update stays gray until the installer exists. Starting Rollback twice opens the interface of the first one.
+The engine has no window and no console, only an icon: a double click opens the interface, a right click offers Open, Update and Quit, in French or English like Windows. Until the interface exists, Open shows the clips. Update looks for a new version at once, or applies the one already downloaded. It stays gray in a copy that was not installed. Starting Rollback twice opens the interface of the first one.
 
 ### When things go wrong
 
@@ -76,7 +76,9 @@ cd engine
 cargo build --release
 ```
 
-Any other system can still run `cargo clippy`, without linking.
+Any other system can still run clippy, with `./check.sh --all-targets -- -D warnings`.
+
+The installer and the updates are in [`packaging`](../packaging/README.md).
 
 ## Layout
 
@@ -98,7 +100,8 @@ Any other system can still run `cargo clippy`, without linking.
 | `src/exclusive.rs` | Notices a game in exclusive fullscreen |
 | `src/picture.rs` | Notices a black or frozen picture, for the tests |
 | `src/system.rs` | Windows calls: screen, program in front, folders, disk |
-| `src/args.rs` | Command line options, for the tests |
+| `src/update.rs` | Finds, downloads and applies updates, at the right time |
+| `src/args.rs` | Command line options |
 
 ## Licence
 

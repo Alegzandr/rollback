@@ -2,6 +2,7 @@
 
 use std::{
     path::Path,
+    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
@@ -9,7 +10,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use crate::{
-    args::Args,
+    args::{Args, BACKGROUND},
     capture::{Format, FrameCounts, Limits, Options, Recorder, Started, buffered},
     config::{Config, ConfigFile},
     encoders::Maker,
@@ -21,6 +22,7 @@ use crate::{
     status::{RateReason, Status},
     system::{self, App, Hdr, Screen},
     tray::{Event, Tray},
+    update::{Moment, Updater},
 };
 
 /// Between two looks at the fullscreen game. The shortcut does not wait for it.
@@ -139,16 +141,16 @@ fn application_name(app: Option<&App>) -> String {
 }
 
 /// Returns once the clips asked for are written. The icon goes last.
-pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<Exit> {
+pub fn run(args: &Args, updater: &Arc<Updater>, data_dir: &Path, log_dir: &Path) -> Result<Exit> {
     let clips = system::videos_dir()?.join("Rollback");
-    let tray = Tray::start(clips.clone())?;
+    let tray = Tray::start(clips.clone(), updater.clone())?;
     if !args.background {
         system::open_interface(None);
     }
     let Some(mut engine) = Engine::start(args, &tray, &clips, data_dir, log_dir)? else {
         return Ok(Exit::Quit);
     };
-    match engine.run(&tray) {
+    match engine.run(&tray, updater) {
         Ok(exit) => {
             engine.finish()?;
             Ok(exit)
@@ -236,7 +238,7 @@ impl<'a> Engine<'a> {
         Ok(Some(engine))
     }
 
-    fn run(&mut self, tray: &Tray) -> Result<Exit> {
+    fn run(&mut self, tray: &Tray, updater: &Updater) -> Result<Exit> {
         let start = Instant::now();
         let (mut last_tick, mut last_slow_tick) = (start, start);
         loop {
@@ -249,7 +251,6 @@ impl<'a> Engine<'a> {
             while let Some(event) = tray.next_event() {
                 match event {
                     Event::Quit => return Ok(Exit::Quit),
-                    Event::Update => log::info!("Updates are not available yet"),
                     Event::Lock => self.locked = true,
                     Event::Unlock => self.locked = false,
                     Event::Suspend => self.asleep = true,
@@ -279,6 +280,10 @@ impl<'a> Engine<'a> {
 
             if last_slow_tick.elapsed() >= SLOW_TICK {
                 last_slow_tick = Instant::now();
+                let moment = Moment { running: start.elapsed(), buffer: self.setup.limits.length };
+                if !self.worker.is_busy() && updater.should_apply(&moment) && updater.apply(&[BACKGROUND.into()]) {
+                    return Ok(Exit::Quit);
+                }
                 self.follow_settings();
                 self.follow_losses()?;
                 if let Some(exit) = self.follow_screen()? {
