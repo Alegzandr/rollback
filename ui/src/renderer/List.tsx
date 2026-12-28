@@ -4,7 +4,8 @@ import type { Day } from './days.ts';
 import { clock, date, duration, size } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { openClip } from './open.ts';
-import { call, go, useStore } from './store.ts';
+import { Star } from './Star.tsx';
+import { go, useStore } from './store.ts';
 import { appName, t } from './text.ts';
 import { Thumbnail } from './Thumbnail.tsx';
 import { dayLine } from './Timeline.tsx';
@@ -187,24 +188,5 @@ function Aside({ clip }: { clip: Clip }) {
         {t.openFolder}
       </button>
     </aside>
-  );
-}
-
-export function toggleFavorite(clip: Clip): void {
-  void call('clip.favorite', { id: clip.id, favorite: !clip.favorite }).catch(() => {});
-}
-
-function Star({ clip }: { clip: Clip }) {
-  return (
-    <button
-      type="button"
-      className="button secondary square"
-      aria-pressed={clip.favorite}
-      aria-label={t.favorite}
-      title={t.favoriteHelp}
-      onClick={() => toggleFavorite(clip)}
-    >
-      <Icon name="star" filled={clip.favorite} />
-    </button>
   );
 }

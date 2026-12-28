@@ -3,13 +3,18 @@
 
 import type { Curve } from './curve.ts';
 
-export const PICTURES = 64;
-const WAVE = 32;
+export const PICTURES = 72;
+/** The game, then the microphone. */
+const WAVES = [44, 28];
+const WAVES_HEIGHT = 72;
+/** A bar of sound, and the gap after it. */
+const BAR = 2;
+const BAR_STEP = 3;
 const EDGE = 4;
 /** The playhead goes over the top of the strip. */
 const OVER = 8;
-export const HEIGHT = OVER + EDGE + PICTURES + 2 * WAVE + EDGE;
-export const HANDLE = 12;
+export const HEIGHT = OVER + EDGE + PICTURES + WAVES_HEIGHT + EDGE;
+export const HANDLE = 14;
 
 export interface Sounds {
   /** One byte per step, for each track. */
@@ -114,8 +119,16 @@ export class Strip {
     pen.roundRect(start, top, HANDLE, height, 4);
     pen.roundRect(end - HANDLE, top, HANDLE, height, 4);
     pen.fill();
-    pen.fillStyle = onAccent;
-    for (const handle of [start, end - HANDLE]) pen.fillRect(handle + 5, top + height / 2 - 12, 2, 24);
+    pen.strokeStyle = onAccent;
+    pen.lineWidth = 2;
+    pen.beginPath();
+    for (const [handle, way] of [[start, 1], [end - HANDLE, -1]] as const) {
+      const [middle, y] = [handle + HANDLE / 2, top + height / 2];
+      pen.moveTo(middle + 2 * way, y - 6);
+      pen.lineTo(middle - 2 * way, y);
+      pen.lineTo(middle + 2 * way, y + 6);
+    }
+    pen.stroke();
 
     // Kept inside the canvas at both ends.
     const head = Math.min(width - 2, Math.max(1, position));
@@ -129,12 +142,12 @@ export class Strip {
     const pen = this.#back.getContext('2d')!;
     pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     pen.beginPath();
-    pen.roundRect(0, OVER + EDGE, width, PICTURES + 2 * WAVE, 6);
+    pen.roundRect(0, OVER + EDGE, width, PICTURES + WAVES_HEIGHT, 6);
     pen.clip();
     pen.fillStyle = this.#colors.canvas;
     pen.fillRect(0, 0, width, HEIGHT);
     if (this.#pictures) this.#drawPictures(pen, this.#pictures, width);
-    if (this.#sounds) this.#drawWaves(pen, this.#sounds, width, ratio);
+    if (this.#sounds) this.#drawWaves(pen, this.#sounds, width);
   }
 
   /** Each picture fills its part of the strip, cut on the sides or on top as needed. */
@@ -151,21 +164,24 @@ export class Strip {
     }
   }
 
-  #drawWaves(pen: CanvasRenderingContext2D, sounds: Sounds, width: number, ratio: number): void {
-    const step = 1 / ratio;
+  #drawWaves(pen: CanvasRenderingContext2D, sounds: Sounds, width: number): void {
+    let top = OVER + EDGE + PICTURES;
     sounds.tracks.forEach((track, index) => {
-      const middle = OVER + EDGE + PICTURES + WAVE * (index + 0.5);
+      const height = WAVES[index]!;
+      const middle = top + height / 2;
+      top += height;
       const volume = sounds.volumes[index] ?? 1;
       pen.fillStyle = index === 0 ? this.#colors.text : this.#colors.muted;
       pen.globalAlpha = volume === 0 ? 0.15 : 0.25 + volume * 0.75;
-      for (let x = 0; x < width; x += step) {
-        // Several steps share a pixel far from the end: the loudest one shows.
+      for (let x = 0; x < width; x += BAR_STEP) {
+        // Several steps share a bar far from the end: the loudest one shows.
         const from = Math.floor(this.#curve.time(x / width) * sounds.perSecond);
-        const to = Math.max(from + 1, Math.floor(this.#curve.time((x + step) / width) * sounds.perSecond));
+        const to = Math.max(from + 1, Math.floor(this.#curve.time((x + BAR_STEP) / width) * sounds.perSecond));
         let level = 0;
         for (let i = from; i < to; i++) level = Math.max(level, track[i] ?? 0);
-        const half = Math.max(0.5, (level / 255) * (WAVE / 2 - 2));
-        pen.fillRect(x, middle - half, step, 2 * half);
+        // Closer to what the ear hears: a voice stays visible next to a gunshot.
+        const half = Math.max(0.5, Math.sqrt(level / 255) * (height / 2 - 4));
+        pen.fillRect(x, middle - half, BAR, 2 * half);
       }
     });
     pen.globalAlpha = 1;

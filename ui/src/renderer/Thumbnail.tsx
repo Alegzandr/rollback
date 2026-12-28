@@ -6,8 +6,16 @@ const HOVER_MS = 200;
 /** The end of the clip is what the player wanted to save. */
 const PREVIEW_SECONDS = 12;
 
-/** The still picture of a clip, and its video while the mouse is on it. */
-export function Thumbnail({ clip, playing }: { clip: Clip; playing: boolean }) {
+interface Props {
+  clip: Clip;
+  playing: boolean;
+  /** Shown large: takes the poster instead of the thumbnail. */
+  large?: boolean;
+}
+
+/** The still picture of a clip, and its video while the mouse is on it. It fills its parent,
+ * which may be narrower: the picture is cut on its sides, never squeezed. */
+export function Thumbnail({ clip, playing, large = false }: Props) {
   const [video, setVideo] = useState(false);
   useEffect(() => {
     if (!playing || clip.missing) return;
@@ -19,8 +27,17 @@ export function Thumbnail({ clip, playing }: { clip: Clip; playing: boolean }) {
   }, [playing, clip.missing]);
   return (
     <span className="thumbnail">
-      {clip.thumbnail && <img src={`/preview/${clip.id}/thumbnail.jpg`} alt="" draggable={false} decoding="async" />}
-      {video && <Preview clip={clip} />}
+      <span className="thumbnail-picture">
+        {clip.thumbnail && (
+          <img
+            src={`/preview/${clip.id}/${large ? 'poster' : 'thumbnail'}.jpg`}
+            alt=""
+            draggable={false}
+            decoding="async"
+          />
+        )}
+        {video && <Preview clip={clip} />}
+      </span>
     </span>
   );
 }

@@ -33,7 +33,6 @@ export function SettingsScreen() {
 
   return (
     <div className="content">
-      <div className="titlebar" />
       <header className="page-header">
         <h1>{t.settings}</h1>
       </header>

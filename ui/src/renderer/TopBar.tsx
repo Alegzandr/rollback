@@ -3,7 +3,8 @@ import { Logo } from './Logo.tsx';
 import { go, useStore } from './store.ts';
 import { t } from './text.ts';
 
-export function Sidebar() {
+/** The menu is in the title bar: the whole width under it goes to the clips. */
+export function TopBar() {
   const clips = useStore((s) => s.snapshot?.clips);
   const space = useStore((s) => s.snapshot?.space);
   const screen = useStore((s) => s.ui.screen);
@@ -11,40 +12,39 @@ export function Sidebar() {
   const full = space !== undefined && space.used > space.limit;
   const inGallery = screen === 'gallery';
   return (
-    <nav className="sidebar" aria-label={t.menu}>
+    <header className="top-bar">
       <Logo />
-      <Entry
-        icon="film"
-        label={t.clips}
-        count={clips?.length}
-        active={inGallery && !favorites}
-        onClick={() => go({ screen: 'gallery', favorites: false, scroll: 0 })}
-      />
-      <Entry
-        icon="star"
-        label={t.favorites}
-        count={clips?.filter((clip) => clip.favorite).length}
-        active={inGallery && favorites}
-        onClick={() => go({ screen: 'gallery', favorites: true, scroll: 0 })}
-      />
-      <Entry
-        icon="settings"
-        label={t.settings}
-        active={!inGallery}
-        onClick={() => go({ screen: 'settings', scroll: 0 })}
-      />
+      <nav aria-label={t.menu}>
+        <Entry
+          icon="film"
+          label={t.clips}
+          count={clips?.length}
+          active={inGallery && !favorites}
+          onClick={() => go({ screen: 'gallery', favorites: false, scroll: 0 })}
+        />
+        <Entry
+          icon="star"
+          label={t.favorites}
+          count={clips?.filter((clip) => clip.favorite).length}
+          active={inGallery && favorites}
+          onClick={() => go({ screen: 'gallery', favorites: true, scroll: 0 })}
+        />
+        <Entry
+          icon="settings"
+          label={t.settings}
+          active={!inGallery}
+          onClick={() => go({ screen: 'settings', scroll: 0 })}
+        />
+      </nav>
       {space && (
         <div className={full ? 'space full' : 'space'}>
-          <div>
-            <span>{t.space}</span>
-            <span className="figure">{t.spaceUsed(space.used, space.limit)}</span>
-          </div>
+          <span className="figure">{t.spaceUsed(space.used, space.limit)}</span>
           <div className="gauge" role="meter" aria-label={t.space} aria-valuenow={space.used} aria-valuemax={space.limit}>
             <div style={{ width: `${Math.min(100, (space.used / space.limit) * 100)}%` }} />
           </div>
         </div>
       )}
-    </nav>
+    </header>
   );
 }
 
@@ -60,8 +60,8 @@ function Entry({ icon, label, count, active, onClick }: EntryProps) {
   return (
     <button type="button" className="entry" aria-current={active ? 'page' : undefined} onClick={onClick}>
       <Icon name={icon} />
-      <span className="grow">{label}</span>
-      {count !== undefined && <span className="muted">{count}</span>}
+      {label}
+      {count !== undefined && <span className="count">{count}</span>}
     </button>
   );
 }

@@ -17,6 +17,8 @@ use crate::{
 };
 
 pub const THUMBNAIL: &str = "thumbnail.jpg";
+/// The same moment, for the clips that the interface shows large.
+pub const POSTER: &str = "poster.jpg";
 pub const STRIP: &str = "strip.jpg";
 /// One byte per track and per step, from 0 to 255. The tracks follow each other.
 pub const WAVES: &str = "waves.bin";
@@ -70,12 +72,21 @@ impl Preview<'_> {
         fs::create_dir_all(&self.folder)?;
         // What made the player press the shortcut happened a few seconds before.
         let time = seconds((self.media.duration - 8.0).max(self.media.duration / 2.0));
-        let shape = if is_narrow(self.media) { "scale=480:270" } else { "scale=-2:270" };
-        let filter = format!("{shape}:flags=bicubic,setsar=1,{}", finish(self.media));
-        produce(&self.folder, THUMBNAIL, |part| {
-            let args = ["-ss", &time, "-i", text(&self.clip)?, "-map", "0:v:0", "-frames:v", "1", "-vf", &filter];
-            self.ffmpeg.read(&[&args[..], &["-q:v", "4", "-update", "1", "-y", text(part)?]].concat())?;
-            Ok(())
+        let [poster, small] = if is_narrow(self.media) { ["1280:720", "480:270"] } else { ["-2:720", "-2:270"] };
+        let filter = format!(
+            "[0:v:0]scale={poster}:flags=bicubic,setsar=1,{},split[poster][copy];[copy]scale={small}:flags=area[small]",
+            finish(self.media)
+        );
+        let end = ["-frames:v", "1", "-q:v", "4", "-update", "1", "-y"];
+        // The thumbnail comes last: once it is there, both are.
+        produce(&self.folder, THUMBNAIL, |thumbnail| {
+            produce(&self.folder, POSTER, |poster| {
+                let args = ["-ss", &time, "-i", text(&self.clip)?, "-filter_complex", &filter];
+                let outputs =
+                    [&["-map", "[poster]"][..], &end, &[text(poster)?, "-map", "[small]"], &end, &[text(thumbnail)?]];
+                self.ffmpeg.read(&[&args[..], &outputs.concat()].concat())?;
+                Ok(())
+            })
         })
     }
 
