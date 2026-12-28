@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the engine for real on a Windows machine, from the engine folder, and checks its clips.
-# Usage: engine-test.sh desktop|game|av1|cut
+# Usage: engine-test.sh desktop|game|av1|hdr|cut
 set -euo pipefail
 
 github="$(cd "$(dirname "$0")" && pwd)"
@@ -135,6 +135,31 @@ case "$1" in
       for (i = 1; i < NF; i++) if ($(i + 1) == "MB" && $(i + 2) == "per") guess = $i * 1e6
       print "Estimate over real size:", guess / real; exit !(guess > 0.8 * real && guess < 1.2 * real)
     }'
+    wait "$running"
+    taskkill //f //im powershell.exe > /dev/null
+    ;;
+
+  # Same stand-in. The machine's white must come out at the 200 nits that --assume-hdr sets.
+  hdr)
+    settings 'clip_seconds = 15' 'resolution = 480' 'fps = 30'
+    script moving-window.ps1 &
+    $engine --run-for 30 --assume-hdr --codec av1 < /dev/null &
+    running=$!
+    wait_for "Press F8" 1
+    sleep 10
+    press_f8
+    wait_for "Saved" 1
+    cp "$(newest "")" checked.mp4
+    colors=$(ffprobe -v error -select_streams v -of csv=p=0 \
+      -show_entries stream=pix_fmt,color_range,color_space,color_transfer,color_primaries checked.mp4 | tr -d '\r')
+    echo "$colors"
+    test "$colors" = yuv420p10le,tv,bt2020nc,smpte2084,bt2020
+    white=$(ffmpeg -v error -sseof -1 -i checked.mp4 -frames:v 1 \
+      -vf signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=- -f null - | sed -n 's/.*YMAX=\([0-9]*\).*/\1/p' | tail -n 1)
+    # 200 nits is 0.579 in PQ, so 571 out of 1023.
+    echo "Brightest point: $white"
+    test "$white" -gt 545
+    test "$white" -lt 600
     wait "$running"
     taskkill //f //im powershell.exe > /dev/null
     ;;

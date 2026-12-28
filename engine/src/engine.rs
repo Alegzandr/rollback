@@ -9,15 +9,15 @@ use anyhow::{Context, Result};
 
 use crate::{
     args::Args,
-    capture::{Format, FrameCounts, Limits, Options, Recorder, buffered},
+    capture::{Format, FrameCounts, Limits, Options, Recorder, Started, buffered},
     config::{Config, ConfigFile},
-    encoders::{Encoder, Maker},
+    encoders::Maker,
     estimate::Estimator,
     rate::{CPU_MAX, Rate},
     save::{Request, Worker},
     shortcut::{self, Registration},
     status::{RateReason, Status},
-    system::{self, App, Screen, Sound},
+    system::{self, App, Hdr, Screen, Sound},
 };
 
 /// Between two looks at the fullscreen game. The shortcut does not wait for it.
@@ -49,8 +49,11 @@ struct Setup {
 
 impl Setup {
     /// `lowered`: by how many steps the encoder needs a lower rate.
-    fn read(config: &Config, memory: u64, lowered: u32) -> Result<Self> {
-        let screen = system::primary_screen()?;
+    fn read(config: &Config, memory: u64, lowered: u32, assume_hdr: bool) -> Result<Self> {
+        let mut screen = system::primary_screen()?;
+        if assume_hdr && screen.hdr.is_none() {
+            screen.hdr = Some(Hdr { sdr_white_nits: 200 });
+        }
         let rate_reason = match config.fps {
             _ if lowered > 0 => RateReason::EncoderLimit,
             None => RateReason::Automatic,
@@ -76,6 +79,9 @@ impl Setup {
             screen.adapter_name,
             screen.adapter_index
         );
+        if let Some(hdr) = screen.hdr {
+            log::info!("Windows shows it in HDR, with ordinary white at {} nits", hdr.sdr_white_nits);
+        }
         log::info!(
             "Keeping the last {} s in {}x{} at {} frames per second ({}), in {} MB of memory at most",
             self.limits.length.as_secs(),
@@ -122,7 +128,7 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
     };
 
     let mut lowered = 0;
-    let mut setup = Setup::read(&config, memory, lowered)?;
+    let mut setup = Setup::read(&config, memory, lowered, args.assume_hdr)?;
     let options =
         Options { watch_picture: args.watch_picture, assume_exclusive: args.assume_exclusive, codec: args.codec };
     let mut recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &data_dir.join("obs"))?;
@@ -130,8 +136,8 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
     let video_dir = system::videos_dir()?.join("Rollback");
     let mut worker = Worker::start(recorder.saver(), video_dir);
 
-    let mut encoder = start_buffer(&mut recorder, &mut setup, &config, &mut lowered)?;
-    let mut estimator = Estimator::new(encoder.codec, setup.format);
+    let mut started = start_buffer(&mut recorder, &mut setup, &config, &mut lowered)?;
+    let mut estimator = Estimator::new(started.encoder.codec, setup.format);
     let mut losses = Losses::new();
     let mut shortcut = register(&config, true);
     system::catch_quit();
@@ -149,7 +155,8 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
             let (buffered, buffered_bytes) = buffered();
             log_status(&Status {
                 recording: recorder.is_buffering()?,
-                encoder,
+                encoder: started.encoder,
+                hdr: started.hdr,
                 screen: setup.screen.clone(),
                 format: setup.format,
                 rate_reason: setup.rate_reason,
@@ -196,7 +203,7 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
         }
 
         // Fails for a moment while a screen is plugged or a driver restarts.
-        let current = match Setup::read(&config, memory, lowered) {
+        let current = match Setup::read(&config, memory, lowered, args.assume_hdr) {
             Ok(current) => current,
             Err(error) => {
                 log::debug!("Screen not readable: {error:#}");
@@ -235,10 +242,10 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
             match start_buffer(&mut recorder, &mut setup, &config, &mut lowered) {
                 Ok(new) => {
                     // A restart in the same format keeps what is known of its size.
-                    if new.codec != encoder.codec || setup.format != format {
-                        estimator = Estimator::new(new.codec, setup.format);
+                    if new != started || setup.format != format {
+                        estimator = Estimator::new(new.encoder.codec, setup.format);
                     }
-                    encoder = new;
+                    started = new;
                 }
                 Err(error) => log::error!("The buffer does not start: {error:#}"),
             }
@@ -259,16 +266,11 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
 }
 
 /// Also lowers the rate when only the CPU can encode, before anything is recorded.
-fn start_buffer(
-    recorder: &mut Recorder,
-    setup: &mut Setup,
-    config: &Config,
-    lowered: &mut u32,
-) -> Result<&'static Encoder> {
+fn start_buffer(recorder: &mut Recorder, setup: &mut Setup, config: &Config, lowered: &mut u32) -> Result<Started> {
     setup.log();
-    let mut encoder = recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
+    let mut started = recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
     let too_fast = |setup: &Setup| config.fps.is_none() && setup.format.rate.per_second() > CPU_MAX;
-    if encoder.maker == Maker::Cpu && too_fast(setup) {
+    if started.encoder.maker == Maker::Cpu && too_fast(setup) {
         log::warn!("No GPU encoder works, using the CPU at a lower frame rate");
         while too_fast(setup) {
             *lowered += 1;
@@ -276,9 +278,9 @@ fn start_buffer(
         }
         setup.rate_reason = RateReason::EncoderLimit;
         setup.log();
-        encoder = recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
+        started = recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
     }
-    Ok(encoder)
+    Ok(started)
 }
 
 /// Watches the frames that never reach the clips.
@@ -386,7 +388,15 @@ mod tests {
     use super::*;
 
     fn screen(width: u32, height: u32, refresh_hz: u32) -> Screen {
-        Screen { device: String::new(), width, height, refresh_hz, adapter_index: 0, adapter_name: String::new() }
+        Screen {
+            device: String::new(),
+            width,
+            height,
+            refresh_hz,
+            adapter_index: 0,
+            adapter_name: String::new(),
+            hdr: None,
+        }
     }
 
     #[test]

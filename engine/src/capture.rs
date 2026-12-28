@@ -64,6 +64,9 @@ const SAVE_POLL: Duration = Duration::from_millis(50);
 static WATCHER: Mutex<Watcher> = Mutex::new(Watcher::new());
 static GAUGE: Mutex<Gauge> = Mutex::new(Gauge::new());
 
+/// Brightness that HDR clips announce. Windows and OBS assume the same of an unknown screen.
+const HDR_PEAK_NITS: f32 = 1000.0;
+
 /// Between OBS's own "high" (23) and "indistinguishable" (16) recording qualities. Like OBS, the
 /// same for every codec: its encoders convert it to the scale of AV1.
 const QUALITY: i64 = 20;
@@ -182,6 +185,13 @@ pub struct Options {
     pub codec: Option<Codec>,
 }
 
+/// What the PC could do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Started {
+    pub encoder: &'static Encoder,
+    pub hdr: bool,
+}
+
 pub struct Recorder {
     // Order matters: what is shown is dropped before the scene, then the context.
     game: Option<GameLayer>,
@@ -212,7 +222,7 @@ impl Recorder {
         let audio = ObsAudioInfo::new(ObsSamplesPerSecond::F48000, ObsSpeakerLayout::Stereo, 960, false);
 
         let mut context = StartupInfo::new()
-            .set_video_info(video_info(&screen, format))
+            .set_video_info(video_info(&screen, format, false))
             .set_audio_info(audio)
             .set_module_config_path(obs_path(config_dir)?)
             .set_logger(Box::new(FileLogger::from_file(&log_dir.join("obs.log"))?))
@@ -327,18 +337,27 @@ impl Recorder {
         Ok(GameLayer { item, app, since: Instant::now(), settled: false })
     }
 
-    /// Empties the buffer and starts it again, possibly in another format. Returns the encoder.
-    pub fn start_buffer(&mut self, screen: &Screen, format: Format, limits: Limits) -> Result<&'static Encoder> {
+    /// Empties the buffer and starts it again, possibly in another format.
+    pub fn start_buffer(&mut self, screen: &Screen, format: Format, limits: Limits) -> Result<Started> {
         let failed = self.encoder.is_some() && !self.is_buffering()?;
         self.stop_buffer()?;
-        self.context.reset_video(video_info(screen, format)).context("changing the video format")?;
         self.screen = screen.clone();
+        self.set_video(format, screen.hdr.is_some())?;
         if let Some(game) = &self.game {
             fill_desktop(&game.item, screen)?;
         }
         fill_desktop(&self.monitor, screen)?;
 
-        let (encoder, rejected) = self.start_output(limits)?;
+        let (mut hdr, mut started) = (screen.hdr.is_some(), self.start_output(limits, screen.hdr.is_some()));
+        if hdr && let Err(error) = &started {
+            log::warn!("Recording in SDR, as no encoder here can do HDR: {error:#}");
+            hdr = false;
+            self.output.apply_composition(ObsOutputComposition::new())?;
+            self.set_video(format, false)?;
+            started = self.start_output(limits, false);
+        }
+        let (encoder, rejected) = started?;
+        log::info!("Clips are in {}", if hdr { "HDR, like the screen" } else { "SDR" });
         if failed || rejected {
             // When a clip cannot be written, or when an encoder fails, OBS stops the buffer but
             // keeps its content, and would mix it with the new one. Only a normal stop empties it.
@@ -350,7 +369,19 @@ impl Recorder {
         if self.watch_picture {
             self.watch(true)?;
         }
-        Ok(encoder)
+        Ok(Started { encoder, hdr })
+    }
+
+    fn set_video(&mut self, format: Format, hdr: bool) -> Result<()> {
+        self.context.reset_video(video_info(&self.screen, format, hdr)).context("changing the video format")?;
+        // In HDR, ordinary programs keep the brightness they have on the screen. In SDR, their
+        // white stays white, and what is brighter is compressed.
+        let white = self.screen.hdr.map_or(system::DEFAULT_SDR_WHITE_NITS, |hdr| hdr.sdr_white_nits) as f32;
+        run_with_obs!(self.context.runtime(), (), move || {
+            // SAFETY: called on the OBS thread, once the video is set. These are plain numbers.
+            unsafe { sys::obs_set_video_levels(white, HDR_PEAK_NITS) }
+        })?;
+        Ok(())
     }
 
     /// Empties the buffer. Returns what was seen of the picture, when asked to watch it.
@@ -400,9 +431,12 @@ impl Recorder {
     }
 
     /// Keeps the first encoder that gives a picture. Also tells whether another one failed.
-    fn start_output(&self, limits: Limits) -> Result<(&'static Encoder, bool)> {
+    fn start_output(&self, limits: Limits, hdr: bool) -> Result<(&'static Encoder, bool)> {
         let mut rejected = false;
         for encoder in candidates(&self.screen.adapter_name, self.forced_codec) {
+            if hdr && !encoder.codec.suits_hdr() {
+                continue;
+            }
             match self.try_encoder(encoder, limits) {
                 Ok(true) => {
                     log::info!("Using {} ({}), the first that works on this PC", encoder.codec, encoder.id);
@@ -612,7 +646,13 @@ impl Saver {
     }
 }
 
-fn video_info(screen: &Screen, format: Format) -> ObsVideoInfo {
+/// HDR clips use PQ and 10 bits, as HDR10 does.
+fn video_info(screen: &Screen, format: Format, hdr: bool) -> ObsVideoInfo {
+    let (pixels, colors) = if hdr {
+        (ObsVideoFormat::P010, ObsColorspace::CS2100PQ)
+    } else {
+        (ObsVideoFormat::NV12, ObsColorspace::CS709)
+    };
     ObsVideoInfoBuilder::new()
         .adapter(screen.adapter_index)
         .fps_num(format.rate.frames)
@@ -621,8 +661,8 @@ fn video_info(screen: &Screen, format: Format) -> ObsVideoInfo {
         .base_height(screen.height)
         .output_width(format.width)
         .output_height(format.height)
-        .output_format(ObsVideoFormat::NV12)
-        .colorspace(ObsColorspace::CS709)
+        .output_format(pixels)
+        .colorspace(colors)
         .range(ObsVideoRange::Partial)
         .build()
 }

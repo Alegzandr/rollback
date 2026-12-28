@@ -12,9 +12,17 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, RECT},
+        Devices::Display::{
+            DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+            DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+            DISPLAYCONFIG_SDR_WHITE_LEVEL, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo,
+            GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+        },
+        Foundation::{CloseHandle, ERROR_SUCCESS, RECT},
         Graphics::{
-            Dxgi::{CreateDXGIFactory1, IDXGIFactory1},
+            Dxgi::{
+                Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020, CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput6,
+            },
             Gdi::{
                 DEVMODEW, ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE, ENUM_REGISTRY_SETTINGS,
                 EnumDisplaySettingsW, GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW,
@@ -41,8 +49,17 @@ use windows::{
             },
         },
     },
-    core::{BOOL, GUID, HSTRING, PCWSTR, PWSTR, w},
+    core::{BOOL, GUID, HSTRING, Interface, PCWSTR, PWSTR, w},
 };
+
+/// OBS's own, when Windows does not tell.
+pub const DEFAULT_SDR_WHITE_NITS: u32 = 300;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hdr {
+    /// Brightness of white in ordinary programs, which the user sets in Windows.
+    pub sdr_white_nits: u32,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Screen {
@@ -55,6 +72,8 @@ pub struct Screen {
     /// DXGI index of the GPU driving the screen, the same index OBS expects.
     pub adapter_index: u32,
     pub adapter_name: String,
+    /// `None` while Windows shows this screen in SDR.
+    pub hdr: Option<Hdr>,
 }
 
 /// A program, and what OBS needs to find its window.
@@ -141,10 +160,11 @@ pub fn primary_screen() -> Result<Screen> {
         .context("could not read the primary screen's display mode")?;
 
     let device = wide_to_string(&info.szDevice);
-    let (adapter_index, adapter_name) = adapter_for(&device)?.unwrap_or_else(|| {
+    let (adapter_index, adapter_name, is_hdr) = adapter_for(&device)?.unwrap_or_else(|| {
         log::warn!("No GPU reports {device}, using the first one");
-        (0, "unknown GPU".into())
+        (0, "unknown GPU".into(), false)
     });
+    let hdr = is_hdr.then(|| Hdr { sdr_white_nits: sdr_white_nits(&device).unwrap_or(DEFAULT_SDR_WHITE_NITS) });
     Ok(Screen {
         device,
         width: mode.dmPelsWidth,
@@ -152,6 +172,7 @@ pub fn primary_screen() -> Result<Screen> {
         refresh_hz: mode.dmDisplayFrequency,
         adapter_index,
         adapter_name,
+        hdr,
     })
 }
 
@@ -170,7 +191,8 @@ fn display_mode(name: &[u16], which: ENUM_DISPLAY_SETTINGS_MODE) -> Option<DEVMO
 }
 
 /// With two GPUs, DXGI duplication only works on the one driving the screen.
-fn adapter_for(device: &str) -> Result<Option<(u32, String)>> {
+/// Also tells whether Windows shows the screen in HDR.
+fn adapter_for(device: &str) -> Result<Option<(u32, String, bool)>> {
     // SAFETY: COM interfaces are reference-counted by the windows crate, no raw pointer is kept.
     unsafe {
         let factory: IDXGIFactory1 = CreateDXGIFactory1().context("DXGI unavailable")?;
@@ -179,12 +201,59 @@ fn adapter_for(device: &str) -> Result<Option<(u32, String)>> {
             for output_index in 0.. {
                 let Ok(output) = adapter.EnumOutputs(output_index) else { break };
                 if wide_to_string(&output.GetDesc()?.DeviceName) == device {
-                    return Ok(Some((index, wide_to_string(&adapter.GetDesc1()?.Description))));
+                    let color_space = output.cast::<IDXGIOutput6>().and_then(|output| output.GetDesc1());
+                    let hdr = color_space.is_ok_and(|d| d.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
+                    return Ok(Some((index, wide_to_string(&adapter.GetDesc1()?.Description), hdr)));
                 }
             }
         }
     }
     Ok(None)
+}
+
+fn sdr_white_nits(device: &str) -> Option<u32> {
+    let (mut path_count, mut mode_count) = (0, 0);
+    // SAFETY: the arrays are as long as Windows is told, and each request declares its own size
+    // and type in its header, as Windows requires.
+    unsafe {
+        let sizes = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count);
+        if sizes != ERROR_SUCCESS {
+            return None;
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
+        let (paths_out, modes_out) = (paths.as_mut_ptr(), modes.as_mut_ptr());
+        let found =
+            QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut path_count, paths_out, &mut mode_count, modes_out, None);
+        if found != ERROR_SUCCESS {
+            return None;
+        }
+        paths.iter().take(path_count as usize).find_map(|path| {
+            let mut name = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                    size: size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+                    adapterId: path.sourceInfo.adapterId,
+                    id: path.sourceInfo.id,
+                },
+                ..Default::default()
+            };
+            if DisplayConfigGetDeviceInfo(&mut name.header) != 0 || wide_to_string(&name.viewGdiDeviceName) != device {
+                return None;
+            }
+            let mut level = DISPLAYCONFIG_SDR_WHITE_LEVEL {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
+                    size: size_of::<DISPLAYCONFIG_SDR_WHITE_LEVEL>() as u32,
+                    adapterId: path.targetInfo.adapterId,
+                    id: path.targetInfo.id,
+                },
+                ..Default::default()
+            };
+            // In thousandths of 80 nits.
+            (DisplayConfigGetDeviceInfo(&mut level.header) == 0).then(|| level.SDRWhiteLevel * 80 / 1000)
+        })
+    }
 }
 
 /// The program in front. Only asks Windows for names: the program's memory is never opened.

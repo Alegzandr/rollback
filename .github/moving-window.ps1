@@ -7,6 +7,11 @@ $form.Text = "Moving window"
 $form.FormBorderStyle = "None"
 $form.WindowState = "Maximized"
 $form.TopMost = $true
+# White, to check how bright it comes out.
+$square = New-Object System.Windows.Forms.Panel
+$square.SetBounds(300, 300, 200, 200)
+$square.BackColor = [System.Drawing.Color]::White
+$form.Controls.Add($square)
 $script:step = 0
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 100

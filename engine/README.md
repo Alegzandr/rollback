@@ -2,7 +2,7 @@
 
 Windows executable that records the screen through OBS's library. It is being built in the order set by the engine brief at the root of the repository.
 
-**Current step: 4 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the default microphone in mono. Nothing touches the disk before that.
+**Current step: 5 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the default microphone in mono. Nothing touches the disk before that.
 
 ### Buffer
 
@@ -17,6 +17,10 @@ Windows executable that records the screen through OBS's library. It is being bu
 - The automatic frame rate is that of the screen, divided by the smallest whole number that brings it to 120 or less: 144 Hz gives 72, 165 Hz gives 82.5, 480 Hz gives 120.
 - When the encoder refuses more than 5% of the frames for 20 seconds, the frame rate goes down one step and the buffer starts again. The log says so.
 - The quality setting is the same for every codec, as in OBS. It is not tuned from measurements yet.
+
+### HDR
+
+When Windows shows the primary screen in HDR, clips are in HDR10 (PQ, BT.2020, 10 bits), and ordinary programs keep the brightness set in Windows. This takes AV1 or HEVC: with H.264 alone, OBS converts the picture to SDR, where white stays white. Turning HDR on or off starts the buffer again.
 
 ### Estimates
 

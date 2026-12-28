@@ -11,6 +11,7 @@ For tests:
   --run-for SECONDS   quit after this long
   --watch-picture     report a black or frozen picture, which slows the capture down
   --assume-exclusive  treat any fullscreen program as an exclusive game
+  --assume-hdr        record as if the screen were in HDR
   --codec NAME        only use av1, hevc or h264";
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -18,6 +19,7 @@ pub struct Args {
     pub run_for: Option<u64>,
     pub watch_picture: bool,
     pub assume_exclusive: bool,
+    pub assume_hdr: bool,
     pub codec: Option<Codec>,
 }
 
@@ -33,6 +35,7 @@ impl Args {
                 }
                 "--watch-picture" => args.watch_picture = true,
                 "--assume-exclusive" => args.assume_exclusive = true,
+                "--assume-hdr" => args.assume_hdr = true,
                 "--codec" => args.codec = Some(raw.next().ok_or("--codec needs a value")?.parse()?),
                 "--help" | "-h" => return Ok(None),
                 other => return Err(format!("unknown option: {other}")),

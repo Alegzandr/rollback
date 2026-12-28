@@ -38,6 +38,9 @@ impl RateReason {
 pub struct Status {
     pub recording: bool,
     pub encoder: &'static Encoder,
+    /// Whether clips are in HDR. They keep the white level found in `screen.hdr`, which a
+    /// conversion to SDR needs.
+    pub hdr: bool,
     pub screen: Screen,
     pub format: Format,
     pub rate_reason: RateReason,

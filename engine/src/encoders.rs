@@ -20,6 +20,11 @@ impl Codec {
         }
     }
 
+    /// HDR needs 10 bits per color. In H.264, few GPUs and players can.
+    pub fn suits_hdr(self) -> bool {
+        self != Self::H264
+    }
+
     /// Four letters read by players from the MP4, when FFmpeg's own choice does not suit them all:
     /// Apple's only open HEVC under this one.
     pub fn mp4_tag(self) -> Option<[u8; 4]> {
