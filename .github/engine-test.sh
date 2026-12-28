@@ -32,7 +32,10 @@ frames() {
 
 # check FILE SIZE RATE: the format, both sound tracks, and a picture that reaches the top edge.
 check() {
-  echo "== $1, $(frames "$1") frames"
+  # FFmpeg does not find accents under the Unix form of a path.
+  cp "$1" checked.mp4
+  echo "== $1, $(frames checked.mp4) frames"
+  set -- checked.mp4 "$2" "$3"
   ffprobe -v error -show_entries stream=codec_name,width,height,duration -of default=nw=1 "$1"
   test "$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$1" | tr -d '\r')" = "$2"
   test "$(ffprobe -v error -select_streams v -show_entries stream=avg_frame_rate -of csv=p=0 "$1" | tr -d '\r')" = "$3"
@@ -128,11 +131,15 @@ case "$1" in
     echo "Frames left in the cut clip: $(frames "$cut")"
     ffmpeg -v error -i "$cut" -f null -
     test "$(frames "$cut")" -gt 60
-    # The buffer went on: the next clip is complete.
+    # OBS stops the buffer when a write fails. It starts again, without the old pictures.
+    wait_for "starting it again" 1
+    sleep 6
     press_f8
     wait_for "Saved" 1
-    ffmpeg -v error -i "$(newest "")" -f null -
-    test "$(frames "$(newest "")")" -gt "$(frames "$cut")"
+    errors=$(ffmpeg -v error -i "$(newest "")" -f null - 2>&1)
+    echo "$(frames "$(newest "")") frames in the next clip. $errors"
+    test -z "$errors"
+    test "$(frames "$(newest "")")" -lt 900
     wait "$running"
     taskkill //f //im powershell.exe > /dev/null
     # Too big to keep.
@@ -142,6 +149,11 @@ case "$1" in
   administrator)
     settings 'clip_seconds = 15'
     # This runner is an administrator. The engine starts with the rights of a normal user.
+    runas //trustlevel:0x20000 "cmd /c whoami /groups > C:\\level.txt"
+    sleep 3
+    grep -a "Mandatory Level" /c/level.txt
+    grep -aq "Medium Mandatory Level" /c/level.txt
+    whoami //groups | grep "High Mandatory Level"
     runas //trustlevel:0x20000 "$(cygpath -w "$PWD/package/Rollback.exe") --run-for 30"
     wait_for "Press F8" 1
     "$game" 20 &

@@ -333,6 +333,7 @@ impl Recorder {
 
     /// Empties the buffer and starts it again, possibly in another format.
     pub fn start_buffer(&mut self, screen: &Screen, format: Format, limits: Limits) -> Result<()> {
+        let failed = self.encoder.is_some() && !self.is_buffering()?;
         self.stop_buffer()?;
         self.context.reset_video(video_info(screen, format)).context("changing the video format")?;
         self.screen = screen.clone();
@@ -341,7 +342,13 @@ impl Recorder {
         }
         fill_desktop(&self.monitor, screen)?;
 
-        let encoder = self.start_output(limits)?;
+        let mut encoder = self.start_output(limits)?;
+        if failed {
+            // When a clip cannot be written, OBS stops the buffer but keeps its content, and would
+            // mix it with the new one. Only a normal stop empties it.
+            self.output.stop().context("emptying the buffer")?;
+            encoder = self.start_output(limits)?;
+        }
         self.encoder = Some(encoder);
         self.counted = self.total_frames()?;
         if self.watch_picture {
