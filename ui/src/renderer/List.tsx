@@ -7,7 +7,7 @@ import { openClip } from './open.ts';
 import { call, go, useStore } from './store.ts';
 import { appName, t } from './text.ts';
 import { Thumbnail } from './Thumbnail.tsx';
-import { dayTitle } from './Timeline.tsx';
+import { dayLine } from './Timeline.tsx';
 import { MARGIN, useScroll } from './useScroll.ts';
 
 const ROW = 48;
@@ -113,14 +113,14 @@ export function ClipList({ days, clips }: { days: Day[]; clips: Clip[] }) {
           <span>{t.status}</span>
         </div>
         <div className="scroll" ref={ref}>
-          <h3 className="pinned">{dayLine(pinned)}</h3>
+          <h3 className="pinned">{dayLine(pinned.time)}</h3>
           <div style={{ height: height - DAY, position: 'relative' }}>
             {lines.slice(first, last).map((line) =>
               line.clip ? (
                 <ClipLine key={line.clip.id} clip={line.clip} top={line.top - DAY} selected={line.clip === current} />
               ) : (
                 <h3 key={`day-${line.day.time}`} style={{ top: line.top - DAY, height: DAY }}>
-                  {dayLine(line.day)}
+                  {dayLine(line.day.time)}
                 </h3>
               ),
             )}
@@ -131,8 +131,6 @@ export function ClipList({ days, clips }: { days: Day[]; clips: Clip[] }) {
     </main>
   );
 }
-
-const dayLine = (day: Day) => dayTitle(day.time).filter(Boolean).join(' ');
 
 function ClipLine({ clip, top, selected }: { clip: Clip; top: number; selected: boolean }) {
   return (

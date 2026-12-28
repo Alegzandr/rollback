@@ -12,9 +12,9 @@ const CARD = 160;
 /** Name of the day, then the paddings around the row. */
 const LABEL = 104;
 const PADDING = 16;
-/** Room needed for the time alone, then for a badge or a name next to it. */
-const TIME_ROOM = 40;
-const BADGE_ROOM = 112;
+/** Room needed for the time alone ("23:42" or "11:42 PM"), then for a badge next to it. */
+const TIME_ROOM = clock(0).length > 5 ? 60 : 40;
+const BADGE_ROOM = TIME_ROOM + 72;
 
 export function Timeline({ days, clips }: { days: Day[]; clips: Clip[] }) {
   const [ref, viewport] = useScroll();
@@ -120,8 +120,17 @@ function Card({ clip, left, room }: { clip: Clip; left: number; room: number }) 
 export function dayTitle(time: number): [string, string] {
   const near = nearDay(time);
   if (near) return [t[near], ''];
-  const name = t.dayName(time);
-  const now = new Date();
-  const sameYear = new Date(time).getFullYear() === now.getFullYear();
-  return [name.charAt(0).toUpperCase() + name.slice(1), date(time, { month: 'long', year: sameYear ? undefined : 'numeric' })];
+  const title = `${date(time, { weekday: 'long' })} ${new Date(time).getDate()}`;
+  return [capital(title), date(time, { month: 'long', year: yearOf(time) })];
 }
+
+/** "Today", or "Saturday, December 26". */
+export function dayLine(time: number): string {
+  const near = nearDay(time);
+  if (near) return t[near];
+  return capital(date(time, { weekday: 'long', day: 'numeric', month: 'long', year: yearOf(time) }));
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** Only said when it is not this one. */
+const yearOf = (time: number) => (new Date(time).getFullYear() === new Date().getFullYear() ? undefined : 'numeric');

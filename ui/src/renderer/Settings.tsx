@@ -5,6 +5,7 @@ import { gigabytes, rate, size } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { shortcutOf } from './keys.ts';
 import { call, Refused, useStore } from './store.ts';
+import { Range } from './Range.tsx';
 import { t } from './text.ts';
 
 const GB = 1024 ** 3;
@@ -178,15 +179,13 @@ function LengthRow({ snapshot, write, problem }: SettingProps) {
       help={t.clipLengthHelp(status.neededBytes * part, status.clipBytes * part, status.maxSeconds)}
       failed={problem}
     >
-      <input
+      <Range
         id={id}
-        type="range"
-        min={0}
         max={steps.length - 1}
         value={steps.indexOf(length)}
         aria-valuetext={t.clipLength(length)}
-        onChange={(event) => {
-          const seconds = steps[event.target.valueAsNumber]!;
+        onValue={(value) => {
+          const seconds = steps[value]!;
           setLength(seconds);
           write({ key: 'clipSeconds', value: seconds });
         }}
@@ -270,15 +269,13 @@ function SpaceRow({ snapshot, write, problem }: SettingProps) {
       help={(automatic ? t.maxSpaceWhy(limit) : '') + t.maxSpaceHelp(count, settings.clipSeconds)}
       failed={problem}
     >
-      <input
+      <Range
         id={id}
-        type="range"
-        min={0}
         max={steps.length - 1}
         value={steps.indexOf(limit)}
         aria-valuetext={gigabytes(limit)}
-        onChange={(event) => {
-          const bytes = steps[event.target.valueAsNumber]!;
+        onValue={(value) => {
+          const bytes = steps[value]!;
           setLimit(bytes);
           write({ key: 'maxSpace', value: bytes });
         }}

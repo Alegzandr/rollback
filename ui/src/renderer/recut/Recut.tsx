@@ -302,7 +302,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
         i: () => latest.current.start(),
         o: () => latest.current.end(),
         Escape: onLeave,
-      }[event.key];
+      }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
       if (!run) return;
       event.preventDefault();
       run();
