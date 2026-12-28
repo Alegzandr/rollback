@@ -6,7 +6,7 @@ Display name: Rollback. Repository, package and executable name: `rollback-clips
 
 A Windows executable in Rust, with no interface, that always keeps the last few minutes of the screen in memory. A keyboard shortcut saves them to a file.
 
-It must work on the desktop and in any game, from the first launch, with no scene to set up and without OBS installed. Everything is automatic. Only choices that are useful to a player can be changed. Technical choices, such as the codec, are made by Rollback and are not offered as settings.
+It must work on the desktop and in any game, from the first launch, with no scene to set up and without OBS installed. Everything is automatic. Only choices that are useful to a player can be changed. Technical choices, such as the codec and HDR, are made by Rollback and are not offered as settings.
 
 This step is there to validate the capture and how light it is. Nothing else.
 
@@ -33,9 +33,8 @@ One `config.toml` file, created with the default values and reloaded live. The f
 | Clip length | 5 min | From 15 s to the maximum the RAM allows |
 | Resolution | Native | Any lower resolution |
 | Frames per second | Auto | Any value up to the screen refresh rate |
-| HDR | Auto | Always SDR |
 
-For each "Auto" value and for the codec, log what was chosen and why.
+For the frame rate, the codec and HDR, log what was chosen and why.
 
 ## Behavior
 
@@ -47,7 +46,7 @@ For each "Auto" value and for the codec, log what was chosen and why.
 - In "Auto", take the largest whole divisor of the screen refresh rate that does not exceed 120. Examples: 60 Hz gives 60, 144 Hz gives 72, 240 and 480 Hz give 120.
 
 ### HDR
-- If HDR is on in Windows and the encoder supports 10-bit, record in HDR10 with the right metadata.
+- Always automatic, with no setting. If HDR is on in Windows and the encoder supports 10-bit, record in HDR10 with the right metadata.
 - H.264 and CPU encoding: always SDR, with a proper color conversion.
 - The HDR file is never modified. Conversion to SDR will happen on demand, in a later step. Check now that an HDR clip converts correctly with FFmpeg.
 - If HDR is turned on or off along the way, restart the buffer in the right format.
