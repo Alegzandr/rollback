@@ -15,6 +15,14 @@ Get-ChildItem $folder -Filter *.cat | ForEach-Object {
 }
 $trusted.Close()
 Start-Service audiosrv
+# Without this permission, Windows gives silence to the programs that record a microphone.
+foreach ($root in "HKLM:", "HKCU:") {
+    foreach ($key in "microphone", "microphone\NonPackaged") {
+        $path = "$root\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$key"
+        if (-not (Test-Path $path)) { [void](New-Item $path -Force) }
+        Set-ItemProperty $path Value Allow
+    }
+}
 $setup = Start-Process "$folder\VBCABLE_Setup_x64.exe" -ArgumentList "-i", "-h" -PassThru
 if (-not $setup.WaitForExit(90000)) { throw "the installation does not end" }
 Start-Sleep 5

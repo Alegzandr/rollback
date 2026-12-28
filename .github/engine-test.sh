@@ -150,7 +150,11 @@ case "$1" in
     sleep 6
     press_f8
     wait_for "Saved" 2
-    python "$github/check-sound.py" "$(newest "")"
+    if ! python "$github/check-sound.py" "$(newest "")"; then
+      grep -E "Sound output|Microphone|PC sound" "$log"
+      grep -i wasapi "$data/logs/obs.log"
+      exit 1
+    fi
 
     # Another output, where nothing plays, and a microphone that is not there.
     other="$(grep "Sound output: CABLE In 16 Ch" "$log" | cut -d "'" -f 2)"

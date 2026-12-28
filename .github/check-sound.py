@@ -44,15 +44,17 @@ game = levels(pc, GAME)
 usual = sorted(game)[len(game) // 2]
 own_pc = max(max(levels(pc, hertz)) for hertz in ROLLBACK)
 own_microphone = max(max(levels(microphone, hertz)) for hertz in ROLLBACK)
-print(f"game {usual:.4f}, at least {min(game):.4f}; Rollback {own_pc:.5f} on the PC track, {own_microphone:.4f} played")
+print(f"PC track: game {usual:.4f}, at least {min(game):.4f}, Rollback {own_pc:.4f}")
+print(f"microphone: game {max(levels(microphone, GAME)):.4f}, Rollback {own_microphone:.4f}")
 
 problems = []
 if usual < 0.01:
     problems.append("the game is not heard")
 if min(game) < usual / 3:
     problems.append("the game's sound has a gap")
-if own_microphone < 0.01:
+if own_microphone < 0.05:
     problems.append("Rollback played nothing, which proves nothing")
-if own_pc > own_microphone / 50:
+# The seam between the two captures spreads a little of the game over every note.
+if own_pc > own_microphone / 10:
     problems.append("Rollback's own sound is in the clip")
 sys.exit("; ".join(problems))
