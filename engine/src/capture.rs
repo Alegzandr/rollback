@@ -1,14 +1,25 @@
 //! The only module that touches libobs, so that it can be replaced.
 
-use std::{path::Path, thread, time::Duration};
+use std::{
+    any::Any,
+    ffi::c_void,
+    path::Path,
+    ptr, slice,
+    sync::{Mutex, PoisonError},
+    thread,
+    time::Duration,
+};
 
 use anyhow::{Context, Result, anyhow};
 use libobs_bootstrapper::{ObsBootstrapper, ObsBootstrapperOptions, ObsBootstrapperResult};
-use libobs_simple::sources::windows::{MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod};
+use libobs_simple::sources::windows::{
+    MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod, ObsWindowCaptureMethod, ObsWindowPriority,
+    WindowCaptureSourceBuilder,
+};
 use libobs_wrapper::{
     context::ObsContext,
     data::{
-        ObsDataSetters, ObsObjectUpdater,
+        ObsDataSetters,
         audio::{AudioEncoderSlot, AudioMixIndex, ObsAudioInfo},
         output::ObsOutputPipeline,
         video::ObsVideoInfoBuilder,
@@ -16,24 +27,36 @@ use libobs_wrapper::{
     enums::{ObsColorspace, ObsSamplesPerSecond, ObsSpeakerLayout, ObsVideoFormat, ObsVideoRange},
     logger::FileLogger,
     run_with_obs,
-    scenes::{ObsSceneItemRef, ObsSceneRef},
+    scenes::ObsSceneRef,
     sources::ObsSourceBuilder,
     sys,
     utils::{ObsPath, StartupInfo},
 };
 
-use crate::system::Screen;
+use crate::{
+    picture::{Picture, Watcher},
+    system::{self, Screen},
+};
 
 /// Fixed for now. Picking a rate from the screen comes at step 4.
 const FPS: u32 = 60;
 
 /// Time for the first frame to arrive after switching methods.
-const WARM_UP: Duration = Duration::from_secs(1);
+const WARM_UP: Duration = Duration::from_secs(2);
+
+/// Fed by OBS while recording. OBS only runs once per process, so one is enough.
+static WATCHER: Mutex<Watcher> = Mutex::new(Watcher::new());
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
+    /// The whole screen, through desktop duplication.
     Dxgi,
+    /// The whole screen, through Windows Graphics Capture.
     Wgc,
+    /// Only the foreground window, through Windows Graphics Capture. Nothing is injected.
+    Window,
+    /// Only the foreground window, copied the old way (BitBlt). Nothing is injected.
+    Bitblt,
 }
 
 impl Method {
@@ -41,13 +64,8 @@ impl Method {
         match self {
             Self::Dxgi => "dxgi",
             Self::Wgc => "wgc",
-        }
-    }
-
-    fn obs(self) -> ObsDisplayCaptureMethod {
-        match self {
-            Self::Dxgi => ObsDisplayCaptureMethod::MethodDXGI,
-            Self::Wgc => ObsDisplayCaptureMethod::MethodWgc,
+            Self::Window => "window",
+            Self::Bitblt => "bitblt",
         }
     }
 }
@@ -78,6 +96,7 @@ pub struct Report {
     pub lagged: u32,
     /// Frames the encoder did not take in time.
     pub skipped: u32,
+    pub picture: Picture,
 }
 
 /// Downloads OBS next to the executable if missing. Call before any other use of OBS.
@@ -92,15 +111,21 @@ pub fn install_obs() -> Result<()> {
     Ok(())
 }
 
-pub struct Recorder {
-    // Order matters: the source and scene are dropped before the context.
-    item: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
+/// Keeps a scene and its only source alive.
+struct Shown {
+    _item: Box<dyn Any>,
     _scene: ObsSceneRef,
+}
+
+pub struct Recorder {
+    // Order matters: what is shown is dropped before the context.
+    shown: Option<Shown>,
+    screen: Screen,
     context: ObsContext,
 }
 
 impl Recorder {
-    pub fn start(screen: &Screen, method: Method, log_dir: &Path, config_dir: &Path) -> Result<Self> {
+    pub fn start(screen: Screen, log_dir: &Path, config_dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(config_dir).with_context(|| format!("creating {}", config_dir.display()))?;
 
         let video = ObsVideoInfoBuilder::new()
@@ -117,7 +142,7 @@ impl Recorder {
             .build();
         let audio = ObsAudioInfo::new(ObsSamplesPerSecond::F48000, ObsSpeakerLayout::Stereo, 960, false);
 
-        let mut context = StartupInfo::new()
+        let context = StartupInfo::new()
             .set_video_info(video)
             .set_audio_info(audio)
             .set_module_config_path(obs_path(config_dir)?)
@@ -125,29 +150,65 @@ impl Recorder {
             .start()
             .context("starting OBS")?;
 
-        let mut scene = context.scene("screen", Some(0))?;
-        let item = context
-            .source_builder::<MonitorCaptureSourceBuilder, _>("primary_screen")?
-            .set_monitor_id_raw(screen.device.as_str())
-            .set_capture_cursor(true)
-            .set_capture_method(method.obs())
-            .add_to_scene(&mut scene)
-            .context("capturing the screen")?;
-
-        Ok(Self { item, _scene: scene, context })
+        Ok(Self { shown: None, screen, context })
     }
 
+    /// Shows a new scene, which makes OBS shut down the capture of the previous one.
     pub fn use_method(&mut self, method: Method) -> Result<()> {
-        self.item.inner_source_mut().create_updater()?.set_capture_method(method.obs())?.update()?;
+        let mut scene = self.context.scene(method.name(), Some(0))?;
+        let item: Box<dyn Any> = match method {
+            Method::Dxgi => Box::new(self.add_screen(&mut scene, ObsDisplayCaptureMethod::MethodDXGI)?),
+            Method::Wgc => Box::new(self.add_screen(&mut scene, ObsDisplayCaptureMethod::MethodWgc)?),
+            Method::Window => Box::new(self.add_foreground_window(&mut scene, ObsWindowCaptureMethod::MethodWgc)?),
+            Method::Bitblt => Box::new(self.add_foreground_window(&mut scene, ObsWindowCaptureMethod::MethodBitBlt)?),
+        };
+        self.shown = Some(Shown { _item: item, _scene: scene });
         thread::sleep(WARM_UP);
         Ok(())
     }
 
+    fn add_screen(&self, scene: &mut ObsSceneRef, method: ObsDisplayCaptureMethod) -> Result<impl Any + use<>> {
+        self.context
+            .source_builder::<MonitorCaptureSourceBuilder, _>("primary_screen")?
+            .set_monitor_id_raw(self.screen.device.as_str())
+            .set_capture_cursor(true)
+            .set_capture_method(method)
+            .add_to_scene(scene)
+            .context("capturing the screen")
+    }
+
+    fn add_foreground_window(
+        &self,
+        scene: &mut ObsSceneRef,
+        method: ObsWindowCaptureMethod,
+    ) -> Result<impl Any + use<>> {
+        let window = system::foreground_window()?;
+        log::info!(
+            "Foreground window: {}, {}x{}, class {}",
+            window.executable,
+            window.width,
+            window.height,
+            window.class
+        );
+        let id = [&window.title, &window.class, &window.executable].map(|part| encode_window_part(part)).join(":");
+        self.context
+            .source_builder::<WindowCaptureSourceBuilder, _>("foreground_window")?
+            .set_window_raw(id)
+            .set_priority(ObsWindowPriority::Class)
+            .set_cursor(true)
+            .set_client_area(false)
+            .set_capture_method(method)
+            .add_to_scene(scene)
+            .context("capturing the foreground window")
+    }
+
     pub fn record(&self, path: &Path, duration: Duration) -> Result<Report> {
         let (output, encoder) = self.start_output(path)?;
+        self.watch(true)?;
         let before = self.frame_counts()?;
         thread::sleep(duration);
         let after = self.frame_counts()?;
+        self.watch(false)?;
         output.stop().context("stopping the recording")?;
 
         Ok(Report {
@@ -155,6 +216,7 @@ impl Recorder {
             rendered: after.0.saturating_sub(before.0),
             lagged: after.1.saturating_sub(before.1),
             skipped: after.2.saturating_sub(before.2),
+            picture: WATCHER.lock().unwrap_or_else(PoisonError::into_inner).take(),
         })
     }
 
@@ -203,6 +265,24 @@ impl Recorder {
         Ok(Some(output))
     }
 
+    /// Has OBS hand every frame to `see_frame`. This copies each frame back from the GPU:
+    /// fine for a test, to be measured or replaced before the replay buffer keeps it on.
+    fn watch(&self, on: bool) -> Result<()> {
+        let runtime = self.context.runtime().clone();
+        run_with_obs!(runtime, (), move || {
+            // SAFETY: called on the OBS thread, while the context is alive. The callback is a
+            // plain function without a parameter, and OBS never calls it again once removed.
+            unsafe {
+                if on {
+                    sys::obs_add_raw_video_callback2(ptr::null(), 1, Some(see_frame), ptr::null_mut());
+                } else {
+                    sys::obs_remove_raw_video_callback(Some(see_frame), ptr::null_mut());
+                }
+            }
+        })?;
+        Ok(())
+    }
+
     /// Frames rendered, late, then skipped by the encoder, since OBS started.
     fn frame_counts(&self) -> Result<(u32, u32, u32)> {
         let runtime = self.context.runtime().clone();
@@ -217,6 +297,27 @@ impl Recorder {
             }
         })?)
     }
+}
+
+/// Called by OBS on its video thread, with frames in the NV12 output format.
+unsafe extern "C" fn see_frame(_: *mut c_void, frame: *mut sys::video_data) {
+    // SAFETY: OBS passes a valid frame, whose first plane is the brightness, in rows of
+    // linesize[0] bytes, and the video output exists as long as it sends frames.
+    let (luma, stride, width, height) = unsafe {
+        let video = sys::obs_get_video();
+        let (width, height) = (sys::video_output_get_width(video), sys::video_output_get_height(video));
+        let (data, stride) = ((*frame).data[0], (*frame).linesize[0] as usize);
+        if data.is_null() {
+            return;
+        }
+        (slice::from_raw_parts(data, stride * height as usize), stride, width as usize, height as usize)
+    };
+    WATCHER.lock().unwrap_or_else(PoisonError::into_inner).see(luma, stride, width, height);
+}
+
+/// OBS separates the parts of a window identifier with colons.
+fn encode_window_part(text: &str) -> String {
+    text.replace('#', "#22").replace(':', "#3A")
 }
 
 /// OBS only accepts UTF-8 paths.

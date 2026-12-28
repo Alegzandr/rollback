@@ -5,10 +5,12 @@ use crate::capture::Method;
 pub const USAGE: &str = "\
 Rollback [options]
 
-  --method dxgi|wgc|both   capture method (default: both)
-  --duration SECONDS       length of each file (default: 10)
-  --delay SECONDS          wait before starting (default: 5)
-  --help                   show this help";
+  --method NAME       dxgi, wgc, window, bitblt or all (default: all)
+  --duration SECONDS  length of each file (default: 10)
+  --delay SECONDS     wait before starting (default: 5)
+  --help              show this help";
+
+const ALL: [Method; 4] = [Method::Dxgi, Method::Wgc, Method::Window, Method::Bitblt];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Args {
@@ -21,7 +23,7 @@ pub struct Args {
 impl Args {
     /// `Ok(None)`: help was requested.
     pub fn parse(mut raw: impl Iterator<Item = String>) -> Result<Option<Self>, String> {
-        let mut args = Self { methods: vec![Method::Dxgi, Method::Wgc], duration: 10, delay: 5 };
+        let mut args = Self { methods: ALL.to_vec(), duration: 10, delay: 5 };
         while let Some(option) = raw.next() {
             let mut value = || raw.next().ok_or_else(|| format!("{option} needs a value"));
             match option.as_str() {
@@ -29,7 +31,9 @@ impl Args {
                     args.methods = match value()?.as_str() {
                         "dxgi" => vec![Method::Dxgi],
                         "wgc" => vec![Method::Wgc],
-                        "both" => vec![Method::Dxgi, Method::Wgc],
+                        "window" => vec![Method::Window],
+                        "bitblt" => vec![Method::Bitblt],
+                        "all" => ALL.to_vec(),
                         other => return Err(format!("unknown method: {other}")),
                     }
                 }
@@ -61,9 +65,9 @@ mod tests {
     }
 
     #[test]
-    fn defaults_test_both_methods() {
+    fn defaults_test_every_method() {
         let args = parse(&[]).unwrap().unwrap();
-        assert_eq!(args, Args { methods: vec![Method::Dxgi, Method::Wgc], duration: 10, delay: 5 });
+        assert_eq!(args, Args { methods: ALL.to_vec(), duration: 10, delay: 5 });
     }
 
     #[test]

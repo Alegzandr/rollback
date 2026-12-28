@@ -48,13 +48,19 @@ jobs:
       - name: Record the runner's screen
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
-      - name: Check that OBS used both capture methods
+        run: |
+          # Something to find in the foreground.
+          notepad &
+          sleep 3
+          ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
+      - name: Check that OBS used every capture method
         run: |
           log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/obs.log"
-          grep -iE "error|warning|method:|adapter|D3D11" "$log" || true
+          grep -iE "error|warning|method|adapter|D3D11" "$log" || true
           grep -q "method: DXGI" "$log"
           grep -q "method: WGC" "$log"
+          grep -q "method chosen: WGC" "$log"
+          grep -q "method chosen: BitBlt" "$log"
       - name: Check the recordings
         run: |
           choco install ffmpeg -y --no-progress > /dev/null
@@ -70,7 +76,7 @@ jobs:
             echo "brightness=$brightness"
             test "$brightness" -gt 20
           done
-          test "$count" -eq 2
+          test "$count" -eq 4
       - uses: actions/upload-artifact@v4
         if: always()
         with:

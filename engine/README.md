@@ -2,7 +2,7 @@
 
 Windows executable that records the screen through OBS's library. It is being built in the order set by the engine brief at the root of the repository.
 
-**Current step: 1 of 7.** It records the primary screen to MP4 for 10 seconds, once with DXGI and once with Windows Graphics Capture (WGC). There is no sound, buffer or shortcut yet.
+**Current step: 1 of 7.** It records the primary screen to MP4 for 10 seconds with each capture method: the screen through DXGI, the screen through Windows Graphics Capture (WGC), then only the foreground window through WGC and through BitBlt. A black or frozen picture is reported in `engine.log`. There is no sound, buffer or shortcut yet.
 
 ## Run
 
@@ -28,7 +28,8 @@ Any other system can still run `cargo clippy`, without linking.
 | File | Role |
 |---|---|
 | `src/capture.rs` | The only module that touches libobs |
-| `src/system.rs` | Windows calls: screen, folders, sounds |
+| `src/picture.rs` | Notices a black or frozen picture |
+| `src/system.rs` | Windows calls: screen, foreground window, folders, sounds |
 | `src/args.rs` | Temporary command line options, until `config.toml` |
 
 ## Licence
