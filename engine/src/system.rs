@@ -19,14 +19,19 @@ use windows::{
                 MONITORINFOEXW, MonitorFromPoint,
             },
         },
-        System::{Com::CoTaskMemFree, Console::GetConsoleProcessList, Diagnostics::Debug::MessageBeep},
+        System::{
+            Com::CoTaskMemFree,
+            Console::GetConsoleProcessList,
+            Diagnostics::Debug::MessageBeep,
+            Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
+        },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
             Shell::{FOLDERID_LocalAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
-            WindowsAndMessaging::{MB_ICONASTERISK, MB_ICONHAND, MB_OK},
+            WindowsAndMessaging::{GetSystemMetrics, MB_ICONASTERISK, MB_ICONHAND, MB_OK, SM_CMONITORS},
         },
     },
-    core::{GUID, PCWSTR},
+    core::{GUID, PCWSTR, w},
 };
 
 pub struct Screen {
@@ -215,6 +220,30 @@ pub fn scaling_for(device: &str) -> Result<Scaling> {
         }
     }
     bail!("{device} is not an active display path")
+}
+
+pub fn monitor_count() -> i32 {
+    // SAFETY: no pointer involved.
+    unsafe { GetSystemMetrics(SM_CMONITORS) }
+}
+
+/// Windows changed how it shows fullscreen games in build 26100 (24H2).
+pub fn windows_build() -> String {
+    let mut build = [0u16; 16];
+    let mut size = size_of_val(&build) as u32;
+    // SAFETY: the buffer is local and passed with its size in bytes.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"),
+            w!("CurrentBuildNumber"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(build.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    if status.is_ok() { wide_to_string(&build) } else { "unknown".into() }
 }
 
 fn wide_to_string(wide: &[u16]) -> String {

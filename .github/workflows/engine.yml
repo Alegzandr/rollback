@@ -48,13 +48,38 @@ jobs:
       - name: Record the runner's screen
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
-      - name: Check that OBS used both capture methods
+        run: |
+          # Something moving, to tell a working capture from a frozen one.
+          powershell -NoProfile -File ../.github/moving-window.ps1 &
+          sleep 5
+          ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
+      - name: Check that OBS used every capture method
         run: |
           log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/obs.log"
-          grep -iE "error|warning|method:|adapter|D3D11" "$log" || true
+          grep -iE "error|warning|method|adapter|D3D11" "$log" || true
           grep -q "method: DXGI" "$log"
           grep -q "method: WGC" "$log"
+      - name: Check that the OBS files are the signed originals
+        shell: pwsh
+        run: |
+          $hook = "package/data/obs-plugins/win-capture"
+          $signatures = Get-Item package/obs.dll, $hook/graphics-hook*.dll, $hook/inject-helper*.exe |
+            Get-AuthenticodeSignature
+          $signatures | Format-List Path, Status, @{ n = "Signer"; e = { $_.SignerCertificate.Subject } }
+          if ($signatures.Count -ne 5 -or ($signatures.Status -ne "Valid")) { exit 1 }
+      # OBS Studio registers its hook as a Vulkan layer, which every Vulkan game then loads.
+      - name: Check that no game hook was registered
+        run: |
+          for root in HKCU HKLM; do
+            for view in 32 64; do
+              ! reg query "$root\\SOFTWARE\\Khronos\\Vulkan\\ImplicitLayers" "//reg:$view" 2> /dev/null | grep -i obs || exit 1
+            done
+          done
+          test ! -e "$(cygpath "$PROGRAMDATA")/obs-studio-hook"
+      - name: Check that the engine saw the picture move
+        run: |
+          log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/engine.log"
+          ! grep -E "black picture|frozen picture|no frame" "$log"
       - name: Check the recordings
         run: |
           choco install ffmpeg -y --no-progress > /dev/null
@@ -69,6 +94,8 @@ jobs:
               -vf signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=- -f null - | sed -n 's/.*YAVG=\([0-9]*\).*/\1/p' | tail -n 1)
             echo "brightness=$brightness"
             test "$brightness" -gt 20
+            # The runner has no sound card: both tracks must be there anyway.
+            test "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$file" | wc -l)" -eq 2
           done
           test "$count" -eq 2
       - uses: actions/upload-artifact@v4
