@@ -63,6 +63,10 @@ Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Fl
 
 Clips go to `Videos\Rollback`, or to the folder of the settings. If that one cannot be used, the default folder takes over. The rest is in `%LOCALAPPDATA%\Rollback`: `config.toml` for the settings, applied as soon as the file is saved, and `logs`, with `engine.log` and `obs.log`.
 
+## Measure
+
+`measure.ps1` compares a game's frames per second and latency with and without Rollback, three runs each, through [PresentMon](https://github.com/GameTechDev/PresentMon/releases). It also gives Rollback's own CPU and memory. The results go to `RESULTS.md` at the root of the repository.
+
 ## Build
 
 Requires Rust and the Visual Studio C++ build tools on Windows.
