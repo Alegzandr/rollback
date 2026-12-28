@@ -130,7 +130,8 @@ const budget = (measure, value, unit, limit) => rows.push({ measure, value, unit
 const services = () => spawn(standalone, [path.join(folder, 'data'), clips, pipe], { env, stdio: ['pipe', 'ignore', 'inherit'] });
 
 async function idle(measure, limit) {
-  await sleep(2000);
+  // Chromium still tidies up for a few seconds after a launch.
+  await sleep(6000);
   const before = usage();
   const from = Date.now();
   await sleep(8000);
