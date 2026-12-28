@@ -22,6 +22,7 @@ use windows::{
             Gdi::{CDS_FULLSCREEN, ChangeDisplaySettingsW, DEVMODEW, DM_PELSHEIGHT, DM_PELSWIDTH},
         },
         System::Threading::{ProcessSignaturePolicy, SetProcessMitigationPolicy},
+        UI::Input::KeyboardAndMouse::{KEYBD_EVENT_FLAGS, keybd_event},
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DispatchMessageW, GetSystemMetrics, MSG, PM_REMOVE, PeekMessageW,
             RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, SetWindowDisplayAffinity,
@@ -78,6 +79,8 @@ fn main() -> Result<()> {
         if std::env::var_os("HIDE").is_some() {
             SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE)?;
         }
+        // Windows only lets the program with the last input come to the front. This key is none.
+        keybd_event(0, 0, KEYBD_EVENT_FLAGS(0), 0);
         let _ = SetForegroundWindow(window);
 
         let description = DXGI_SWAP_CHAIN_DESC {
