@@ -16,7 +16,11 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 - **Gallery, List view**: to find older clips. List by day with length, size and status, shortcuts by month, preview on the right.
 - The last view chosen is remembered. "Kept" is an entry in the sidebar and filters both views.
 - **Re-cut**: a single timeline, F8 on the right, more and more precise as it gets closer to F8. Suggested selection: the last 30 seconds. "Start here" and "End here" buttons and 0.1 s steps, because the timeline is not very precise far from F8.
-- **4:3 clips**: the engine already stretches them to 16:9 when the player saw them that way. In case it got it wrong, the re-cut screen shows a single "Stretch to 16:9" button, on or off, only on 4:3 clips recorded on a 16:9 screen. It applies to playback, Keep and Share. A correction is remembered for the same captured resolution on the same screen, so no game has to be identified. Nothing in the settings, and never on an ultrawide screen.
+- **Outputs of the re-cut screen**: no Share button. Two outputs and a way to reach the files.
+  - **Keep** (primary action): the selection in original quality, copied without re-encoding, for a video editor. The two audio tracks stay separate and at their original volume. The file is never cleaned up.
+  - **Light version**: the selection in H.264, SDR, under 10 MB, with both audio tracks mixed at the chosen volumes. Resolution and frame rate go down automatically to fit. The file is copied to the clipboard, ready to paste into a chat.
+  - **Open folder**: opens Windows Explorer with the current file selected. Also in the gallery, in both views.
+- **4:3 clips**: the engine already stretches them to 16:9 when the player saw them that way. In case it got it wrong, the re-cut screen shows a single "Stretch to 16:9" button, on or off, only on 4:3 clips recorded on a 16:9 screen. It applies to playback and to both outputs. A correction is remembered for the same captured resolution on the same screen, so no game has to be identified. Nothing in the settings, and never on an ultrawide screen.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
 - **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, frame rate, resolution and maximum space. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
 - **Sidebar**: Clips, Kept, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
@@ -40,7 +44,8 @@ Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Roll
 | Timeline | Frise |
 | List | Liste |
 | Keep | Garder |
-| Share | Partager |
+| Light version | Version légère |
+| Open folder | Ouvrir le dossier |
 | Trim | Couper |
 | Start here | Début ici |
 | End here | Fin ici |
@@ -104,7 +109,8 @@ RAM: add up all the Electron processes.
 - Moving the handles and the playhead does not go through React state.
 - Video decoding by the graphics card, to be checked for AV1, HEVC and H.264.
 - The two audio tracks must be heard and adjusted separately. A regular video tag only plays one, so validate the solution in a prototype before building the screen.
-- Stretched clips: Keep stays lossless and only writes the display format in the MP4. Share really scales the picture, because some players ignore that format.
+- Stretched clips: Keep stays lossless and only writes the display format in the MP4. The light version really scales the picture, because some players ignore that format.
+- Keep copies from the keyframe before the selection, so the file can start up to one second early.
 - Video and memory released when leaving the screen.
 
 ### Dependencies
