@@ -3,7 +3,7 @@ import type { Snapshot } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { Icon } from './Icon.tsx';
 import { call, go, useStore } from './store.ts';
-import { t } from './text.ts';
+import { appName, t } from './text.ts';
 
 interface Warning {
   title: string;
@@ -22,6 +22,7 @@ function warningOf(snapshot: Snapshot, favorites: boolean, clean: () => void): W
   }
   if (problem === 'diskFull') return { title: t.diskFull, text: t.diskFullHelp };
   if (problem === 'notSaved') return { title: t.notSaved, text: t.notSavedHelp };
+  if (snapshot.hiddenGame) return { title: t.gameHidden(appName(snapshot.hiddenGame)), text: t.gameHiddenHelp };
   if (folder.missing) {
     const action = { label: t.changeFolder, run: toSettings };
     return { title: t.folderMissing(folder.path), text: t.folderMissingHelp(folder.default), action };

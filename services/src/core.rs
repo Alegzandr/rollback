@@ -93,6 +93,8 @@ pub struct Core {
     pub files: Mutex<()>,
     status: Mutex<Status>,
     pub problem: Mutex<Option<Problem>>,
+    /// The game that is missing from the last clip.
+    pub hidden_game: Mutex<Option<String>>,
     /// Windows refused to put a clip in the recycle bin.
     pub recycle_failed: AtomicBool,
     /// Whether each folder can be read. Asking a missing disk may take seconds.
@@ -122,6 +124,7 @@ impl Core {
             files: Mutex::new(()),
             status: Mutex::default(),
             problem: Mutex::default(),
+            hidden_game: Mutex::default(),
             recycle_failed: AtomicBool::new(false),
             reachable: Mutex::default(),
             viewed: Mutex::default(),
@@ -317,6 +320,7 @@ impl Core {
             "status": self.status(),
             "engineMemory": self.host.engine_memory(),
             "problem": *lock(&self.problem),
+            "hiddenGame": *lock(&self.hidden_game),
             "move": progress,
             "exports": self.exports.list(),
             "memory": memory,

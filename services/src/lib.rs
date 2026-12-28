@@ -102,6 +102,8 @@ pub struct Saved {
     pub path: PathBuf,
     pub app: String,
     pub taken_at: DateTime<Local>,
+    /// The game asked Windows to hide it from recordings: the clip shows what is behind it.
+    pub game_hidden: bool,
 }
 
 /// Why the last clip was not saved.

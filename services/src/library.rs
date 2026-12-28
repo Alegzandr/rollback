@@ -74,6 +74,7 @@ pub fn run(core: &Core, tasks: &Receiver<Task>) {
 fn add(core: &Core, saved: &Saved) -> Result<()> {
     let id = insert(core, &saved.path, &saved.app, saved.taken_at.timestamp_millis())?;
     *lock(&core.problem) = None;
+    *lock(&core.hidden_game) = saved.game_hidden.then(|| saved.app.clone());
     let clip = core.db().clip(id)?.context("the clip just added is missing")?;
     if let Err(error) = core.preview(&clip, &clip.media).make_thumbnail() {
         log::warn!("No thumbnail for {}: {error:#}", saved.path.display());
