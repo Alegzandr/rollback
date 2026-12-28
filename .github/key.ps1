@@ -2,8 +2,9 @@
 #   key.ps1 0x77             presses F8
 #   key.ps1 0x11 0x10 0x78   presses Ctrl+Shift+F9
 #   key.ps1 -TakeF8 10       holds the F8 shortcut for 10 seconds
+[CmdletBinding(PositionalBinding = $false)]
 param([int]$TakeF8, [Parameter(ValueFromRemainingArguments)][string[]]$Names)
-[byte[]]$Keys = $Names | ForEach-Object { [Convert]::ToByte($_, 16) }
+[byte[]]$Keys = @($Names) -ne $null | ForEach-Object { [Convert]::ToByte($_, 16) }
 $user32 = Add-Type -PassThru -Name Keys -Namespace Test -MemberDefinition @"
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);
 [DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr window, int id, uint modifiers, uint key);

@@ -20,7 +20,7 @@ wait_for() {
     sleep 1
   done
   echo "Never logged: $1"
-  cat "$log"
+  grep -v "cargo_obs_build" "$log"
   exit 1
 }
 
@@ -51,6 +51,7 @@ settings() { printf '%s\n' "$@" > "$data/config.toml"; }
 # What a failed test may have left.
 for left in Rollback powershell fullscreen_game; do taskkill //f //im $left.exe &> /dev/null || true; done
 rm -f "$log"
+mkdir -p "$videos"
 case "$1" in
   desktop)
     script moving-window.ps1 &
@@ -87,7 +88,6 @@ case "$1" in
     check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | tail -n 1 | cut -d ' ' -f 3)" 60/1
     powershell -NoProfile -Command "Set-DisplayResolution -Width ${desktop%x*} -Height ${desktop#*x} -Force" || true
     wait "$running"
-    cat "$log"
     if grep -E "black picture|frozen picture|no frame" "$log"; then exit 1; fi
     # Close the moving window, which would stay on top.
     taskkill //f //im powershell.exe > /dev/null
@@ -107,7 +107,6 @@ case "$1" in
     press_f8
     wait_for "Saved" 1
     wait "$running"
-    cat "$log"
     grep -iE "error|warning|game-capture|hook" "$data/logs/obs.log" || true
     grep "The screen shows 1280x720" "$log"
     # The game changed the resolution, not the desktop: same buffer, same size, no black bars.
@@ -135,7 +134,6 @@ case "$1" in
     ffmpeg -v error -i "$(newest "")" -f null -
     test "$(frames "$(newest "")")" -gt "$(frames "$cut")"
     wait "$running"
-    cat "$log"
     taskkill //f //im powershell.exe > /dev/null
     # Too big to keep.
     rm -f "$cut" "$(newest "")"
