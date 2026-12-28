@@ -1,10 +1,11 @@
-//! Command line options. All of them serve the tests: the settings are in `config.toml`.
+//! Command line options. The settings are in `config.toml`.
 
 use crate::encoders::Codec;
 
 pub const USAGE: &str = "\
 Rollback [options]
 
+  --background        do not open the interface, when Windows starts for example
   --help              show this help
 
 For tests:
@@ -16,6 +17,7 @@ For tests:
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
+    pub background: bool,
     pub run_for: Option<u64>,
     pub watch_picture: bool,
     pub assume_exclusive: bool,
@@ -29,6 +31,7 @@ impl Args {
         let mut args = Self::default();
         while let Some(option) = raw.next() {
             match option.as_str() {
+                "--background" => args.background = true,
                 "--run-for" => {
                     let value = raw.next().ok_or("--run-for needs a value")?;
                     args.run_for = Some(value.parse().map_err(|_| format!("invalid number of seconds: {value}"))?);

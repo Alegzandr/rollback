@@ -24,7 +24,7 @@ libobs-simple = { version = "=9.0.1", default-features = false, features = ["ena
 libobs-wrapper = { version = "=10.0.2", default-features = false, features = ["enable_runtime", "logging_crash_handler"] }
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
-simplelog = "0.12"
+simplelog = { version = "0.12", default-features = false, features = ["local-offset"] }
 tokio = { version = "1", default-features = false, features = ["rt"] }
 toml = "1"
 
@@ -33,14 +33,18 @@ version = "0.62"
 features = [
     "Win32_Devices_Display",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
-    "Win32_System_Console",
-    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
     "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_HiDpi",

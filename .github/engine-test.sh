@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the engine for real on a Windows machine, from the engine folder, and checks its clips.
-# Usage: engine-test.sh desktop|game|av1|hdr|cut
+# Usage: engine-test.sh desktop|game|av1|hdr|session|cut
 set -euo pipefail
 
 github="$(cd "$(dirname "$0")" && pwd)"
@@ -49,6 +49,9 @@ check() {
   test "$brightness" -gt 30
 }
 
+# The screen of the runner is not always at 60 Hz.
+rate() { grep -o "at [0-9.]* frames per second" "$log" | tail -n 1 | cut -d ' ' -f 2; }
+
 settings() { printf '%s\n' "$@" > "$data/config.toml"; }
 
 # What a failed test may have left.
@@ -69,7 +72,7 @@ case "$1" in
     press_f8
     wait_for "Saved" 1
     desktop=$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)
-    check "$(newest "")" "$desktop" 60/1
+    check "$(newest "")" "$desktop" "$(rate)/1"
 
     settings 'shortcut = "Ctrl+Shift+F9"' 'clip_seconds = 15' 'resolution = 480' 'fps = 30' "folder = 'C:\\Rollback clips'"
     wait_for "Press Ctrl+Shift+F9" 1
@@ -88,7 +91,7 @@ case "$1" in
     press_f8
     wait_for "Saved" 3
     grep "instead of the chosen folder" "$log"
-    check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | tail -n 1 | cut -d ' ' -f 3)" 60/1
+    check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | tail -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
     powershell -NoProfile -Command "Set-DisplayResolution -Width ${desktop%x*} -Height ${desktop#*x} -Force" || true
     wait "$running"
     if grep -E "black picture|frozen picture|no frame|does not start|buffer stopped" "$log"; then exit 1; fi
@@ -114,7 +117,7 @@ case "$1" in
     grep "The screen shows 1280x720" "$log"
     # The game changed the resolution, not the desktop: same buffer, same size, no black bars.
     if grep "starting a new buffer" "$log"; then exit 1; fi
-    check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" 60/1
+    check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
     ;;
 
   # The runner has no GPU encoder, so a slow one stands in for it.
@@ -131,10 +134,6 @@ case "$1" in
     check "$clip" "$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$(cygpath -w "$clip")" | tr -d '\r')" 30/1
     test "$(ffprobe -v error -select_streams v -show_entries stream=codec_name -of csv=p=0 checked.mp4 | tr -d '\r')" = av1
     ffmpeg -v error -i checked.mp4 -f null -
-    grep "Estimates (measured)" "$log" | awk -v real="$(stat -c %s checked.mp4)" '{
-      for (i = 1; i < NF; i++) if ($(i + 1) == "MB" && $(i + 2) == "per") guess = $i * 1e6
-      print "Estimate over real size:", guess / real; exit !(guess > 0.8 * real && guess < 1.2 * real)
-    }'
     wait "$running"
     taskkill //f //im powershell.exe > /dev/null
     ;;
@@ -164,6 +163,44 @@ case "$1" in
     taskkill //f //im powershell.exe > /dev/null
     ;;
 
+  # What Windows tells the engine: a locked session, sleep, a second launch, the end.
+  session)
+    settings 'clip_seconds = 15'
+    script moving-window.ps1 -Noise &
+    $engine --background < /dev/null &
+    running=$!
+    wait_for "Clips are in" 1
+    script window-message.ps1 0x2B1 7
+    wait_for "Paused: the session is locked" 1
+    press_f8
+    wait_for "Clip not saved: the buffer is still empty" 1
+    script window-message.ps1 0x2B1 8
+    wait_for "Clips are in" 2
+    script window-message.ps1 0x218 4
+    wait_for "Paused: the PC goes to sleep" 1
+    script window-message.ps1 0x218 18
+    wait_for "Clips are in" 3
+    sleep 20
+    press_f8
+    wait_for "Saved" 1
+    guess=$(sed -n 's/.*measured: true.*clip_bytes: \([0-9]*\).*/\1/p' "$log" | tail -n 1)
+    size=$(stat -c %s "$(newest "")")
+    echo "Estimate: $guess bytes, clip: $size bytes"
+    test "$guess" -gt $((size * 8 / 10))
+    test "$guess" -lt $((size * 12 / 10))
+    check "$(newest "")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
+    # The second one hands over to the first, which shows the clips as there is no interface.
+    $engine < /dev/null
+    wait_for "Opening .*Rollback" 1
+    script window-message.ps1 0x10
+    wait "$running"
+    tail -n 1 "$log"
+    # Nothing may be left.
+    if taskkill //f //im Rollback.exe &> /dev/null; then exit 1; fi
+    taskkill //f //im powershell.exe > /dev/null
+    rm -f "$(newest "")"
+    ;;
+
   cut)
     settings 'clip_seconds = 60'
     script moving-window.ps1 -Noise &
@@ -188,7 +225,7 @@ case "$1" in
     test -z "$errors"
     # The engine only counts the new pictures.
     seconds=$(sed -n 's/.*Saved .*about \([0-9]*\) s.*/\1/p' "$log")
-    test "$(frames "$(newest "")")" -lt $(((seconds + 2) * 60))
+    test "$(frames "$(newest "")")" -lt $(((seconds + 2) * $(rate)))
     wait "$running"
     taskkill //f //im powershell.exe > /dev/null
     # Too big to keep.

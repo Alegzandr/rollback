@@ -2,6 +2,7 @@
 
 use std::{
     path::Path,
+    thread,
     time::{Duration, Instant},
 };
 
@@ -16,8 +17,10 @@ use crate::{
     rate::{CPU_MAX, Rate},
     save::{Request, Worker},
     shortcut::{self, Registration},
+    sound::{Sound, play},
     status::{RateReason, Status},
-    system::{self, App, Hdr, Screen, Sound},
+    system::{self, App, Hdr, Screen},
+    tray::{Event, Tray},
 };
 
 /// Between two looks at the fullscreen game. The shortcut does not wait for it.
@@ -29,14 +32,35 @@ const SLOW_TICK: Duration = Duration::from_secs(1);
 /// Screens may change several times in a row, when one is plugged in for example.
 const SETTLE: Duration = Duration::from_secs(2);
 
-/// Before trying again when the buffer does not start.
+/// Before trying again when the buffer stops. Grows with each failure in a row.
 const RETRY: Duration = Duration::from_secs(5);
+const MAX_RETRY: Duration = Duration::from_secs(60);
+
+/// A buffer that lasts this long works.
+const STABLE: Duration = Duration::from_secs(60);
+
+/// A driver takes a moment to come back. Until then, a worse encoder must not take over.
+const SAME_ENCODER_TRIES: u32 = 3;
+
+/// OBS cannot always recover from within, for example without the GPU it started on.
+const RELAUNCH_TRIES: u32 = 6;
+
+/// The loop never waits this long, unless the PC slept.
+const SLEPT: Duration = Duration::from_secs(60);
 
 /// Between two looks at the frames that were lost.
 const LOSS_TICK: Duration = Duration::from_secs(10);
 
 /// An encoder that loses more than this for two looks in a row cannot follow.
 const MAX_REFUSED: f64 = 0.05;
+
+/// How the engine ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Exit {
+    Quit,
+    /// A new process has to take over.
+    Relaunch,
+}
 
 /// Everything that needs a new buffer when it changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,173 +138,377 @@ fn application_name(app: Option<&App>) -> String {
     }
 }
 
-pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
-    let memory = system::total_memory()?;
-    let mut file = ConfigFile::open(data_dir.join("config.toml"))?;
-    log::info!("Settings in {}", file.path().display());
-    let mut config = match file.changed() {
-        Some(Ok(config)) => config,
-        Some(Err(error)) => {
-            report_bad_settings(&error, "the default ones");
-            Config::default()
-        }
-        None => Config::default(),
+/// Returns once the clips asked for are written. The icon goes last.
+pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<Exit> {
+    let clips = system::videos_dir()?.join("Rollback");
+    let tray = Tray::start(clips.clone())?;
+    if !args.background {
+        system::open_interface(None);
+    }
+    let Some(mut engine) = Engine::start(args, &tray, &clips, data_dir, log_dir)? else {
+        return Ok(Exit::Quit);
     };
-
-    let mut lowered = 0;
-    let mut setup = Setup::read(&config, memory, lowered, args.assume_hdr)?;
-    let options =
-        Options { watch_picture: args.watch_picture, assume_exclusive: args.assume_exclusive, codec: args.codec };
-    let mut recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &data_dir.join("obs"))?;
-    // Dropped before the recorder.
-    let video_dir = system::videos_dir()?.join("Rollback");
-    let mut worker = Worker::start(recorder.saver(), video_dir);
-
-    let mut started = start_buffer(&mut recorder, &mut setup, &config, &mut lowered)?;
-    let mut estimator = Estimator::new(started.encoder.codec, setup.format);
-    let mut losses = Losses::new();
-    let mut shortcut = register(&config, true);
-    system::catch_quit();
-
-    let start = Instant::now();
-    let mut last_slow_tick = start;
-    // A new setup, and since when.
-    let mut wanted: Option<(Setup, Instant)> = None;
-    let mut last_restart = start;
-    let mut fitted = None;
-    while !system::quit_requested() && args.run_for.is_none_or(|limit| start.elapsed().as_secs() < limit) {
-        if shortcut::wait(TICK) {
-            worker.save(request(&config));
-            log_quality(&mut recorder)?;
-            let (buffered, buffered_bytes) = buffered();
-            log_status(&Status {
-                recording: recorder.is_buffering()?,
-                encoder: started.encoder,
-                hdr: started.hdr,
-                screen: setup.screen.clone(),
-                format: setup.format,
-                rate_reason: setup.rate_reason,
-                limits: setup.limits,
-                buffered,
-                buffered_bytes,
-                estimates: estimator.estimates(setup.limits),
-                shortcut_works: shortcut.is_some(),
-                fullscreen_program: system::foreground_app().is_some_and(|app| app.covers_screen && !app.is_shell()),
-            });
+    match engine.run(&tray) {
+        Ok(exit) => {
+            engine.finish()?;
+            Ok(exit)
         }
-        recorder.follow_levels();
-        recorder.follow_game()?;
-
-        if last_slow_tick.elapsed() < SLOW_TICK {
-            continue;
+        Err(error) if engine.worked => {
+            log::error!("Starting again after an unexpected error: {error:#}");
+            Ok(Exit::Relaunch)
         }
-        last_slow_tick = Instant::now();
+        Err(error) => Err(error),
+    }
+}
 
-        match file.changed() {
+struct Engine<'a> {
+    // Order matters: clips are finished before the recorder stops.
+    worker: Worker,
+    recorder: Recorder,
+    args: &'a Args,
+    memory: u64,
+    file: ConfigFile,
+    config: Config,
+    /// `None` while another program has it.
+    shortcut: Option<Registration>,
+    setup: Setup,
+    /// A new setup, and since when.
+    wanted: Option<(Setup, Instant)>,
+    /// By how many steps the encoder needs a lower rate.
+    lowered: u32,
+    /// What the buffer runs with, or last ran with.
+    started: Option<Started>,
+    last_start: Instant,
+    /// Starts since the buffer last worked for a while.
+    tries: u32,
+    /// Whether the buffer ever worked for a while.
+    worked: bool,
+    locked: bool,
+    asleep: bool,
+    estimator: Option<Estimator>,
+    losses: Losses,
+    /// For the log.
+    shown_size: Option<(u32, u32)>,
+}
+
+impl<'a> Engine<'a> {
+    /// `None` when the user quits before the capture starts.
+    fn start(args: &'a Args, tray: &Tray, clips: &Path, data_dir: &Path, log_dir: &Path) -> Result<Option<Self>> {
+        let memory = system::total_memory()?;
+        let mut file = ConfigFile::open(data_dir.join("config.toml"))?;
+        log::info!("Settings in {}", file.path().display());
+        let config = match file.changed() {
+            Some(Ok(config)) => config,
+            Some(Err(error)) => {
+                report_bad_settings(&error, "the default ones");
+                Config::default()
+            }
+            None => Config::default(),
+        };
+
+        let Some(setup) = wait_for_screen(args, tray, &config, memory) else { return Ok(None) };
+        let options =
+            Options { watch_picture: args.watch_picture, assume_exclusive: args.assume_exclusive, codec: args.codec };
+        let recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &data_dir.join("obs"))?;
+        let mut engine = Self {
+            worker: Worker::start(recorder.saver(), clips.to_owned()),
+            recorder,
+            args,
+            memory,
+            file,
+            shortcut: None,
+            config,
+            setup,
+            wanted: None,
+            lowered: 0,
+            started: None,
+            last_start: Instant::now(),
+            tries: 0,
+            worked: false,
+            locked: false,
+            asleep: false,
+            estimator: None,
+            losses: Losses::new(),
+            shown_size: None,
+        };
+        engine.start_buffer();
+        engine.shortcut = register(&engine.config, true);
+        Ok(Some(engine))
+    }
+
+    fn run(&mut self, tray: &Tray) -> Result<Exit> {
+        let start = Instant::now();
+        let (mut last_tick, mut last_slow_tick) = (start, start);
+        loop {
+            if self.args.run_for.is_some_and(|limit| start.elapsed().as_secs() >= limit) {
+                return Ok(Exit::Quit);
+            }
+            if shortcut::wait(TICK) {
+                self.save()?;
+            }
+            while let Some(event) = tray.next_event() {
+                match event {
+                    Event::Quit => return Ok(Exit::Quit),
+                    Event::Update => log::info!("Updates are not available yet"),
+                    Event::Lock => self.locked = true,
+                    Event::Unlock => self.locked = false,
+                    Event::Suspend => self.asleep = true,
+                    Event::Resume => self.asleep = false,
+                }
+            }
+            if last_tick.elapsed() > SLEPT {
+                // The buffer would hold a hole as long as the sleep.
+                log::info!("The PC slept without a notice");
+                self.asleep = false;
+                self.pause()?;
+            }
+            last_tick = Instant::now();
+
+            self.recorder.follow_levels();
+            if self.locked || self.asleep {
+                if self.recorder.is_buffering()? && !self.worker.is_busy() {
+                    log::info!(
+                        "Paused: {}",
+                        if self.locked { "the session is locked" } else { "the PC goes to sleep" }
+                    );
+                    self.pause()?;
+                }
+                continue;
+            }
+            self.recorder.follow_game()?;
+
+            if last_slow_tick.elapsed() >= SLOW_TICK {
+                last_slow_tick = Instant::now();
+                self.follow_settings();
+                self.follow_losses()?;
+                if let Some(exit) = self.follow_screen()? {
+                    return Ok(exit);
+                }
+            }
+        }
+    }
+
+    fn save(&mut self) -> Result<()> {
+        self.worker.save(Request {
+            pressed: Instant::now(),
+            time: chrono::Local::now(),
+            application: application_name(system::foreground_app().as_ref()),
+            folder: self.config.folder.clone(),
+        });
+        log_quality(&mut self.recorder)?;
+        if let Some(status) = self.status()? {
+            log_status(&status);
+        }
+        Ok(())
+    }
+
+    /// `None` until an encoder works.
+    fn status(&self) -> Result<Option<Status>> {
+        let (Some(started), Some(estimator)) = (self.started, &self.estimator) else { return Ok(None) };
+        let (buffered, buffered_bytes) = buffered();
+        Ok(Some(Status {
+            recording: self.recorder.is_buffering()?,
+            paused: self.locked || self.asleep,
+            encoder: started.encoder,
+            hdr: started.hdr,
+            screen: self.setup.screen.clone(),
+            format: self.setup.format,
+            rate_reason: self.setup.rate_reason,
+            limits: self.setup.limits,
+            buffered,
+            buffered_bytes,
+            estimates: estimator.estimates(self.setup.limits),
+            shortcut_works: self.shortcut.is_some(),
+            fullscreen_program: system::foreground_app().is_some_and(|app| app.covers_screen && !app.is_shell()),
+        }))
+    }
+
+    /// Empties the buffer. `follow_screen` starts it again.
+    fn pause(&mut self) -> Result<()> {
+        self.recorder.stop_buffer()?;
+        self.started_over();
+        Ok(())
+    }
+
+    /// The next start is not a failure's.
+    fn started_over(&mut self) {
+        self.tries = 0;
+        self.wanted = None;
+    }
+
+    fn follow_settings(&mut self) {
+        match self.file.changed() {
             Some(Ok(new)) => {
                 log::info!("Settings changed");
-                if (new.fps, new.resolution) != (config.fps, config.resolution) {
-                    lowered = 0;
+                if (new.fps, new.resolution) != (self.config.fps, self.config.resolution) {
+                    self.lowered = 0;
                 }
-                if new.shortcut != config.shortcut {
-                    shortcut = None;
+                if new.shortcut != self.config.shortcut {
+                    self.shortcut = None;
                 }
-                config = new;
-                if shortcut.is_none() {
-                    shortcut = register(&config, true);
+                self.config = new;
+                if self.shortcut.is_none() {
+                    self.shortcut = register(&self.config, true);
                 }
             }
             Some(Err(error)) => report_bad_settings(&error, "the previous ones"),
             // The program that has the shortcut may leave.
-            None if shortcut.is_none() => shortcut = register(&config, false),
+            None if self.shortcut.is_none() => self.shortcut = register(&self.config, false),
             None => {}
         }
+    }
 
-        estimator.measure(buffered(), setup.limits);
-        if losses.look(recorder.frame_counts()?) && setup.format.rate.can_be_lowered() {
-            log::warn!("The encoder cannot follow, lowering the frame rate");
-            lowered += 1;
+    fn follow_losses(&mut self) -> Result<()> {
+        if !self.recorder.is_buffering()? {
+            return Ok(());
         }
+        if self.last_start.elapsed() >= STABLE {
+            self.worked = true;
+            self.tries = 0;
+        }
+        if let Some(estimator) = &mut self.estimator {
+            estimator.measure(buffered(), self.setup.limits);
+        }
+        if self.losses.look(self.recorder.frame_counts()?) && self.setup.format.rate.can_be_lowered() {
+            log::warn!("The encoder cannot follow, lowering the frame rate");
+            self.lowered += 1;
+        }
+        Ok(())
+    }
 
-        // Fails for a moment while a screen is plugged or a driver restarts.
-        let current = match Setup::read(&config, memory, lowered, args.assume_hdr) {
+    /// Starts the buffer again when the screen or the settings changed, or when it stopped.
+    fn follow_screen(&mut self) -> Result<Option<Exit>> {
+        // Fails while no screen is plugged, or while a driver restarts.
+        let current = match Setup::read(&self.config, self.memory, self.lowered, self.args.assume_hdr) {
             Ok(current) => current,
             Err(error) => {
                 log::debug!("Screen not readable: {error:#}");
-                continue;
+                return Ok(None);
             }
         };
-        if current.screen != setup.screen && lowered > 0 {
+        if current.screen != self.setup.screen && self.lowered > 0 {
             // Another GPU may drive the new screen.
-            lowered = 0;
-            continue;
+            self.lowered = 0;
+            return Ok(None);
         }
-        let size = system::current_size(&setup.screen);
-        if size != fitted {
-            fitted = size;
+        let size = system::current_size(&self.setup.screen);
+        if size != self.shown_size {
+            self.shown_size = size;
             if let Some((width, height)) = size {
                 log::info!("The screen shows {width}x{height}, clips keep the shape of the desktop");
             }
         }
-        if current == setup {
-            wanted = None;
-        } else if wanted.as_ref().is_none_or(|(waiting, _)| *waiting != current) {
-            wanted = Some((current, Instant::now()));
+
+        if current == self.setup {
+            self.wanted = None;
+        } else if self.wanted.as_ref().is_none_or(|(waiting, _)| *waiting != current) {
+            self.wanted = Some((current, Instant::now()));
         }
-        let settled = wanted.as_ref().is_some_and(|(_, since)| since.elapsed() >= SETTLE);
-        let stopped = !recorder.is_buffering()? && last_restart.elapsed() >= RETRY;
+        let settled = self.wanted.as_ref().is_some_and(|(_, since)| since.elapsed() >= SETTLE);
+        let stopped = !self.recorder.is_buffering()?
+            && (self.tries == 0 || self.last_start.elapsed() >= (RETRY * self.tries).min(MAX_RETRY));
         // Clips already asked for come from the old buffer.
-        if (settled || stopped) && !worker.is_busy() {
-            let format = setup.format;
-            if let Some((new, _)) = wanted.take_if(|_| settled) {
-                log::info!("The screen or the settings changed, starting a new buffer");
-                setup = new;
-            } else {
-                log::warn!("The buffer stopped, starting it again");
+        if !(settled || stopped) || self.worker.is_busy() {
+            return Ok(None);
+        }
+
+        if let Some((new, _)) = self.wanted.take_if(|_| settled) {
+            let same_gpu = new.screen.adapter_index == self.setup.screen.adapter_index;
+            if !same_gpu {
+                log::info!("Another GPU drives the screen now, and OBS cannot change GPU: starting again");
+                return Ok(Some(Exit::Relaunch));
             }
-            last_restart = Instant::now();
-            match start_buffer(&mut recorder, &mut setup, &config, &mut lowered) {
-                Ok(new) => {
-                    // A restart in the same format keeps what is known of its size.
-                    if new != started || setup.format != format {
-                        estimator = Estimator::new(new.encoder.codec, setup.format);
-                    }
-                    started = new;
-                }
-                Err(error) => log::error!("The buffer does not start: {error:#}"),
+            log::info!("The screen or the settings changed, starting a new buffer");
+            if new.format != self.setup.format {
+                self.estimator = None;
             }
-            losses = Losses::new();
+            self.setup = new;
+            self.tries = 0;
+            // What worked in the old format may not in the new one.
+            self.started = None;
+        } else if self.tries >= RELAUNCH_TRIES && self.worked {
+            log::error!("The buffer does not come back, starting Rollback again");
+            return Ok(Some(Exit::Relaunch));
+        } else {
+            log::warn!("The buffer is stopped, starting it again");
+        }
+        self.start_buffer();
+        Ok(None)
+    }
+
+    /// `follow_screen` tries again after a failure.
+    fn start_buffer(&mut self) {
+        self.tries += 1;
+        self.last_start = Instant::now();
+        self.losses = Losses::new();
+        if let Err(error) = self.try_start_buffer() {
+            log::error!("The buffer does not start: {error:#}");
+            if self.tries == SAME_ENCODER_TRIES + 1 {
+                play(Sound::Failure);
+            }
         }
     }
 
-    log::info!("Quitting");
-    drop(shortcut);
-    drop(worker);
-    if let Some(picture) = recorder.stop_buffer()? {
-        log::info!("Picture changed in {} of {} frames, {} black", picture.changed, picture.frames, picture.black);
-        if let Some(problem) = picture.problem() {
-            log::warn!("{problem}");
+    fn try_start_buffer(&mut self) -> Result<()> {
+        self.setup.log();
+        let same = self.started.filter(|_| self.tries <= SAME_ENCODER_TRIES);
+        let mut started = self.recorder.start_buffer(&self.setup.screen, self.setup.format, self.setup.limits, same)?;
+        // Before anything is recorded.
+        if started.encoder.maker == Maker::Cpu && self.is_too_fast_for_cpu() {
+            log::warn!("No GPU encoder works, using the CPU at a lower frame rate");
+            while self.is_too_fast_for_cpu() {
+                self.lowered += 1;
+                self.setup.format = format_for(&self.config, &self.setup.screen, self.lowered);
+            }
+            self.setup.rate_reason = RateReason::EncoderLimit;
+            self.setup.log();
+            let (screen, format) = (&self.setup.screen, self.setup.format);
+            started = self.recorder.start_buffer(screen, format, self.setup.limits, Some(started))?;
         }
+        // A restart in the same format keeps what is known of its size.
+        if self.started != Some(started) || self.estimator.is_none() {
+            self.estimator = Some(Estimator::new(started.encoder.codec, self.setup.format));
+        }
+        self.started = Some(started);
+        Ok(())
     }
-    Ok(())
+
+    fn is_too_fast_for_cpu(&self) -> bool {
+        self.config.fps.is_none() && self.setup.format.rate.per_second() > CPU_MAX
+    }
+
+    fn finish(self) -> Result<()> {
+        log::info!("Quitting");
+        let Self { worker, mut recorder, shortcut, .. } = self;
+        drop(shortcut);
+        drop(worker);
+        if let Some(picture) = recorder.stop_buffer()? {
+            log::info!("Picture changed in {} of {} frames, {} black", picture.changed, picture.frames, picture.black);
+            if let Some(problem) = picture.problem() {
+                log::warn!("{problem}");
+            }
+        }
+        Ok(())
+    }
 }
 
-/// Also lowers the rate when only the CPU can encode, before anything is recorded.
-fn start_buffer(recorder: &mut Recorder, setup: &mut Setup, config: &Config, lowered: &mut u32) -> Result<Started> {
-    setup.log();
-    let mut started = recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
-    let too_fast = |setup: &Setup| config.fps.is_none() && setup.format.rate.per_second() > CPU_MAX;
-    if started.encoder.maker == Maker::Cpu && too_fast(setup) {
-        log::warn!("No GPU encoder works, using the CPU at a lower frame rate");
-        while too_fast(setup) {
-            *lowered += 1;
-            setup.format = format_for(config, &setup.screen, *lowered);
+/// When Windows starts, the screen may still be off. `None` when the user quits first.
+fn wait_for_screen(args: &Args, tray: &Tray, config: &Config, memory: u64) -> Option<Setup> {
+    let mut logged = false;
+    loop {
+        match Setup::read(config, memory, 0, args.assume_hdr) {
+            Ok(setup) => return Some(setup),
+            Err(error) if !logged => log::warn!("Waiting for a screen: {error:#}"),
+            Err(_) => {}
         }
-        setup.rate_reason = RateReason::EncoderLimit;
-        setup.log();
-        started = recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
+        logged = true;
+        while let Some(event) = tray.next_event() {
+            if event == Event::Quit {
+                return None;
+            }
+        }
+        thread::sleep(SLOW_TICK);
     }
-    Ok(started)
 }
 
 /// Watches the frames that never reach the clips.
@@ -334,15 +562,6 @@ fn log_status(status: &Status) {
     log::debug!("{status:?}");
 }
 
-fn request(config: &Config) -> Request {
-    Request {
-        pressed: Instant::now(),
-        time: chrono::Local::now(),
-        application: application_name(system::foreground_app().as_ref()),
-        folder: config.folder.clone(),
-    }
-}
-
 /// Repeated failures stay silent.
 fn register(config: &Config, first_try: bool) -> Option<Registration> {
     match Registration::new(&config.shortcut).context("the shortcut does not work") {
@@ -353,7 +572,7 @@ fn register(config: &Config, first_try: bool) -> Option<Registration> {
         Err(error) => {
             if first_try {
                 log::error!("{error:#}");
-                system::play(Sound::Failure);
+                play(Sound::Failure);
             }
             None
         }
@@ -362,7 +581,7 @@ fn register(config: &Config, first_try: bool) -> Option<Registration> {
 
 fn report_bad_settings(error: &anyhow::Error, kept: &str) {
     log::error!("Settings not understood, using {kept}: {error:#}");
-    system::play(Sound::Failure);
+    play(Sound::Failure);
 }
 
 fn log_quality(recorder: &mut Recorder) -> Result<()> {

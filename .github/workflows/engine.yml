@@ -56,12 +56,15 @@ jobs:
         run: |
           cargo build --quiet --locked --example fullscreen_game
           ../.github/engine-test.sh game
-      - name: Save an AV1 clip, and compare its size with the estimate
+      - name: Save an AV1 clip
         if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh av1
       - name: Save an HDR clip, and check its colors
         if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh hdr
+      - name: Lock the session, sleep, check the estimate, start twice, then quit
+        if: ${{ !cancelled() }}
+        run: ../.github/engine-test.sh session
       - name: Cut a clip while it is written
         if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh cut

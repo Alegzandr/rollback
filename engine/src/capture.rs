@@ -205,7 +205,7 @@ pub struct Recorder {
     watch_picture: bool,
     tracks: Vec<Track>,
     detector: Detector,
-    /// The last process game capture could not film, to log it only once.
+    /// The last process game capture could not film, never tried again.
     refused: Option<u32>,
     /// For the log: the process covering the screen, and whether the screen capture is empty.
     last_state: Option<(Option<u32>, bool)>,
@@ -297,21 +297,26 @@ impl Recorder {
         }
 
         match (&mut self.game, app) {
-            (None, Some(app)) if exclusive => {
-                if !is_excluded(&app.executable) {
-                    self.game = Some(self.add_game(app)?);
-                } else if self.refused != id {
+            (None, Some(app)) if exclusive && self.refused != id => {
+                if is_excluded(&app.executable) {
                     log::warn!("{} is in exclusive fullscreen and refuses game capture", app.executable);
                     self.refused = id;
+                } else {
+                    // Windows's own opinion, which may confirm the diagnosis one day.
+                    log::info!("Windows calls this state {}", system::notification_state());
+                    self.game = Some(self.add_game(app)?);
                 }
             }
             (Some(game), _) if !game.settled => {
                 if source_width(game.item.inner_source())? > 0 {
                     log::info!("Game capture works in {}", game.app.executable);
                     game.settled = true;
-                } else if game.since.elapsed() > HOOK_TIMEOUT && self.refused != id {
-                    log::warn!("Game capture gets nothing from {}, see obs.log", game.app.executable);
+                } else if game.since.elapsed() > HOOK_TIMEOUT {
+                    // OBS would try to enter every few seconds, in a game that may forbid it.
+                    log::warn!("Game capture gets nothing from {}, leaving it alone", game.app.executable);
                     self.refused = id;
+                    self.scene.remove_item(&game.item)?;
+                    self.game = None;
                 }
             }
             _ => {}
@@ -337,24 +342,42 @@ impl Recorder {
         Ok(GameLayer { item, app, since: Instant::now(), settled: false })
     }
 
-    /// Empties the buffer and starts it again, possibly in another format.
-    pub fn start_buffer(&mut self, screen: &Screen, format: Format, limits: Limits) -> Result<Started> {
+    /// Empties the buffer and starts it again, possibly in another format. With `same`, nothing
+    /// else than what already worked is tried.
+    pub fn start_buffer(
+        &mut self,
+        screen: &Screen,
+        format: Format,
+        limits: Limits,
+        same: Option<Started>,
+    ) -> Result<Started> {
         let failed = self.encoder.is_some() && !self.is_buffering()?;
         self.stop_buffer()?;
+        if screen.device != self.screen.device {
+            self.film(&screen.device)?;
+        }
         self.screen = screen.clone();
-        self.set_video(format, screen.hdr.is_some())?;
+        let mut hdr = same.map_or(screen.hdr.is_some(), |same| same.hdr);
+        self.set_video(format, hdr)?;
         if let Some(game) = &self.game {
             fill_desktop(&game.item, screen)?;
         }
         fill_desktop(&self.monitor, screen)?;
 
-        let (mut hdr, mut started) = (screen.hdr.is_some(), self.start_output(limits, screen.hdr.is_some()));
-        if hdr && let Err(error) = &started {
+        let encoders = match same {
+            Some(same) => vec![same.encoder],
+            None => candidates(&screen.adapter_name, self.forced_codec),
+        };
+        let mut started = self.start_output(&encoders, limits, hdr);
+        if hdr
+            && same.is_none()
+            && let Err(error) = &started
+        {
             log::warn!("Recording in SDR, as no encoder here can do HDR: {error:#}");
             hdr = false;
             self.output.apply_composition(ObsOutputComposition::new())?;
             self.set_video(format, false)?;
-            started = self.start_output(limits, false);
+            started = self.start_output(&encoders, limits, false);
         }
         let (encoder, rejected) = started?;
         log::info!("Clips are in {}", if hdr { "HDR, like the screen" } else { "SDR" });
@@ -370,6 +393,24 @@ impl Recorder {
             self.watch(true)?;
         }
         Ok(Started { encoder, hdr })
+    }
+
+    /// Moves the screen capture to another screen.
+    fn film(&self, device: &str) -> Result<()> {
+        let device = CString::new(device)?;
+        let source = self.monitor.inner_source();
+        let (runtime, pointer) = (source.runtime().clone(), source.__native_handle());
+        run_with_obs!(runtime, (pointer), move || {
+            // SAFETY: called on the OBS thread, with a source kept alive by its handle. OBS
+            // copies the settings, which are released once.
+            unsafe {
+                let data = sys::obs_data_create();
+                sys::obs_data_set_string(data, c"monitor_id".as_ptr(), device.as_ptr());
+                sys::obs_source_update(pointer.raw_ptr_unchecked(), data);
+                sys::obs_data_release(data);
+            }
+        })?;
+        Ok(())
     }
 
     fn set_video(&mut self, format: Format, hdr: bool) -> Result<()> {
@@ -431,9 +472,14 @@ impl Recorder {
     }
 
     /// Keeps the first encoder that gives a picture. Also tells whether another one failed.
-    fn start_output(&self, limits: Limits, hdr: bool) -> Result<(&'static Encoder, bool)> {
+    fn start_output(
+        &self,
+        encoders: &[&'static Encoder],
+        limits: Limits,
+        hdr: bool,
+    ) -> Result<(&'static Encoder, bool)> {
         let mut rejected = false;
-        for encoder in candidates(&self.screen.adapter_name, self.forced_codec) {
+        for encoder in encoders.iter().copied() {
             if hdr && !encoder.codec.suits_hdr() {
                 continue;
             }

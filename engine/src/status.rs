@@ -37,6 +37,8 @@ impl RateReason {
 #[derive(Clone, Debug)]
 pub struct Status {
     pub recording: bool,
+    /// While the session is locked or the PC sleeps.
+    pub paused: bool,
     pub encoder: &'static Encoder,
     /// Whether clips are in HDR. They keep the white level found in `screen.hdr`, which a
     /// conversion to SDR needs.

@@ -13,7 +13,8 @@ use chrono::{DateTime, Local};
 
 use crate::{
     capture::{Saver, buffered},
-    system::{self, Sound},
+    sound::{Sound, play},
+    system,
 };
 
 /// Always left on the disk.
@@ -45,10 +46,10 @@ impl Worker {
         let thread = thread::spawn(move || {
             for request in incoming {
                 match save(&saver, &default_folder, &request) {
-                    Ok(()) => system::play(Sound::Success),
+                    Ok(()) => play(Sound::Success),
                     Err(error) => {
                         log::error!("Clip not saved: {error:#}");
-                        system::play(Sound::Failure);
+                        play(Sound::Failure);
                     }
                 }
                 let _ = finished.send(());
@@ -62,7 +63,7 @@ impl Worker {
             self.pending += 1;
         } else {
             log::error!("Clip not saved: the saving thread stopped");
-            system::play(Sound::Failure);
+            play(Sound::Failure);
         }
     }
 

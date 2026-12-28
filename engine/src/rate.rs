@@ -5,8 +5,8 @@ use std::fmt;
 /// Smoother than most players and sites show, for a reasonable size.
 const AUTO_MAX: u32 = 120;
 
-/// What a CPU may encode next to a game.
-pub const CPU_MAX: f64 = 60.0;
+/// What a CPU may encode next to a game. Screens at 75 Hz keep their rate.
+pub const CPU_MAX: f64 = 75.0;
 
 /// Below this, a clip is not worth lowering further.
 const MIN: f64 = 30.0;

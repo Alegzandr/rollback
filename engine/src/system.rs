@@ -2,11 +2,7 @@
 
 use std::{
     ffi::c_void,
-    io::Read,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
-    thread,
-    time::Duration,
 };
 
 use anyhow::{Context, Result, ensure};
@@ -18,7 +14,8 @@ use windows::{
             DISPLAYCONFIG_SDR_WHITE_LEVEL, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo,
             GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
         },
-        Foundation::{CloseHandle, ERROR_SUCCESS, RECT},
+        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, RECT},
+        Globalization::GetUserDefaultUILanguage,
         Graphics::{
             Dxgi::{
                 Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020, CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput6,
@@ -32,24 +29,30 @@ use windows::{
         Storage::FileSystem::GetDiskFreeSpaceExW,
         System::{
             Com::CoTaskMemFree,
-            Console::{CTRL_CLOSE_EVENT, GetConsoleProcessList, SetConsoleCtrlHandler},
-            Diagnostics::Debug::MessageBeep,
             Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
             SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
             Threading::{
-                OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+                CreateMutexW, GetCurrentProcess, OpenProcess, PROCESS_NAME_WIN32,
+                PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+                PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
+                PROCESS_QUERY_LIMITED_INFORMATION, ProcessPowerThrottling, QueryFullProcessImageNameW,
+                SetProcessInformation,
             },
         },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
-            Shell::{FOLDERID_LocalAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
+            Shell::{
+                FOLDERID_LocalAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, QUNS_ACCEPTS_NOTIFICATIONS, QUNS_BUSY,
+                QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHGetKnownFolderPath,
+                SHQueryUserNotificationState, ShellExecuteW,
+            },
             WindowsAndMessaging::{
-                GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextW,
-                GetWindowThreadProcessId, MB_ICONASTERISK, MB_ICONHAND, SM_CMONITORS,
+                ASFW_ANY, AllowSetForegroundWindow, GetClassNameW, GetForegroundWindow, GetSystemMetrics,
+                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, SM_CMONITORS, SW_SHOWNORMAL,
             },
         },
     },
-    core::{BOOL, GUID, HSTRING, Interface, PCWSTR, PWSTR, w},
+    core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 
 /// OBS's own, when Windows does not tell.
@@ -93,36 +96,10 @@ impl App {
     }
 }
 
-pub enum Sound {
-    Success,
-    Failure,
-}
-
-pub fn play(sound: Sound) {
-    let kind = match sound {
-        Sound::Success => MB_ICONASTERISK,
-        Sound::Failure => MB_ICONHAND,
-    };
-    // SAFETY: no pointer involved.
-    if let Err(error) = unsafe { MessageBeep(kind) } {
-        log::warn!("Could not play a sound: {error}");
-    }
-}
-
 pub fn enable_dpi_awareness() {
     // SAFETY: the constant is a documented pseudo-handle.
     if let Err(error) = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) } {
         log::warn!("Could not opt out of Windows scaling, the detected resolution may be wrong: {error}");
-    }
-}
-
-/// When double-clicked, the engine owns its console, which would close before anyone reads it.
-pub fn pause_if_own_console() {
-    let mut processes = [0u32; 2];
-    // SAFETY: the array outlives the call and the slice carries its length.
-    if unsafe { GetConsoleProcessList(&mut processes) } == 1 {
-        println!("Press Enter to close.");
-        let _ = std::io::stdin().read(&mut [0u8]);
     }
 }
 
@@ -256,6 +233,18 @@ fn sdr_white_nits(device: &str) -> Option<u32> {
     }
 }
 
+/// How Windows sees the program in front, to hold back notifications.
+pub fn notification_state() -> &'static str {
+    // SAFETY: no pointer involved.
+    match unsafe { SHQueryUserNotificationState() } {
+        Ok(QUNS_RUNNING_D3D_FULL_SCREEN) => "exclusive fullscreen",
+        Ok(QUNS_BUSY) => "busy",
+        Ok(QUNS_PRESENTATION_MODE) => "presentation",
+        Ok(QUNS_ACCEPTS_NOTIFICATIONS) => "ordinary",
+        _ => "something else",
+    }
+}
+
 /// The program in front. Only asks Windows for names: the program's memory is never opened.
 pub fn foreground_app() -> Option<App> {
     let (mut title, mut class, mut path) = ([0u16; 512], [0u16; 256], [0u16; 1024]);
@@ -317,29 +306,79 @@ pub fn free_space(folder: &Path) -> Result<u64> {
     Ok(free)
 }
 
-static QUIT: AtomicBool = AtomicBool::new(false);
-
-/// Has Ctrl+C and the closing of the console end the engine properly.
-pub fn catch_quit() {
-    // SAFETY: the handler is a plain function that lives as long as the process.
-    if let Err(error) = unsafe { SetConsoleCtrlHandler(Some(on_console_event), true) } {
-        log::warn!("Closing the console will stop Rollback at once: {error}");
+/// Windows slows down programs without a visible window, and gives them coarse timers. OBS paces
+/// its frames with a timer.
+pub fn stay_fast_in_background() {
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        StateMask: 0,
+    };
+    let size = size_of_val(&state) as u32;
+    // SAFETY: the structure is local and passed with its size.
+    let result =
+        unsafe { SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, (&raw const state).cast(), size) };
+    if let Err(error) = result {
+        log::warn!("Windows may slow the capture down: {error}");
     }
 }
 
-pub fn quit_requested() -> bool {
-    QUIT.load(Ordering::Relaxed)
+/// The app follows the language of Windows: French, or English for any other.
+pub fn speaks_french() -> bool {
+    const PRIMARY_LANGUAGE: u16 = 0x3FF;
+    const FRENCH: u16 = 0x0C;
+    // SAFETY: no pointer involved.
+    unsafe { GetUserDefaultUILanguage() & PRIMARY_LANGUAGE == FRENCH }
 }
 
-/// Called by Windows on its own thread.
-unsafe extern "system" fn on_console_event(event: u32) -> BOOL {
-    QUIT.store(true, Ordering::Relaxed);
-    if event == CTRL_CLOSE_EVENT {
-        // Windows ends the process when this returns, or after 5 seconds. The main thread is
-        // quicker, unless a clip is being written.
-        thread::sleep(Duration::from_secs(5));
+/// Lets a program that this one starts, or talks to, come to the front.
+pub fn share_foreground() {
+    // SAFETY: no pointer involved. Without the right to share, nothing happens.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+/// Starts the interface, or brings it to the front when it runs. Without it, shows `instead`.
+pub fn open_interface(instead: Option<&Path>) {
+    let program = std::env::current_exe().map(|engine| engine.with_file_name("ui").join("Rollback-UI.exe"));
+    let target = match program {
+        Ok(program) if program.exists() => program,
+        _ => match instead {
+            Some(folder) => folder.to_owned(),
+            None => return,
+        },
+    };
+    log::info!("Opening {}", target.display());
+    share_foreground();
+    // SAFETY: the path is NUL-terminated and lives through the call.
+    let result =
+        unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(target.as_path()), None, None, SW_SHOWNORMAL) };
+    // Documented as an error code up to 32.
+    if result.0 as usize <= 32 {
+        log::error!("Could not open {}: error {}", target.display(), result.0 as usize);
     }
-    true.into()
+}
+
+/// Held by the only engine of this session.
+pub struct Instance(HANDLE);
+
+impl Instance {
+    /// `None` when another engine runs.
+    pub fn claim() -> Result<Option<Self>> {
+        // SAFETY: the name is a constant, and the handle is closed once.
+        unsafe {
+            let mutex = CreateMutexW(None, false, w!("Local\\RollbackEngine")).context("looking for another engine")?;
+            let taken = GetLastError() == ERROR_ALREADY_EXISTS;
+            let instance = Self(mutex);
+            Ok((!taken).then_some(instance))
+        }
+    }
+}
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        // SAFETY: the handle is ours and closed once.
+        let _ = unsafe { CloseHandle(self.0) };
+    }
 }
 
 pub fn monitor_count() -> i32 {

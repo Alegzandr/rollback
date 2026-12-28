@@ -12,3 +12,7 @@ RobloxPlayerBeta.exe
 gta-sa.exe
 samp.exe
 LeagueClientUx.exe      # The launcher, not the game.
+
+# "Game Capture" is not supported, says its developer. The name of its program was not verified.
+# https://help.marathonthegame.com/hc/articles/39001513533460
+Marathon.exe
