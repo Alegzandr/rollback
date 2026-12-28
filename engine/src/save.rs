@@ -1,15 +1,20 @@
 //! Turns a press of the shortcut into a finished clip, away from the main thread.
 
 use std::{
+    fmt,
     fs::{self, File},
     path::{Path, PathBuf},
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::{
+        Arc,
+        mpsc::{Receiver, Sender, channel},
+    },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Local};
+use rollback_services::{Problem, Saved, Services};
 
 use crate::{
     capture::{Saver, buffered},
@@ -42,20 +47,31 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn start(saver: Saver, default_folder: PathBuf) -> Self {
+    pub fn start(saver: Saver, default_folder: PathBuf, services: Option<Arc<Services>>) -> Self {
         let (requests, incoming) = channel::<Request>();
         let (finished, done) = channel();
         let thread = thread::spawn(move || {
             for request in incoming {
                 match save(&saver, &default_folder, &request) {
-                    Ok(()) if request.hidden => {
-                        log::error!("The clip does not show {}, which hides from captures", request.application);
-                        play(Sound::Failure);
+                    Ok(path) => {
+                        if request.hidden {
+                            log::error!("The clip does not show {}, which hides from captures", request.application);
+                            play(Sound::Failure);
+                        } else {
+                            play(Sound::Success);
+                        }
+                        if let Some(services) = &services {
+                            let Request { application: app, time: taken_at, hidden: game_hidden, .. } = request;
+                            services.clip_saved(Saved { path, app, taken_at, game_hidden });
+                        }
                     }
-                    Ok(()) => play(Sound::Success),
                     Err(error) => {
                         log::error!("Clip not saved: {error:#}");
                         play(Sound::Failure);
+                        if let Some(services) = &services {
+                            let full = error.is::<DiskFull>();
+                            services.save_failed(if full { Problem::DiskFull } else { Problem::NotSaved });
+                        }
                     }
                 }
                 let _ = finished.send(());
@@ -90,16 +106,14 @@ impl Drop for Worker {
     }
 }
 
-fn save(saver: &Saver, default_folder: &Path, request: &Request) -> Result<()> {
+fn save(saver: &Saver, default_folder: &Path, request: &Request) -> Result<PathBuf> {
     let (length, expected) = buffered();
     ensure!(length >= SHORTEST, "the buffer is still empty");
     let folder = choose_folder(request.folder.as_deref(), default_folder)?;
     let free = system::free_space(folder)?;
-    ensure!(
-        fits(free, expected),
-        "the disk is almost full: {:.1} GB free, and Rollback always leaves 5 GB",
-        gigabytes(free)
-    );
+    if !fits(free, expected) {
+        return Err(DiskFull { free }.into());
+    }
 
     let name = free_name(folder, &file_name(request));
     let waited = request.pressed.elapsed();
@@ -124,7 +138,21 @@ fn save(saver: &Saver, default_folder: &Path, request: &Request) -> Result<()> {
         (written - waited).as_secs_f32(),
         (request.pressed.elapsed() - written).as_secs_f32()
     );
-    Ok(())
+    Ok(path)
+}
+
+/// The interface explains this one.
+#[derive(Debug)]
+struct DiskFull {
+    free: u64,
+}
+
+impl std::error::Error for DiskFull {}
+
+impl fmt::Display for DiskFull {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "the disk is almost full: {:.1} GB free, and Rollback always leaves 5 GB", gigabytes(self.free))
+    }
 }
 
 /// A clip in the default folder is better than no clip, when a drive is unplugged for example.

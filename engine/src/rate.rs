@@ -54,7 +54,7 @@ impl fmt::Display for Rate {
 }
 
 /// Windows rounds down: it says 59 Hz for a screen at 59.94, 143 for 143.98 and so on.
-fn nominal(refresh_hz: u32) -> u32 {
+pub fn nominal(refresh_hz: u32) -> u32 {
     const ROUNDED_DOWN: [u32; 10] = [23, 29, 59, 74, 99, 119, 143, 164, 239, 359];
     if ROUNDED_DOWN.contains(&refresh_hz) { refresh_hz + 1 } else { refresh_hz }
 }

@@ -8,7 +8,7 @@ irm https://github.com/Alegzandr/rollback/releases/latest/download/install.ps1 |
 
 | Folder in `%LOCALAPPDATA%` | Content |
 |---|---|
-| `RollbackApp\current` | `Rollback.exe`, the parts of OBS it uses, `ui\Rollback-UI.exe` and `licenses`. Replaced as a whole by an update: never write there. |
+| `RollbackApp\current` | `Rollback.exe`, the parts of OBS it uses, `ffmpeg.exe`, `ui\Rollback-UI.exe` and `licenses`. Replaced as a whole by an update: never write there. |
 | `RollbackApp\packages` | The installed package, which the next difference is applied to |
 | `Rollback` | Settings, logs and data. Kept by updates and by the uninstall. |
 

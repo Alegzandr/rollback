@@ -9,7 +9,7 @@ on:
     branches: [main]
     paths: ["engine/**", "services/**", "ui/**", "packaging/**", "install.ps1", ".github/workflows/release.yml"]
   pull_request:
-    paths: ["engine/Cargo.*", "engine/src/update.rs", "packaging/**", "install.ps1", ".github/workflows/release.yml"]
+    paths: ["engine/Cargo.*", "engine/src/update.rs", "ui/package*.json", "ui/scripts/package.mjs", "packaging/**", "install.ps1", ".github/workflows/release.yml"]
   workflow_dispatch:
 
 permissions:
@@ -74,11 +74,19 @@ jobs:
       - name: Build
         working-directory: engine
         run: cargo build --release --locked
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build the interface
+        working-directory: ui
+        run: |
+          npm ci
+          npm run package
       - name: Lay out
         env:
           # OBS is looked for through the API of GitHub.
           GITHUB_TOKEN: ${{ github.token }}
-        run: packaging/stage.sh stage engine/target/x86_64-pc-windows-msvc/release/Rollback.exe
+        run: packaging/stage.sh stage engine/target/x86_64-pc-windows-msvc/release/Rollback.exe ui/out/interface
       - name: Previous release
         id: previous
         run: |
