@@ -294,10 +294,12 @@ impl<'a> Engine<'a> {
     }
 
     fn save(&mut self) -> Result<()> {
+        let app = system::foreground_app();
         self.worker.save(Request {
             pressed: Instant::now(),
             time: chrono::Local::now(),
-            application: application_name(system::foreground_app().as_ref()),
+            application: application_name(app.as_ref()),
+            hidden: app.is_some_and(|app| app.covers_screen && app.hidden),
             folder: self.config.folder.clone(),
         });
         log_quality(&mut self.recorder)?;
@@ -311,6 +313,7 @@ impl<'a> Engine<'a> {
     fn status(&self) -> Result<Option<Status>> {
         let (Some(started), Some(estimator)) = (self.started, &self.estimator) else { return Ok(None) };
         let (buffered, buffered_bytes) = buffered();
+        let app = system::fullscreen_app();
         Ok(Some(Status {
             recording: self.recorder.is_buffering()?,
             paused: self.locked || self.asleep,
@@ -324,7 +327,8 @@ impl<'a> Engine<'a> {
             buffered_bytes,
             estimates: estimator.estimates(self.setup.limits),
             shortcut_works: self.shortcut.is_some(),
-            fullscreen_program: system::foreground_app().is_some_and(|app| app.covers_screen && !app.is_shell()),
+            fullscreen_program: app.is_some(),
+            hidden_program: app.is_some_and(|app| app.hidden),
         }))
     }
 
@@ -644,6 +648,7 @@ mod tests {
             class: String::new(),
             executable: executable.into(),
             covers_screen: true,
+            hidden: false,
         };
         assert_eq!(application_name(Some(&app("osu!.exe"))), "osu!");
         assert_eq!(application_name(Some(&app("Explorer.EXE"))), "Desktop");

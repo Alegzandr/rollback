@@ -52,6 +52,7 @@ The engine has no window and no console, only an icon: a double click opens the 
 Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Flip" in PresentMon) hides from every screen capture. When such a game leaves the DXGI capture empty for 5 seconds, Rollback adds OBS's game capture on top of the screen, for that game only, and removes it when the game leaves. Every other game is filmed through the screen, and nothing is loaded in it.
 
 - Game capture loads OBS's signed hook in the game. When the game does not load it at the first try, or gives no picture after 10 seconds, Rollback removes it and never tries that game again until it restarts. OBS alone would try every few seconds. Programs listed in `no-game-capture.txt` are never entered: add a line there to exclude one.
+- A fullscreen program can ask Windows to hide it from captures, and Valorant sometimes does. The screen then shows what is behind it. Rollback does not work around it: it says so in the log, and plays the failure sound when a clip is saved.
 - Vulkan games in exclusive fullscreen are not covered: OBS's Vulkan hook has to be registered in Windows, where every Vulkan game would load it.
 
 ## Run

@@ -58,7 +58,8 @@ use windows::{
             },
             WindowsAndMessaging::{
                 ASFW_ANY, AllowSetForegroundWindow, GetClassNameW, GetForegroundWindow, GetSystemMetrics,
-                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, SM_CMONITORS, SW_SHOWNORMAL,
+                GetWindowDisplayAffinity, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, SM_CMONITORS,
+                SW_SHOWNORMAL, WDA_NONE,
             },
         },
     },
@@ -99,6 +100,8 @@ pub struct App {
     pub executable: String,
     /// Whether its window covers the whole primary screen.
     pub covers_screen: bool,
+    /// Whether it asks Windows to keep its window out of captures, which then show what is behind.
+    pub hidden: bool,
 }
 
 impl App {
@@ -264,6 +267,7 @@ pub fn foreground_app() -> Option<App> {
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let mut process_id = 0;
     let covers_screen;
+    let mut affinity = 0;
     // SAFETY: every buffer is local and passed with its length, and the process handle is
     // closed exactly once.
     unsafe {
@@ -282,6 +286,8 @@ pub fn foreground_app() -> Option<App> {
         if process_id == 0 || process_id == std::process::id() {
             return None;
         }
+        // Reads what Windows knows of the window. A failure leaves it at zero, for "not hidden".
+        let _ = GetWindowDisplayAffinity(window, &mut affinity);
         GetWindowTextW(window, &mut title);
         GetClassNameW(window, &mut class);
 
@@ -298,7 +304,13 @@ pub fn foreground_app() -> Option<App> {
         class: wide_to_string(&class),
         executable: path.rsplit('\\').next().unwrap_or(&path).to_owned(),
         covers_screen,
+        hidden: affinity != WDA_NONE.0,
     })
+}
+
+/// The program in front, if it covers the primary screen.
+pub fn fullscreen_app() -> Option<App> {
+    foreground_app().filter(|app| app.covers_screen && !app.is_shell())
 }
 
 /// Whether a game or a film is in front, over a whole screen. Never opens its program, which a

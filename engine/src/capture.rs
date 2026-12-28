@@ -214,7 +214,7 @@ pub struct Recorder {
     /// The last process game capture could not film, never tried again.
     refused: Option<u32>,
     /// For the log: the process covering the screen, and whether the screen capture is empty.
-    last_state: Option<(Option<u32>, bool)>,
+    last_state: Option<(Option<u32>, bool, bool)>,
     screen: Screen,
     assume_exclusive: bool,
     context: ObsContext,
@@ -284,13 +284,17 @@ impl Recorder {
     /// Adds the game capture while a game in exclusive fullscreen hides the screen, and removes
     /// it as soon as the game leaves. The buffer goes on. To be called several times per second.
     pub fn follow_game(&mut self) -> Result<()> {
-        let app = system::foreground_app().filter(|app| app.covers_screen && !app.is_shell());
+        let app = system::fullscreen_app();
+        let hidden = app.as_ref().is_some_and(|app| app.hidden);
         let empty = self.assume_exclusive || source_width(self.monitor.inner_source())? == 0;
         let id = app.as_ref().map(|app| app.process_id);
-        if self.last_state != Some((id, empty)) {
+        if self.last_state != Some((id, empty, hidden)) {
             let name = app.as_ref().map_or("none", |app| &app.executable);
             log::debug!("Fullscreen program: {name}, screen capture {}", if empty { "empty" } else { "working" });
-            self.last_state = Some((id, empty));
+            self.last_state = Some((id, empty, hidden));
+            if hidden {
+                log::warn!("{name} hides from captures, clips will not show it");
+            }
         }
         let exclusive = self.detector.update(Instant::now(), id, empty);
 
@@ -304,7 +308,7 @@ impl Recorder {
 
         match (&mut self.game, app) {
             (None, Some(app)) if exclusive && self.refused != id => {
-                if is_excluded(&app.executable) {
+                if app.hidden || is_excluded(&app.executable) {
                     log::warn!("{} is in exclusive fullscreen and refuses game capture", app.executable);
                     self.refused = id;
                 } else {

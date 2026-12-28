@@ -30,6 +30,8 @@ pub struct Request {
     pub application: String,
     /// The folder of the settings, if any.
     pub folder: Option<PathBuf>,
+    /// The program in front hides from captures. What came before it may still matter.
+    pub hidden: bool,
 }
 
 pub struct Worker {
@@ -46,6 +48,10 @@ impl Worker {
         let thread = thread::spawn(move || {
             for request in incoming {
                 match save(&saver, &default_folder, &request) {
+                    Ok(()) if request.hidden => {
+                        log::error!("The clip does not show {}, which hides from captures", request.application);
+                        play(Sound::Failure);
+                    }
                     Ok(()) => play(Sound::Success),
                     Err(error) => {
                         log::error!("Clip not saved: {error:#}");

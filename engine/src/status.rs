@@ -53,4 +53,6 @@ pub struct Status {
     /// False while another program uses the shortcut.
     pub shortcut_works: bool,
     pub fullscreen_program: bool,
+    /// It hides from captures: clips show what is behind it instead.
+    pub hidden_program: bool,
 }

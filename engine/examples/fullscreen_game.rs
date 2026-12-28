@@ -2,6 +2,7 @@
 //! `cargo run --example fullscreen_game -- SECONDS [WIDTH HEIGHT]`
 //! With a size, it first switches the screen to it, as games do, until it quits.
 //! With `REFUSE_HOOKS=1`, Windows keeps foreign libraries out of it, as an anti-cheat would.
+//! With `HIDE=1`, its window is kept out of captures.
 
 use std::time::{Duration, Instant};
 
@@ -23,8 +24,8 @@ use windows::{
         System::Threading::{ProcessSignaturePolicy, SetProcessMitigationPolicy},
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DispatchMessageW, GetSystemMetrics, MSG, PM_REMOVE, PeekMessageW,
-            RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, WINDOW_EX_STYLE, WNDCLASSW, WS_POPUP,
-            WS_VISIBLE,
+            RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, SetWindowDisplayAffinity,
+            WDA_EXCLUDEFROMCAPTURE, WINDOW_EX_STYLE, WNDCLASSW, WS_POPUP, WS_VISIBLE,
         },
     },
     core::{Result, w},
@@ -74,6 +75,9 @@ fn main() -> Result<()> {
             None,
             None,
         )?;
+        if std::env::var_os("HIDE").is_some() {
+            SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE)?;
+        }
         let _ = SetForegroundWindow(window);
 
         let description = DXGI_SWAP_CHAIN_DESC {

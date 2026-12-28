@@ -105,7 +105,8 @@ case "$1" in
     # Accents and an apostrophe must survive, in the window's name and in the file's.
     cp "$game" "./Jeu d'été.exe"
     cp "$game" ./Refuses.exe
-    $engine --run-for 65 --assume-exclusive < /dev/null &
+    cp "$game" ./Hides.exe
+    $engine --run-for 85 --assume-exclusive < /dev/null &
     running=$!
     wait_for "Press F8" 1
     # Asked once, then left alone although it goes on.
@@ -113,11 +114,20 @@ case "$1" in
     grep "Refuses.exe" "$log"
     grep "Game capture gets nothing from Refuses.exe" "$log"
     test "$(grep -ci "attempting to hook process: Refuses.exe" "$data/logs/obs.log")" = 1
+    # Its clips would show the desktop: the user is told, and it is not entered either.
+    HIDE=1 ./Hides.exe 14 &
+    hiding=$!
+    wait_for "Hides.exe hides from captures" 1
+    sleep 7
+    press_f8
+    wait_for "The clip does not show" 1
+    wait "$hiding"
+    if grep "attempting to hook process: Hides.exe" "$data/logs/obs.log"; then exit 1; fi
     "./Jeu d'été.exe" 25 1280 720 &
     wait_for "Game capture works in Jeu d'été.exe" 1
     sleep 4
     press_f8
-    wait_for "Saved" 1
+    wait_for "Saved" 2
     wait "$running"
     grep -iE "error|warning|game-capture|hook" "$data/logs/obs.log" || true
     grep "The screen shows 1280x720" "$log"
