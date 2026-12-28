@@ -104,7 +104,7 @@ mod app {
             Err(error) => log::warn!("Scaling unknown: {error:#}"),
         }
 
-        let mut recorder = Recorder::start(screen, &log_dir, &data_dir.join("obs"))?;
+        let mut recorder = Recorder::start(screen, args.assume_exclusive, &log_dir, &data_dir.join("obs"))?;
 
         recorder.wait_for_picture()?;
         record(&mut recorder, &video_dir, Duration::from_secs(args.duration))

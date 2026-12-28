@@ -5,18 +5,20 @@ Rollback [options]
 
   --duration SECONDS  length of the file (default: 10)
   --delay SECONDS     wait before starting (default: 5)
+  --assume-exclusive  for tests: treat any fullscreen program as an exclusive game
   --help              show this help";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Args {
     pub duration: u64,
     pub delay: u64,
+    pub assume_exclusive: bool,
 }
 
 impl Args {
     /// `Ok(None)`: help was requested.
     pub fn parse(mut raw: impl Iterator<Item = String>) -> Result<Option<Self>, String> {
-        let mut args = Self { duration: 10, delay: 5 };
+        let mut args = Self { duration: 10, delay: 5, assume_exclusive: false };
         while let Some(option) = raw.next() {
             let mut value = || raw.next().ok_or_else(|| format!("{option} needs a value"));
             match option.as_str() {
@@ -27,6 +29,7 @@ impl Args {
                     }
                 }
                 "--delay" => args.delay = seconds(&value()?)?,
+                "--assume-exclusive" => args.assume_exclusive = true,
                 "--help" | "-h" => return Ok(None),
                 other => return Err(format!("unknown option: {other}")),
             }
@@ -50,13 +53,13 @@ mod tests {
     #[test]
     fn defaults() {
         let args = parse(&[]).unwrap().unwrap();
-        assert_eq!(args, Args { duration: 10, delay: 5 });
+        assert_eq!(args, Args { duration: 10, delay: 5, assume_exclusive: false });
     }
 
     #[test]
     fn options_override_defaults() {
         let args = parse(&["--duration", "3", "--delay", "0"]).unwrap().unwrap();
-        assert_eq!(args, Args { duration: 3, delay: 0 });
+        assert_eq!(args, Args { duration: 3, delay: 0, assume_exclusive: false });
     }
 
     #[test]

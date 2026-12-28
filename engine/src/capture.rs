@@ -178,11 +178,13 @@ pub struct Recorder {
     /// For the log: the process covering the screen, and whether the screen capture is empty.
     last_state: Option<(Option<u32>, bool)>,
     screen: Screen,
+    /// For tests: no CI machine has a screen that a game can take away.
+    assume_exclusive: bool,
     context: ObsContext,
 }
 
 impl Recorder {
-    pub fn start(screen: Screen, log_dir: &Path, config_dir: &Path) -> Result<Self> {
+    pub fn start(screen: Screen, assume_exclusive: bool, log_dir: &Path, config_dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(config_dir).with_context(|| format!("creating {}", config_dir.display()))?;
 
         let video = ObsVideoInfoBuilder::new()
@@ -223,7 +225,18 @@ impl Recorder {
             .context("capturing the screen")?;
 
         let detector = Detector::default();
-        Ok(Self { game: None, monitor, scene, tracks, detector, refused: None, last_state: None, screen, context })
+        Ok(Self {
+            game: None,
+            monitor,
+            scene,
+            tracks,
+            detector,
+            refused: None,
+            last_state: None,
+            screen,
+            assume_exclusive,
+            context,
+        })
     }
 
     /// Waits until there is something to record, from the screen or from an exclusive game.
@@ -245,7 +258,7 @@ impl Recorder {
     /// it as soon as the game leaves. To be called every `TICK`.
     fn follow_game(&mut self) -> Result<()> {
         let app = system::fullscreen_app();
-        let empty = source_width(self.monitor.inner_source())? == 0;
+        let empty = self.assume_exclusive || source_width(self.monitor.inner_source())? == 0;
         let id = app.as_ref().map(|app| app.process_id);
         if self.last_state != Some((id, empty)) {
             let name = app.as_ref().map_or("none", |app| &app.executable);

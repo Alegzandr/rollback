@@ -53,16 +53,17 @@ jobs:
           powershell -NoProfile -File ../.github/moving-window.ps1 &
           sleep 5
           ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
-      - name: Record a game asking for exclusive fullscreen
+      # A game cannot take the screen away from this runner, so the detection is told it did.
+      - name: Record a fullscreen game through the game capture
         run: |
           # Close the moving window, which would stay on top.
           taskkill //f //im powershell.exe
           cargo build --quiet --locked --example fullscreen_game
           target/x86_64-pc-windows-msvc/debug/examples/fullscreen_game.exe 45 &
           sleep 5
-          ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
-          grep -E "DEBUG.*Fullscreen|game capture" -i "$(cygpath "$LOCALAPPDATA")/Rollback/logs/engine.log" || true
+          ./package/Rollback.exe --duration 5 --delay 0 --assume-exclusive < /dev/null
           grep -iE "error|warning|game-capture|hook" "$(cygpath "$LOCALAPPDATA")/Rollback/logs/obs.log" || true
+          grep "Game capture works in fullscreen_game.exe" "$(cygpath "$LOCALAPPDATA")/Rollback/logs/engine.log"
       - name: Check that the OBS files are the signed originals
         shell: pwsh
         run: |
