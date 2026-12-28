@@ -1,8 +1,7 @@
 //! Rollback's engine.
 //!
-//! Step 2 of the engine brief: record the primary screen for a few seconds, in SDR, with the
-//! PC sound and the microphone on two tracks,
-//! without a buffer.
+//! Step 3 of the engine brief: keep the last minutes of the primary screen in memory, with the
+//! PC sound and the microphone on two tracks, and write them to a file on a global shortcut.
 
 #[cfg(not(windows))]
 compile_error!("Rollback only targets Windows 11 (x86_64-pc-windows-msvc).");
@@ -12,9 +11,21 @@ mod args;
 #[cfg(windows)]
 mod capture;
 #[cfg(windows)]
+mod config;
+#[cfg(windows)]
+mod engine;
+#[cfg(windows)]
 mod exclusive;
 #[cfg(windows)]
+mod gauge;
+#[cfg(windows)]
+mod mp4;
+#[cfg(windows)]
 mod picture;
+#[cfg(windows)]
+mod save;
+#[cfg(windows)]
+mod shortcut;
 #[cfg(windows)]
 mod system;
 
@@ -25,14 +36,15 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(windows)]
 mod app {
-    use std::{fs, path::Path, process::ExitCode, thread, time::Duration};
+    use std::{fs, path::Path, process::ExitCode};
 
     use anyhow::{Context, Result};
     use simplelog::{ColorChoice, CombinedLogger, ConfigBuilder, LevelFilter, TermLogger, TerminalMode, WriteLogger};
 
     use crate::{
         args::{Args, USAGE},
-        capture::{Recorder, install_obs},
+        capture::install_obs,
+        engine,
         system::{self, Sound},
     };
 
@@ -49,15 +61,15 @@ mod app {
             }
         };
 
-        let result = run(&args);
-        if let Err(error) = &result {
+        if let Err(error) = run(&args) {
             log::error!("{error:#}");
             // The log file may not be open yet.
             eprintln!("Failed: {error:#}");
             system::play(Sound::Failure);
+            system::pause_if_own_console();
+            return ExitCode::FAILURE;
         }
-        system::pause_if_own_console();
-        if result.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+        ExitCode::SUCCESS
     }
 
     fn run(args: &Args) -> Result<()> {
@@ -66,85 +78,12 @@ mod app {
         fs::create_dir_all(&log_dir).with_context(|| format!("creating {}", log_dir.display()))?;
         open_log(&log_dir.join("engine.log"))?;
         log::info!("Rollback {}, logs in {}", env!("CARGO_PKG_VERSION"), log_dir.display());
+        log::info!("Windows build {}, {} monitor(s)", system::windows_build(), system::monitor_count());
 
         // Must come before reading the screen size, which Windows would otherwise scale down.
         system::enable_dpi_awareness();
-
-        let video_dir = system::videos_dir()?.join("Rollback");
-        fs::create_dir_all(&video_dir).with_context(|| format!("creating {}", video_dir.display()))?;
-
         install_obs()?;
-
-        for second in (1..=args.delay).rev() {
-            log::info!("Starting in {second} s, switch to your game");
-            thread::sleep(Duration::from_secs(1));
-        }
-
-        log::info!("Windows build {}, {} monitor(s)", system::windows_build(), system::monitor_count());
-
-        // Read after the countdown: a fullscreen game may have changed the resolution.
-        let screen = system::primary_screen()?;
-        log::info!(
-            "Primary screen: {} at {}x{}, {} Hz, driven by {} (adapter {})",
-            screen.device,
-            screen.width,
-            screen.height,
-            screen.refresh_hz,
-            screen.adapter_name,
-            screen.adapter_index
-        );
-
-        match system::scaling_for(&screen.device) {
-            Ok(scaling) => log::info!(
-                "Scaling reported by Windows: {}, on a {}x{} monitor",
-                scaling.kind,
-                scaling.native_width,
-                scaling.native_height
-            ),
-            Err(error) => log::warn!("Scaling unknown: {error:#}"),
-        }
-
-        let mut recorder = Recorder::start(screen, args.assume_exclusive, &log_dir, &data_dir.join("obs"))?;
-
-        recorder.wait_for_picture()?;
-        record(&mut recorder, &video_dir, Duration::from_secs(args.duration))
-    }
-
-    fn record(recorder: &mut Recorder, video_dir: &Path, duration: Duration) -> Result<()> {
-        let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S");
-        let path = video_dir.join(format!("{stamp}.mp4"));
-
-        system::play(Sound::Start);
-        let report = recorder.record(&path, duration)?;
-        let size = fs::metadata(&path).with_context(|| format!("{} was not written", path.display()))?.len();
-        anyhow::ensure!(size > 0, "{} is empty", path.display());
-
-        log::info!(
-            "{} ({:.1} MB), encoder {}, {} frames rendered, {} of them late, {} skipped by the encoder",
-            path.display(),
-            size as f64 / 1_000_000.0,
-            report.encoder,
-            report.rendered,
-            report.lagged,
-            report.skipped
-        );
-        let picture = &report.picture;
-        log::info!("Picture changed in {} of {} frames, {} black", picture.changed, picture.frames, picture.black);
-        for track in &report.tracks {
-            if track.peak_db.is_finite() {
-                log::info!("{} peaks at {:.0} dB", track.name, track.peak_db);
-            } else {
-                log::info!("{} is silent", track.name);
-            }
-        }
-        match picture.problem() {
-            Some(problem) => {
-                log::warn!("{problem}");
-                system::play(Sound::Failure);
-            }
-            None => system::play(Sound::Success),
-        }
-        Ok(())
+        engine::run(args, &data_dir, &log_dir)
     }
 
     fn open_log(path: &Path) -> Result<()> {

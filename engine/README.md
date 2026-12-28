@@ -2,9 +2,24 @@
 
 Windows executable that records the screen through OBS's library. It is being built in the order set by the engine brief at the root of the repository.
 
-**Current step: 2 of 7.** It records the primary screen to MP4 for 10 seconds. Track 1 holds the PC sound in stereo, track 2 the default microphone in mono. There is no buffer or shortcut yet.
+**Current step: 3 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the default microphone in mono. Nothing touches the disk before that.
 
-A black or frozen picture is reported in `engine.log`, along with the level of each track.
+### Buffer
+
+- It uses a quarter of the PC's memory at most, and then drops its oldest seconds first.
+- It goes on while a clip is written. It starts again from empty when the desktop's resolution, the length, the size or the frame rate changes.
+- Clips are hybrid MP4: written in pieces, so that a file cut halfway still plays, then turned into a regular MP4.
+- 5 GB always stay free on the disk. A clip that would go below is not written.
+
+### Shortcut
+
+Windows itself watches for the shortcut, so it works in fullscreen. While another program uses it, Rollback says so in the log with a failure sound, and takes it back once it is free. F12 is reserved by Windows.
+
+Not verified: the shortcut while a program run as administrator is in front. The CI cannot tell, as Windows also ignores the keys that a test sends across these levels.
+
+### Games at another resolution
+
+Clips always have the size of the desktop. A game that runs at another resolution is stretched to it, as on the screen. On an ultrawide desktop it gets black bars instead.
 
 ### Exclusive fullscreen
 
@@ -16,10 +31,11 @@ Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Fl
 ## Run
 
 1. Put `Rollback.exe` in its own folder: on first launch it downloads OBS 32.1.0 next to itself.
-2. Start it, then switch to your game within 5 seconds.
-3. A sound marks the start and the end of the recording.
+2. Start it: the buffer runs at once.
+3. Press F8. One sound means that the clip is on the disk, another one that it failed.
+4. Press Ctrl+C or close the window to quit.
 
-Clips go to `Videos\Rollback`, logs to `%LOCALAPPDATA%\Rollback\logs` (`engine.log` and `obs.log`). Run with `--help` for the options.
+Clips go to `Videos\Rollback`, or to the folder of the settings. If that one cannot be used, the default folder takes over. The rest is in `%LOCALAPPDATA%\Rollback`: `config.toml` for the settings, applied as soon as the file is saved, and `logs`, with `engine.log` and `obs.log`.
 
 ## Build
 
@@ -37,10 +53,16 @@ Any other system can still run `cargo clippy`, without linking.
 | File | Role |
 |---|---|
 | `src/capture.rs` | The only module that touches libobs |
+| `src/engine.rs` | The main loop: settings, shortcut, screen and buffer |
+| `src/save.rs` | Writes a clip, away from the main loop |
+| `src/config.rs` | `config.toml` |
+| `src/shortcut.rs` | The global shortcut |
+| `src/gauge.rs` | Length and size of the buffer, which OBS does not tell |
+| `src/mp4.rs` | Tells a finished file from a cut one |
 | `src/exclusive.rs` | Notices a game in exclusive fullscreen |
-| `src/picture.rs` | Notices a black or frozen picture |
-| `src/system.rs` | Windows calls: screen, fullscreen program, folders, sounds |
-| `src/args.rs` | Temporary command line options, until `config.toml` |
+| `src/picture.rs` | Notices a black or frozen picture, for the tests |
+| `src/system.rs` | Windows calls: screen, program in front, folders, disk, sounds |
+| `src/args.rs` | Command line options, for the tests |
 
 ## Licence
 

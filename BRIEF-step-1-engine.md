@@ -33,6 +33,7 @@ One `config.toml` file, created with the default values and reloaded live. The f
 | Clip length | 5 min, or less if the RAM limit does not allow it | From 15 s to the maximum the RAM allows |
 | Resolution | Native | Any lower resolution |
 | Frames per second | Auto | Any value up to the screen refresh rate |
+| Clip folder | `Videos\Rollback` | Any folder |
 
 For the frame rate, the codec and HDR, log what was chosen and why.
 
@@ -47,33 +48,14 @@ For the frame rate, the codec and HDR, log what was chosen and why.
 - No frame rate cap other than the screen refresh rate and what the encoder can really sustain.
 - In "Auto", take the largest whole divisor of the screen refresh rate that does not exceed 120. Examples: 60 Hz gives 60, 144 Hz gives 72, 240 and 480 Hz give 120.
 
-### Stretched 4:3
+### Games at another resolution
 Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must look like what they saw.
 
-- Always automatic, with no setting. The captured picture is never re-encoded for this.
-- If the active mode is 4:3, the screen is 16:9 and Windows reports a stretched scaling, mark the clip as displayed in 16:9. The MP4 carries the display format, the pixels stay as captured.
-- If Windows reports black bars or a centered picture, leave the clip as is.
-- If the stretch cannot be detected, for example when the monitor does it itself, leave the clip as is and mark it as uncertain. The interface lets the user correct it.
-- Never stretch on an ultrawide screen, even for a 16:9 game.
-- For each clip, record the captured size, the native format of the screen, and the display format chosen with its reason: stretched, as is or uncertain.
-- To be checked on a real PC: what Windows reports for the scaling, for each graphics card brand.
-
-### HDR
-- Always automatic, with no setting. If HDR is on in Windows and the encoder supports 10-bit, record in HDR10 with the right metadata.
-- H.264 and CPU encoding: always SDR, with a proper color conversion.
-- The HDR file is never modified. Conversion to SDR will happen on demand, in a later step. Check now that an HDR clip converts correctly with FFmpeg.
-- If HDR is turned on or off along the way, restart the buffer in the right format.
-
-### Encoding
-- The codec is always chosen automatically, with no setting: use the first hardware encoder that works (NVENC, AMF or Quick Sync), in this order: AV1, HEVC, H.264.
-- Do not rely on a list of card models. At startup, really encode a few frames with the requested settings, then move on to the next codec if it fails or cannot keep up.
-- If no codec keeps up, lower the frame rate before the resolution, and log it.
-- Remember the result, and run the test again if the card, the driver, the screen or the settings change.
-- With two graphics cards, use the one that drives the captured screen.
-- Fall back to the CPU (x264, fast preset) only if no hardware encoder works. In that case, start from 1080p at 60 frames per second, because the impact in game is high.
-- Constant, high quality, no fixed bitrate. The clip must be good enough to keep as is, without re-encoding.
-- Tune quality separately for each codec, to get an equivalent visual result.
-- One keyframe per second, to make trimming easier later.
+- Always record at the resolution of the desktop, the one the user chose in Windows, not the temporary one a game switches to.
+- When the picture of the game has another size, stretch it to the desktop. Automatic, with no setting. This holds for the screen capture and for the game capture.
+- The buffer goes on when a game changes the resolution. It only restarts when the desktop's own resolution changes.
+- Never stretch on an ultrawide desktop: keep the shape of the game, with black bars.
+- A desktop in 4:3, or narrower than 16:9, is recorded as is. The interface offers to stretch the clip afterwards.
 
 ### Audio
 - Track 1: PC sound, stereo.
@@ -97,7 +79,8 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 - Nothing displayed over the game: no overlay, no popup, no Windows notification.
 - The buffer keeps running during and after the save.
 - Always keep 5 GB free on the disk. If the clip would go below, do not write it and play the failure sound. Saving works again by itself as soon as there is room.
-- MP4 file in a `Rollback` folder inside the Windows Videos folder, named `YYYY-MM-DD_HH-MM-SS_application.mp4`, with the name of the foreground application.
+- MP4 file in the clip folder, named `YYYY-MM-DD_HH-MM-SS_application.mp4`, with the name of the foreground application.
+- If the chosen folder is missing or cannot be written, such as on an unplugged drive, save in the default folder rather than lose the clip, and log it.
 - Hybrid MP4, so that a crash or power cut during the write leaves a readable file. OBS's own hybrid MP4 output cannot save the replay buffer, which goes through FFmpeg, so use FFmpeg's `movflags=hybrid_fragmented` through the buffer's `muxer_settings`. If it does not survive a cut in the middle of a real save, record in MKV and export in MP4.
 
 ### Robustness
@@ -122,8 +105,8 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 | Save | Confirmation sound in under 3 seconds, nothing on screen |
 | 5 minute clip | Sound and picture in sync from start to end |
 | Audio tracks | Two separate tracks, microphone mono and centered |
-| 4:3 stretched over 16:9 | Clip displayed in 16:9, without re-encoding |
-| Ultrawide screen | Never stretched |
+| 4:3 game on a 16:9 desktop | Clip in 16:9, at the resolution of the desktop |
+| Ultrawide desktop | Never stretched, black bars instead |
 | HDR | Faithful colors on an HDR screen, SDR version neither gray nor blown out |
 | FPS loss in game, at 60 frames per second | No more than the OBS Replay Buffer in the same conditions, target 3% |
 | CPU, x264 fallback excluded | Under 2% on average |

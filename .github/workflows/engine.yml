@@ -44,26 +44,21 @@ jobs:
           path: engine/package
           if-no-files-found: error
 
-      # The runner has no GPU: this proves the OBS download, the capture and the MP4, not performance.
-      - name: Record the runner's screen
+      - name: Install FFmpeg to read the clips
+        run: choco install ffmpeg -y --no-progress > /dev/null
+      # The runner has no GPU: this proves the behaviour, not the performance.
+      - name: Save the desktop, with new settings, then another resolution
         env:
           GITHUB_TOKEN: ${{ github.token }}
+        run: ../.github/engine-test.sh desktop
+      - name: Save a game that changes the resolution, through the game capture
+        if: ${{ !cancelled() }}
         run: |
-          # Something moving, to tell a working capture from a frozen one.
-          powershell -NoProfile -File ../.github/moving-window.ps1 &
-          sleep 5
-          ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
-      # A game cannot take the screen away from this runner, so the detection is told it did.
-      - name: Record a fullscreen game through the game capture
-        run: |
-          # Close the moving window, which would stay on top.
-          taskkill //f //im powershell.exe
           cargo build --quiet --locked --example fullscreen_game
-          target/x86_64-pc-windows-msvc/debug/examples/fullscreen_game.exe 45 &
-          sleep 5
-          ./package/Rollback.exe --duration 5 --delay 0 --assume-exclusive < /dev/null
-          grep -iE "error|warning|game-capture|hook" "$(cygpath "$LOCALAPPDATA")/Rollback/logs/obs.log" || true
-          grep "Game capture works in fullscreen_game.exe" "$(cygpath "$LOCALAPPDATA")/Rollback/logs/engine.log"
+          ../.github/engine-test.sh game
+      - name: Cut a clip while it is written
+        if: ${{ !cancelled() }}
+        run: ../.github/engine-test.sh cut
       - name: Check that the OBS files are the signed originals
         shell: pwsh
         run: |
@@ -81,32 +76,11 @@ jobs:
             done
           done
           test ! -e "$(cygpath "$PROGRAMDATA")/obs-studio-hook"
-      - name: Check that the engine saw the picture move
-        run: |
-          log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/engine.log"
-          ! grep -E "black picture|frozen picture|no frame" "$log"
-      - name: Check the recordings
-        run: |
-          choco install ffmpeg -y --no-progress > /dev/null
-          count=0
-          for file in "$(cygpath "$USERPROFILE")"/Videos/Rollback/*.mp4; do
-            count=$((count + 1))
-            echo "== $file"
-            ffprobe -v error -count_frames -show_entries \
-              stream=codec_name,width,height,avg_frame_rate,nb_read_frames,duration -of default=nw=1 "$file"
-            # Mean brightness: 16 is a black frame.
-            brightness=$(ffmpeg -v error -ss 2 -i "$file" -frames:v 1 \
-              -vf signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=- -f null - | sed -n 's/.*YAVG=\([0-9]*\).*/\1/p' | tail -n 1)
-            echo "brightness=$brightness"
-            test "$brightness" -gt 20
-            # The runner has no sound card: both tracks must be there anyway.
-            test "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$file" | wc -l)" -eq 2
-          done
-          test "$count" -eq 2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runner-recordings
+          name: runner-clips
           path: |
             ~/Videos/Rollback
             ~/AppData/Local/Rollback/logs
+            ~/AppData/Local/Rollback/config.toml
