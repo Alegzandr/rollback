@@ -53,12 +53,16 @@ jobs:
           powershell -NoProfile -File ../.github/moving-window.ps1 &
           sleep 5
           ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
-      - name: Check that OBS used every capture method
+      - name: Record a game asking for exclusive fullscreen
         run: |
-          log="$(cygpath "$LOCALAPPDATA")/Rollback/logs/obs.log"
-          grep -iE "error|warning|method|adapter|D3D11" "$log" || true
-          grep -q "method: DXGI" "$log"
-          grep -q "method: WGC" "$log"
+          # Close the moving window, which would stay on top.
+          taskkill //f //im powershell.exe
+          cargo build --quiet --locked --example fullscreen_game
+          target/x86_64-pc-windows-msvc/debug/examples/fullscreen_game.exe 45 &
+          sleep 5
+          ./package/Rollback.exe --duration 5 --delay 0 < /dev/null
+          grep -E "DEBUG.*Fullscreen|game capture" -i "$(cygpath "$LOCALAPPDATA")/Rollback/logs/engine.log" || true
+          grep -iE "error|warning|game-capture|hook" "$(cygpath "$LOCALAPPDATA")/Rollback/logs/obs.log" || true
       - name: Check that the OBS files are the signed originals
         shell: pwsh
         run: |

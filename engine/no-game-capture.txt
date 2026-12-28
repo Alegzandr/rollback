@@ -1,0 +1,14 @@
+# Programs that OBS's game capture must never enter, one per line, comments after a "#".
+# Rollback films them through the screen only. Add a line here, with a source, to exclude a game.
+
+# Valve allows no injection without a launch option.
+# https://obsproject.com/kb/capture-hook-certificate-update
+cs2.exe
+csgo.exe
+
+# "Cannot be captured using Game Capture", from OBS 32.1.0, plugins/win-capture/data/compatibility.json.
+destiny2.exe            # Also https://www.bungie.net/en/Help/Article/46101
+RobloxPlayerBeta.exe
+gta-sa.exe
+samp.exe
+LeagueClientUx.exe      # The launcher, not the game.

@@ -2,7 +2,7 @@
 //!
 //! Step 2 of the engine brief: record the primary screen for a few seconds, in SDR, with the
 //! PC sound and the microphone on two tracks,
-//! without a buffer, using each capture method in turn.
+//! without a buffer.
 
 #[cfg(not(windows))]
 compile_error!("Rollback only targets Windows 11 (x86_64-pc-windows-msvc).");
@@ -11,6 +11,8 @@ compile_error!("Rollback only targets Windows 11 (x86_64-pc-windows-msvc).");
 mod args;
 #[cfg(windows)]
 mod capture;
+#[cfg(windows)]
+mod exclusive;
 #[cfg(windows)]
 mod picture;
 #[cfg(windows)]
@@ -30,7 +32,7 @@ mod app {
 
     use crate::{
         args::{Args, USAGE},
-        capture::{Method, Recorder, install_obs},
+        capture::{Recorder, install_obs},
         system::{self, Sound},
     };
 
@@ -104,22 +106,13 @@ mod app {
 
         let mut recorder = Recorder::start(screen, &log_dir, &data_dir.join("obs"))?;
 
-        // One method failing must not hide how the others do.
-        let mut failed = false;
-        for &method in &args.methods {
-            if let Err(error) = record(&mut recorder, method, &video_dir, Duration::from_secs(args.duration)) {
-                log::error!("{}: {error:#}", method.name());
-                failed = true;
-            }
-        }
-        anyhow::ensure!(!failed, "not every method could record");
-        Ok(())
+        recorder.wait_for_picture()?;
+        record(&mut recorder, &video_dir, Duration::from_secs(args.duration))
     }
 
-    fn record(recorder: &mut Recorder, method: Method, video_dir: &Path, duration: Duration) -> Result<()> {
-        recorder.use_method(method)?;
+    fn record(recorder: &mut Recorder, video_dir: &Path, duration: Duration) -> Result<()> {
         let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S");
-        let path = video_dir.join(format!("{stamp}_{}.mp4", method.name()));
+        let path = video_dir.join(format!("{stamp}.mp4"));
 
         system::play(Sound::Start);
         let report = recorder.record(&path, duration)?;
@@ -127,8 +120,7 @@ mod app {
         anyhow::ensure!(size > 0, "{} is empty", path.display());
 
         log::info!(
-            "{}: {} ({:.1} MB), encoder {}, {} frames rendered, {} of them late, {} skipped by the encoder",
-            method.name(),
+            "{} ({:.1} MB), encoder {}, {} frames rendered, {} of them late, {} skipped by the encoder",
             path.display(),
             size as f64 / 1_000_000.0,
             report.encoder,
@@ -137,23 +129,17 @@ mod app {
             report.skipped
         );
         let picture = &report.picture;
-        log::info!(
-            "{}: picture changed in {} of {} frames, {} black",
-            method.name(),
-            picture.changed,
-            picture.frames,
-            picture.black
-        );
+        log::info!("Picture changed in {} of {} frames, {} black", picture.changed, picture.frames, picture.black);
         for track in &report.tracks {
             if track.peak_db.is_finite() {
-                log::info!("{}: {} peaks at {:.0} dB", method.name(), track.name, track.peak_db);
+                log::info!("{} peaks at {:.0} dB", track.name, track.peak_db);
             } else {
-                log::info!("{}: {} is silent", method.name(), track.name);
+                log::info!("{} is silent", track.name);
             }
         }
         match picture.problem() {
             Some(problem) => {
-                log::warn!("{}: {problem}", method.name());
+                log::warn!("{problem}");
                 system::play(Sound::Failure);
             }
             None => system::play(Sound::Success),
