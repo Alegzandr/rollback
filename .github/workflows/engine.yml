@@ -59,6 +59,13 @@ jobs:
           grep -iE "error|warning|method|adapter|D3D11" "$log" || true
           grep -q "method: DXGI" "$log"
           grep -q "method: WGC" "$log"
+      - name: Check that the OBS files are the signed originals
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem package -Recurse -Include obs.dll, graphics-hook*.dll, inject-helper*.exe
+          $signatures = $files | Get-AuthenticodeSignature
+          $signatures | Format-List Path, Status, @{ n = "Signer"; e = { $_.SignerCertificate.Subject } }
+          if ($signatures.Count -ne 5 -or ($signatures.Status -ne "Valid")) { exit 1 }
       # OBS Studio registers its hook as a Vulkan layer, which every Vulkan game then loads.
       - name: Check that no game hook was registered
         run: |
