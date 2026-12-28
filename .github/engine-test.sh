@@ -104,9 +104,15 @@ case "$1" in
     settings 'clip_seconds = 15'
     # Accents and an apostrophe must survive, in the window's name and in the file's.
     cp "$game" "./Jeu d'été.exe"
-    $engine --run-for 40 --assume-exclusive < /dev/null &
+    cp "$game" ./Refuses.exe
+    $engine --run-for 65 --assume-exclusive < /dev/null &
     running=$!
     wait_for "Press F8" 1
+    # Asked once, then left alone although it goes on.
+    REFUSE_HOOKS=1 ./Refuses.exe 20
+    grep "Refuses.exe" "$log"
+    grep "Game capture gets nothing from Refuses.exe" "$log"
+    test "$(grep -ci "attempting to hook process: Refuses.exe" "$data/logs/obs.log")" = 1
     "./Jeu d'été.exe" 25 1280 720 &
     wait_for "Game capture works in Jeu d'été.exe" 1
     sleep 4

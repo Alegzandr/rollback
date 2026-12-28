@@ -1,6 +1,7 @@
 //! A tiny game for tests: asks for exclusive fullscreen, then keeps changing colour.
 //! `cargo run --example fullscreen_game -- SECONDS [WIDTH HEIGHT]`
 //! With a size, it first switches the screen to it, as games do, until it quits.
+//! With `REFUSE_HOOKS=1`, Windows keeps foreign libraries out of it, as an anti-cheat would.
 
 use std::time::{Duration, Instant};
 
@@ -19,6 +20,7 @@ use windows::{
             },
             Gdi::{CDS_FULLSCREEN, ChangeDisplaySettingsW, DEVMODEW, DM_PELSHEIGHT, DM_PELSWIDTH},
         },
+        System::Threading::{ProcessSignaturePolicy, SetProcessMitigationPolicy},
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DispatchMessageW, GetSystemMetrics, MSG, PM_REMOVE, PeekMessageW,
             RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, WINDOW_EX_STYLE, WNDCLASSW, WS_POPUP,
@@ -40,6 +42,11 @@ fn main() -> Result<()> {
     // SAFETY: a single thread owns the window and the device, and every structure passed to
     // Windows is local and outlives the call.
     unsafe {
+        if std::env::var_os("REFUSE_HOOKS").is_some() {
+            // The first bit: only libraries signed by Microsoft.
+            let policy = 1u32;
+            SetProcessMitigationPolicy(ProcessSignaturePolicy, (&raw const policy).cast(), size_of_val(&policy))?;
+        }
         if let [_, width, height] = numbers[..] {
             let mode = DEVMODEW {
                 dmSize: size_of::<DEVMODEW>() as u16,

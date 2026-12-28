@@ -13,7 +13,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use libobs_bootstrapper::{ObsBootstrapper, ObsBootstrapperOptions, ObsBootstrapperResult};
 use libobs_simple::sources::windows::{
     GameCaptureSource, GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod,
-    ObsGameCaptureMode, ObsWindowPriority,
+    ObsGameCaptureMode, ObsHookRate, ObsWindowPriority,
 };
 use libobs_wrapper::{
     context::ObsContext,
@@ -48,6 +48,12 @@ use crate::{
     system::{self, App, Screen},
 };
 
+/// OBS sends its hook once, then looks after 4 seconds, at the slow rate asked for here, whether
+/// the game loaded it. If not, it sends it again, forever. A game or its anti-cheat that refused
+/// it once must not be asked again, so Rollback looks just before.
+const HOOK_LOADED_AFTER: Duration = Duration::from_millis(3500);
+
+/// The hook is in, but gives no picture.
 const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -311,8 +317,9 @@ impl Recorder {
                 if source_width(game.item.inner_source())? > 0 {
                     log::info!("Game capture works in {}", game.app.executable);
                     game.settled = true;
-                } else if game.since.elapsed() > HOOK_TIMEOUT {
-                    // OBS would try to enter every few seconds, in a game that may forbid it.
+                } else if game.since.elapsed() > HOOK_TIMEOUT
+                    || (game.since.elapsed() > HOOK_LOADED_AFTER && !system::has_obs_hook(game.app.process_id))
+                {
                     log::warn!("Game capture gets nothing from {}, leaving it alone", game.app.executable);
                     self.refused = id;
                     self.scene.remove_item(&game.item)?;
@@ -336,6 +343,8 @@ impl Recorder {
             .set_priority(ObsWindowPriority::Class)
             .set_capture_cursor(true)
             .set_anti_cheat_hook(true)
+            // See HOOK_LOADED_AFTER.
+            .set_hook_rate(ObsHookRate::Slow)
             .add_to_scene(&mut self.scene)
             .context("adding the game capture")?;
         fill_desktop(&item, &self.screen)?;

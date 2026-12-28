@@ -15,7 +15,9 @@ use windows::{
             DISPLAYCONFIG_SDR_WHITE_LEVEL, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo,
             GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
         },
-        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, RECT},
+        Foundation::{
+            CloseHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, GetLastError, HANDLE, RECT,
+        },
         Globalization::GetUserDefaultUILanguage,
         Graphics::{
             Dxgi::{
@@ -39,11 +41,11 @@ use windows::{
             },
             SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX},
             Threading::{
-                CreateMutexW, GetCurrentProcess, OpenProcess, PROCESS_NAME_WIN32,
+                CreateMutexW, GetCurrentProcess, OpenEventW, OpenProcess, PROCESS_NAME_WIN32,
                 PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
                 PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
                 PROCESS_QUERY_LIMITED_INFORMATION, ProcessPowerThrottling, QueryFullProcessImageNameW,
-                SetProcessInformation,
+                SYNCHRONIZATION_SYNCHRONIZE, SetProcessInformation,
             },
         },
         UI::{
@@ -337,6 +339,21 @@ pub fn untouched_for() -> Duration {
     let (known, now) = unsafe { (GetLastInputInfo(&mut last).as_bool(), GetTickCount()) };
     // Both counters start again from zero every 49 days.
     if known { Duration::from_millis(now.wrapping_sub(last.dwTime).into()) } else { Duration::ZERO }
+}
+
+/// Whether a program loaded OBS's hook, which then creates an event in its name. Does not open
+/// the program.
+pub fn has_obs_hook(process_id: u32) -> bool {
+    let name = HSTRING::from(format!("CaptureHook_Restart{process_id}"));
+    // SAFETY: the name outlives the call, and the handle is closed once.
+    match unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, &name) } {
+        Ok(event) => {
+            let _ = unsafe { CloseHandle(event) };
+            true
+        }
+        // Any other error means that it is there.
+        Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
+    }
 }
 
 /// Whether a program with this file name is running.
