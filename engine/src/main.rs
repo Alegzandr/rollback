@@ -1,7 +1,7 @@
 //! Rollback's engine.
 //!
-//! Step 3 of the engine brief: keep the last minutes of the primary screen in memory, with the
-//! PC sound and the microphone on two tracks, and write them to a file on a global shortcut.
+//! Keeps the last minutes of the primary screen in memory, with the
+//! PC sound and the microphone on two tracks, and writes them to a file on a global shortcut.
 
 #[cfg(not(windows))]
 compile_error!("Rollback only targets Windows 11 (x86_64-pc-windows-msvc).");
@@ -13,7 +13,11 @@ mod capture;
 #[cfg(windows)]
 mod config;
 #[cfg(windows)]
+mod encoders;
+#[cfg(windows)]
 mod engine;
+#[cfg(windows)]
+mod estimate;
 #[cfg(windows)]
 mod exclusive;
 #[cfg(windows)]
@@ -23,9 +27,13 @@ mod mp4;
 #[cfg(windows)]
 mod picture;
 #[cfg(windows)]
+mod rate;
+#[cfg(windows)]
 mod save;
 #[cfg(windows)]
 mod shortcut;
+#[cfg(windows)]
+mod status;
 #[cfg(windows)]
 mod system;
 

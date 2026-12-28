@@ -1,0 +1,51 @@
+//! What the engine is doing, for the interface.
+
+use std::time::Duration;
+
+use crate::{
+    capture::{Format, Limits},
+    encoders::Encoder,
+    estimate::Estimates,
+    system::Screen,
+};
+
+/// Why clips have this frame rate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RateReason {
+    /// Every picture of the screen, or one in two, three and so on.
+    Automatic,
+    Settings,
+    /// The settings ask for more than the screen shows.
+    ScreenLimit,
+    /// The encoder could not follow.
+    EncoderLimit,
+}
+
+impl RateReason {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Automatic => "automatic, from the refresh rate of the screen",
+            Self::Settings => "from the settings",
+            Self::ScreenLimit => "the most this screen allows",
+            Self::EncoderLimit => "the most this PC can encode",
+        }
+    }
+}
+
+/// Only logged until the interface exists.
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
+pub struct Status {
+    pub recording: bool,
+    pub encoder: &'static Encoder,
+    pub screen: Screen,
+    pub format: Format,
+    pub rate_reason: RateReason,
+    pub limits: Limits,
+    pub buffered: Duration,
+    pub buffered_bytes: u64,
+    pub estimates: Estimates,
+    /// False while another program uses the shortcut.
+    pub shortcut_works: bool,
+    pub fullscreen_program: bool,
+}

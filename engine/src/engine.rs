@@ -9,10 +9,14 @@ use anyhow::{Context, Result};
 
 use crate::{
     args::Args,
-    capture::{Format, Limits, Options, Recorder},
+    capture::{Format, FrameCounts, Limits, Options, Recorder, buffered},
     config::{Config, ConfigFile},
+    encoders::{Encoder, Maker},
+    estimate::Estimator,
+    rate::{CPU_MAX, Rate},
     save::{Request, Worker},
     shortcut::{self, Registration},
+    status::{RateReason, Status},
     system::{self, App, Screen, Sound},
 };
 
@@ -28,7 +32,11 @@ const SETTLE: Duration = Duration::from_secs(2);
 /// Before trying again when the buffer does not start.
 const RETRY: Duration = Duration::from_secs(5);
 
-const AUTO_FPS: u32 = 60;
+/// Between two looks at the frames that were lost.
+const LOSS_TICK: Duration = Duration::from_secs(10);
+
+/// An encoder that loses more than this for two looks in a row cannot follow.
+const MAX_REFUSED: f64 = 0.05;
 
 /// Everything that needs a new buffer when it changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,19 +44,28 @@ struct Setup {
     screen: Screen,
     format: Format,
     limits: Limits,
+    rate_reason: RateReason,
 }
 
 impl Setup {
-    fn read(config: &Config, memory: u64) -> Result<Self> {
+    /// `lowered`: by how many steps the encoder needs a lower rate.
+    fn read(config: &Config, memory: u64, lowered: u32) -> Result<Self> {
         let screen = system::primary_screen()?;
+        let rate_reason = match config.fps {
+            _ if lowered > 0 => RateReason::EncoderLimit,
+            None => RateReason::Automatic,
+            Some(asked) if asked > screen.refresh_hz => RateReason::ScreenLimit,
+            Some(_) => RateReason::Settings,
+        };
         Ok(Self {
-            format: format_for(config, &screen),
+            format: format_for(config, &screen, lowered),
+            rate_reason,
             limits: Limits { length: config.clip_length(), bytes: memory / 4 },
             screen,
         })
     }
 
-    fn log(&self, config: &Config) {
+    fn log(&self) {
         let (screen, format) = (&self.screen, &self.format);
         log::info!(
             "Primary screen: {}, desktop at {}x{}, {} Hz, driven by {} (adapter {})",
@@ -59,28 +76,24 @@ impl Setup {
             screen.adapter_name,
             screen.adapter_index
         );
-        let why = match config.fps {
-            None => "automatic, fixed for now",
-            Some(asked) if asked != format.fps => "the most this screen allows",
-            Some(_) => "from the settings",
-        };
         log::info!(
-            "Keeping the last {} s in {}x{} at {} frames per second ({why}), in {} MB of memory at most",
+            "Keeping the last {} s in {}x{} at {} frames per second ({}), in {} MB of memory at most",
             self.limits.length.as_secs(),
             format.width,
             format.height,
-            format.fps,
+            format.rate,
+            self.rate_reason.text(),
             self.limits.bytes / (1024 * 1024)
         );
     }
 }
 
 /// Keeps the shape of the screen. OBS wants a width in multiples of 4 and an even height.
-fn format_for(config: &Config, screen: &Screen) -> Format {
+fn format_for(config: &Config, screen: &Screen, lowered: u32) -> Format {
     let height = config.resolution.unwrap_or(screen.height).clamp(2, screen.height);
     let width = (u64::from(screen.width) * u64::from(height) + u64::from(screen.height) / 2) / u64::from(screen.height);
-    let fps = config.fps.unwrap_or(AUTO_FPS).min(screen.refresh_hz.max(1));
-    Format { width: (width as u32 & !3).max(4), height: height & !1, fps }
+    let rate = Rate::choose(config.fps, screen.refresh_hz, lowered);
+    Format { width: (width as u32 & !3).max(4), height: height & !1, rate }
 }
 
 /// The name of a clip's application, from its executable.
@@ -108,15 +121,18 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
         None => Config::default(),
     };
 
-    let mut setup = Setup::read(&config, memory)?;
-    let options = Options { watch_picture: args.watch_picture, assume_exclusive: args.assume_exclusive };
+    let mut lowered = 0;
+    let mut setup = Setup::read(&config, memory, lowered)?;
+    let options =
+        Options { watch_picture: args.watch_picture, assume_exclusive: args.assume_exclusive, codec: args.codec };
     let mut recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &data_dir.join("obs"))?;
     // Dropped before the recorder.
     let video_dir = system::videos_dir()?.join("Rollback");
     let mut worker = Worker::start(recorder.saver(), video_dir);
 
-    setup.log(&config);
-    recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
+    let mut encoder = start_buffer(&mut recorder, &mut setup, &config, &mut lowered)?;
+    let mut estimator = Estimator::new(encoder.codec, setup.format);
+    let mut losses = Losses::new();
     let mut shortcut = register(&config, true);
     system::catch_quit();
 
@@ -130,6 +146,20 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
         if shortcut::wait(TICK) {
             worker.save(request(&config));
             log_quality(&mut recorder)?;
+            let (buffered, buffered_bytes) = buffered();
+            log_status(&Status {
+                recording: recorder.is_buffering()?,
+                encoder,
+                screen: setup.screen.clone(),
+                format: setup.format,
+                rate_reason: setup.rate_reason,
+                limits: setup.limits,
+                buffered,
+                buffered_bytes,
+                estimates: estimator.estimates(setup.limits),
+                shortcut_works: shortcut.is_some(),
+                fullscreen_program: system::foreground_app().is_some_and(|app| app.covers_screen && !app.is_shell()),
+            });
         }
         recorder.follow_levels();
         recorder.follow_game()?;
@@ -142,6 +172,9 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
         match file.changed() {
             Some(Ok(new)) => {
                 log::info!("Settings changed");
+                if (new.fps, new.resolution) != (config.fps, config.resolution) {
+                    lowered = 0;
+                }
                 if new.shortcut != config.shortcut {
                     shortcut = None;
                 }
@@ -156,14 +189,25 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
             None => {}
         }
 
+        estimator.measure(buffered(), setup.limits);
+        if losses.look(recorder.frame_counts()?) && setup.format.rate.can_be_lowered() {
+            log::warn!("The encoder cannot follow, lowering the frame rate");
+            lowered += 1;
+        }
+
         // Fails for a moment while a screen is plugged or a driver restarts.
-        let current = match Setup::read(&config, memory) {
+        let current = match Setup::read(&config, memory, lowered) {
             Ok(current) => current,
             Err(error) => {
                 log::debug!("Screen not readable: {error:#}");
                 continue;
             }
         };
+        if current.screen != setup.screen && lowered > 0 {
+            // Another GPU may drive the new screen.
+            lowered = 0;
+            continue;
+        }
         let size = system::current_size(&setup.screen);
         if size != fitted {
             fitted = size;
@@ -180,17 +224,25 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
         let stopped = !recorder.is_buffering()? && last_restart.elapsed() >= RETRY;
         // Clips already asked for come from the old buffer.
         if (settled || stopped) && !worker.is_busy() {
+            let format = setup.format;
             if let Some((new, _)) = wanted.take_if(|_| settled) {
                 log::info!("The screen or the settings changed, starting a new buffer");
                 setup = new;
-                setup.log(&config);
             } else {
                 log::warn!("The buffer stopped, starting it again");
             }
             last_restart = Instant::now();
-            if let Err(error) = recorder.start_buffer(&setup.screen, setup.format, setup.limits) {
-                log::error!("The buffer does not start: {error:#}");
+            match start_buffer(&mut recorder, &mut setup, &config, &mut lowered) {
+                Ok(new) => {
+                    // A restart in the same format keeps what is known of its size.
+                    if new.codec != encoder.codec || setup.format != format {
+                        estimator = Estimator::new(new.codec, setup.format);
+                    }
+                    encoder = new;
+                }
+                Err(error) => log::error!("The buffer does not start: {error:#}"),
             }
+            losses = Losses::new();
         }
     }
 
@@ -204,6 +256,80 @@ pub fn run(args: &Args, data_dir: &Path, log_dir: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Also lowers the rate when only the CPU can encode, before anything is recorded.
+fn start_buffer(
+    recorder: &mut Recorder,
+    setup: &mut Setup,
+    config: &Config,
+    lowered: &mut u32,
+) -> Result<&'static Encoder> {
+    setup.log();
+    let mut encoder = recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
+    let too_fast = |setup: &Setup| config.fps.is_none() && setup.format.rate.per_second() > CPU_MAX;
+    if encoder.maker == Maker::Cpu && too_fast(setup) {
+        log::warn!("No GPU encoder works, using the CPU at a lower frame rate");
+        while too_fast(setup) {
+            *lowered += 1;
+            setup.format = format_for(config, &setup.screen, *lowered);
+        }
+        setup.rate_reason = RateReason::EncoderLimit;
+        setup.log();
+        encoder = recorder.start_buffer(&setup.screen, setup.format, setup.limits)?;
+    }
+    Ok(encoder)
+}
+
+/// Watches the frames that never reach the clips.
+struct Losses {
+    since: Instant,
+    counts: FrameCounts,
+    /// How many looks in a row found an encoder that cannot follow.
+    overloaded: u32,
+}
+
+impl Losses {
+    fn new() -> Self {
+        Self { since: Instant::now(), counts: FrameCounts::default(), overloaded: 0 }
+    }
+
+    /// True when the encoder cannot follow. Takes what `frame_counts` gives, at any time.
+    fn look(&mut self, counts: FrameCounts) -> bool {
+        if self.since.elapsed() < LOSS_TICK {
+            return false;
+        }
+        let rendered = counts.rendered.saturating_sub(self.counts.rendered);
+        let late = counts.late.saturating_sub(self.counts.late);
+        let refused = counts.refused.saturating_sub(self.counts.refused);
+        if late + refused > 0 {
+            log::info!("In the last 10 s: {late} frames late, {refused} refused by the encoder, of {rendered}");
+        }
+        self.since = Instant::now();
+        self.counts = counts;
+        self.overloaded = if exceeds(refused, rendered) { self.overloaded + 1 } else { 0 };
+        if self.overloaded < 2 {
+            return false;
+        }
+        self.overloaded = 0;
+        true
+    }
+}
+
+fn exceeds(refused: u32, rendered: u32) -> bool {
+    f64::from(refused) > f64::from(rendered) * MAX_REFUSED
+}
+
+fn log_status(status: &Status) {
+    let estimates = status.estimates;
+    log::info!(
+        "Estimates ({}): {:.1} MB per clip, up to {:.1} MB of memory, {} s at most",
+        if estimates.measured { "measured" } else { "cautious guess" },
+        estimates.clip_bytes as f64 / 1e6,
+        estimates.memory_bytes as f64 / 1e6,
+        estimates.longest_clip.as_secs()
+    );
+    log::debug!("{status:?}");
 }
 
 fn request(config: &Config) -> Request {
@@ -240,10 +366,10 @@ fn report_bad_settings(error: &anyhow::Error, kept: &str) {
 fn log_quality(recorder: &mut Recorder) -> Result<()> {
     let frames = recorder.frame_counts()?;
     log::info!(
-        "Since the buffer started: {} frames, {} of them late, {} skipped by the encoder",
+        "Since the buffer started: {} frames, {} of them late, {} refused by the encoder",
         frames.rendered,
-        frames.lagged,
-        frames.skipped
+        frames.late,
+        frames.refused
     );
     for (track, peak_db) in recorder.take_peaks() {
         if peak_db.is_finite() {
@@ -267,20 +393,13 @@ mod tests {
     fn clips_keep_the_shape_of_the_screen() {
         let format = |resolution, width, height| {
             let config = Config { resolution, ..Config::default() };
-            let format = format_for(&config, &screen(width, height, 144));
+            let format = format_for(&config, &screen(width, height, 144), 0);
             (format.width, format.height)
         };
         assert_eq!(format(None, 2560, 1440), (2560, 1440));
         assert_eq!(format(Some(1080), 2560, 1440), (1920, 1080));
         assert_eq!(format(Some(1080), 1280, 960), (1280, 960));
         assert_eq!(format(Some(1080), 3440, 1440), (2580, 1080));
-    }
-
-    #[test]
-    fn the_rate_stops_at_the_screen() {
-        let fps =
-            |fps, refresh_hz| format_for(&Config { fps, ..Config::default() }, &screen(1920, 1080, refresh_hz)).fps;
-        assert_eq!((fps(None, 480), fps(Some(120), 144), fps(Some(240), 144)), (60, 120, 144));
     }
 
     #[test]

@@ -25,7 +25,7 @@ clip_seconds = 300
 # \"native\", or a lower height such as 1080. The shape of the picture never changes.
 resolution = \"native\"
 
-# \"auto\", or any number up to the refresh rate of the screen.
+# \"auto\" follows the screen without exceeding 120. Or any number up to its refresh rate.
 fps = \"auto\"
 
 # Where clips go, such as 'D:\\Clips', between single quotes. Empty: Videos\\Rollback, which also

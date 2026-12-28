@@ -1,5 +1,7 @@
 //! Command line options. All of them serve the tests: the settings are in `config.toml`.
 
+use crate::encoders::Codec;
+
 pub const USAGE: &str = "\
 Rollback [options]
 
@@ -8,13 +10,15 @@ Rollback [options]
 For tests:
   --run-for SECONDS   quit after this long
   --watch-picture     report a black or frozen picture, which slows the capture down
-  --assume-exclusive  treat any fullscreen program as an exclusive game";
+  --assume-exclusive  treat any fullscreen program as an exclusive game
+  --codec NAME        only use av1, hevc or h264";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
     pub run_for: Option<u64>,
     pub watch_picture: bool,
     pub assume_exclusive: bool,
+    pub codec: Option<Codec>,
 }
 
 impl Args {
@@ -29,6 +33,7 @@ impl Args {
                 }
                 "--watch-picture" => args.watch_picture = true,
                 "--assume-exclusive" => args.assume_exclusive = true,
+                "--codec" => args.codec = Some(raw.next().ok_or("--codec needs a value")?.parse()?),
                 "--help" | "-h" => return Ok(None),
                 other => return Err(format!("unknown option: {other}")),
             }
@@ -48,14 +53,14 @@ mod tests {
     #[test]
     fn options_are_read() {
         assert_eq!(parse(&[]), Ok(Some(Args::default())));
-        let args = parse(&["--run-for", "3", "--assume-exclusive"]).unwrap().unwrap();
-        assert_eq!(args, Args { run_for: Some(3), assume_exclusive: true, ..Args::default() });
+        let args = parse(&["--run-for", "3", "--assume-exclusive", "--codec", "av1"]).unwrap().unwrap();
+        assert_eq!(args, Args { run_for: Some(3), assume_exclusive: true, codec: Some(Codec::Av1), ..Args::default() });
         assert_eq!(parse(&["--help"]), Ok(None));
     }
 
     #[test]
     fn mistakes_are_reported() {
-        for raw in [&["--run-for"][..], &["--run-for", "x"], &["--foo"]] {
+        for raw in [&["--run-for"][..], &["--run-for", "x"], &["--codec", "mpeg"], &["--foo"]] {
             assert!(parse(raw).is_err(), "{raw:?}");
         }
     }

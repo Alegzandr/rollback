@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the engine for real on a Windows machine, from the engine folder, and checks its clips.
-# Usage: engine-test.sh desktop|game|cut
+# Usage: engine-test.sh desktop|game|av1|cut
 set -euo pipefail
 
 github="$(cd "$(dirname "$0")" && pwd)"
@@ -115,6 +115,28 @@ case "$1" in
     # The game changed the resolution, not the desktop: same buffer, same size, no black bars.
     if grep "starting a new buffer" "$log"; then exit 1; fi
     check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" 60/1
+    ;;
+
+  # The runner has no GPU encoder, so a slow one stands in for it.
+  av1)
+    settings 'clip_seconds = 15' 'resolution = 480' 'fps = 30'
+    script moving-window.ps1 &
+    $engine --run-for 45 --codec av1 < /dev/null &
+    running=$!
+    wait_for "Press F8" 1
+    sleep 25
+    press_f8
+    wait_for "Saved" 1
+    clip=$(newest "")
+    check "$clip" "$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$(cygpath -w "$clip")" | tr -d '\r')" 30/1
+    test "$(ffprobe -v error -select_streams v -show_entries stream=codec_name -of csv=p=0 checked.mp4 | tr -d '\r')" = av1
+    ffmpeg -v error -i checked.mp4 -f null -
+    grep "Estimates (measured)" "$log" | awk -v real="$(stat -c %s checked.mp4)" '{
+      for (i = 1; i < NF; i++) if ($(i + 1) == "MB" && $(i + 2) == "per") guess = $i * 1e6
+      print "Estimate over real size:", guess / real; exit !(guess > 0.8 * real && guess < 1.2 * real)
+    }'
+    wait "$running"
+    taskkill //f //im powershell.exe > /dev/null
     ;;
 
   cut)

@@ -39,10 +39,12 @@ use libobs_wrapper::{
 };
 
 use crate::{
+    encoders::{Codec, Encoder, candidates},
     exclusive::{Detector, is_excluded},
     gauge::Gauge,
     mp4,
     picture::{Picture, Watcher},
+    rate::Rate,
     system::{self, App, Screen},
 };
 
@@ -62,31 +64,19 @@ const SAVE_POLL: Duration = Duration::from_millis(50);
 static WATCHER: Mutex<Watcher> = Mutex::new(Watcher::new());
 static GAUGE: Mutex<Gauge> = Mutex::new(Gauge::new());
 
-/// An OBS 32.1.0 H.264 encoder and its constant quality settings.
-struct H264Encoder {
-    id: &'static str,
-    rate_control: &'static str,
-    quality_key: &'static str,
-    preset: Option<&'static str>,
-}
-
-/// Hardware first, CPU as a last resort. AV1 and HEVC come at step 4.
-const H264_ENCODERS: [H264Encoder; 4] = [
-    H264Encoder { id: "obs_nvenc_h264_tex", rate_control: "CQP", quality_key: "cqp", preset: None },
-    H264Encoder { id: "h264_texture_amf", rate_control: "CQP", quality_key: "cqp", preset: None },
-    H264Encoder { id: "obs_qsv11_v2", rate_control: "CQP", quality_key: "cqp", preset: None },
-    H264Encoder { id: "obs_x264", rate_control: "CRF", quality_key: "crf", preset: Some("veryfast") },
-];
-
-/// Temporary: quality gets tuned per codec, from measurements, at step 4.
+/// Between OBS's own "high" (23) and "indistinguishable" (16) recording qualities. Like OBS, the
+/// same for every codec: its encoders convert it to the scale of AV1.
 const QUALITY: i64 = 20;
+
+/// For an encoder to give its first picture. Those that look ahead keep half a second to themselves.
+const FIRST_PICTURE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What the clips are made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Format {
     pub width: u32,
     pub height: u32,
-    pub fps: u32,
+    pub rate: Rate,
 }
 
 /// How long the buffer is, and the memory it may use.
@@ -97,12 +87,13 @@ pub struct Limits {
 }
 
 /// Since the buffer started.
+#[derive(Clone, Copy, Default)]
 pub struct FrameCounts {
     pub rendered: u32,
-    /// Frames the GPU did not render in time.
-    pub lagged: u32,
-    /// Frames the encoder did not take in time.
-    pub skipped: u32,
+    /// Frames that the GPU did not render in time: the previous one shows twice.
+    pub late: u32,
+    /// Frames that the encoder had no time for.
+    pub refused: u32,
 }
 
 /// Downloads OBS next to the executable if missing. Call before any other use of OBS.
@@ -188,6 +179,7 @@ pub struct Options {
     pub watch_picture: bool,
     /// No CI machine has a screen that a game can take away.
     pub assume_exclusive: bool,
+    pub codec: Option<Codec>,
 }
 
 pub struct Recorder {
@@ -196,7 +188,8 @@ pub struct Recorder {
     monitor: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
     scene: ObsSceneRef,
     output: ObsOutputRef,
-    encoder: Option<&'static H264Encoder>,
+    encoder: Option<&'static Encoder>,
+    forced_codec: Option<Codec>,
     /// Frame counters of OBS when the buffer started.
     counted: (u32, u32, u32),
     watch_picture: bool,
@@ -259,6 +252,7 @@ impl Recorder {
             scene,
             output,
             encoder: None,
+            forced_codec: options.codec,
             counted: (0, 0, 0),
             watch_picture: options.watch_picture,
             tracks,
@@ -333,8 +327,8 @@ impl Recorder {
         Ok(GameLayer { item, app, since: Instant::now(), settled: false })
     }
 
-    /// Empties the buffer and starts it again, possibly in another format.
-    pub fn start_buffer(&mut self, screen: &Screen, format: Format, limits: Limits) -> Result<()> {
+    /// Empties the buffer and starts it again, possibly in another format. Returns the encoder.
+    pub fn start_buffer(&mut self, screen: &Screen, format: Format, limits: Limits) -> Result<&'static Encoder> {
         let failed = self.encoder.is_some() && !self.is_buffering()?;
         self.stop_buffer()?;
         self.context.reset_video(video_info(screen, format)).context("changing the video format")?;
@@ -344,19 +338,19 @@ impl Recorder {
         }
         fill_desktop(&self.monitor, screen)?;
 
-        let mut encoder = self.start_output(limits)?;
-        if failed {
-            // When a clip cannot be written, OBS stops the buffer but keeps its content, and would
-            // mix it with the new one. Only a normal stop empties it.
+        let (encoder, rejected) = self.start_output(limits)?;
+        if failed || rejected {
+            // When a clip cannot be written, or when an encoder fails, OBS stops the buffer but
+            // keeps its content, and would mix it with the new one. Only a normal stop empties it.
             self.stop_output().context("emptying the buffer")?;
-            encoder = self.start_output(limits)?;
+            self.try_encoder(encoder, limits)?;
         }
         self.encoder = Some(encoder);
         self.counted = self.total_frames()?;
         if self.watch_picture {
             self.watch(true)?;
         }
-        Ok(())
+        Ok(encoder)
     }
 
     /// Empties the buffer. Returns what was seen of the picture, when asked to watch it.
@@ -405,22 +399,28 @@ impl Recorder {
         }
     }
 
-    /// Actually starts each available encoder and keeps the first one that works.
-    fn start_output(&self, limits: Limits) -> Result<&'static H264Encoder> {
-        for encoder in &H264_ENCODERS {
+    /// Keeps the first encoder that gives a picture. Also tells whether another one failed.
+    fn start_output(&self, limits: Limits) -> Result<(&'static Encoder, bool)> {
+        let mut rejected = false;
+        for encoder in candidates(&self.screen.adapter_name, self.forced_codec) {
             match self.try_encoder(encoder, limits) {
                 Ok(true) => {
-                    log::info!("Using encoder {}, the first in the list to start", encoder.id);
-                    return Ok(encoder);
+                    log::info!("Using {} ({}), the first that works on this PC", encoder.codec, encoder.id);
+                    return Ok((encoder, rejected));
                 }
-                Ok(false) => log::info!("Encoder {} is not available on this PC", encoder.id),
-                Err(error) => log::warn!("Encoder {} rejected: {error:#}", encoder.id),
+                Ok(false) => log::debug!("Encoder {} is not available on this PC", encoder.id),
+                Err(error) => {
+                    log::warn!("Encoder {} rejected: {error:#}", encoder.id);
+                    rejected = true;
+                    self.stop_output()?;
+                }
             }
         }
-        Err(anyhow!("no H.264 encoder starts"))
+        Err(anyhow!("no video encoder works"))
     }
 
-    fn try_encoder(&self, encoder: &H264Encoder, limits: Limits) -> Result<bool> {
+    /// False when OBS does not offer this encoder on this PC.
+    fn try_encoder(&self, encoder: &Encoder, limits: Limits) -> Result<bool> {
         let Some(video_type) = self.context.encoder_type(encoder.id)? else {
             return Ok(false);
         };
@@ -450,11 +450,20 @@ impl Recorder {
         // Writes the MP4 in pieces, so that a cut leaves a readable file, then turns it into a
         // regular one.
         settings.set_string("muxer_settings", "movflags=hybrid_fragmented")?;
+        // OBS wants the first letter in the highest byte. Zero leaves the choice to FFmpeg.
+        settings.set_int("codec_type", encoder.codec.mp4_tag().map_or(0, u32::from_be_bytes).into())?;
         self.output.update_settings(settings)?;
         self.output.apply_composition(composition)?;
 
         lock(&GAUGE).reset(limits.length, limits.bytes);
         self.output.start()?;
+        // Some drivers only fail on the first picture.
+        let start = Instant::now();
+        while !lock(&GAUGE).has_picture() {
+            ensure!(self.output.is_active()?, "it stopped at once");
+            ensure!(start.elapsed() < FIRST_PICTURE_TIMEOUT, "it gives no picture");
+            thread::sleep(Duration::from_millis(5));
+        }
         Ok(true)
     }
 
@@ -482,11 +491,10 @@ impl Recorder {
 
     pub fn frame_counts(&self) -> Result<FrameCounts> {
         let (now, start) = (self.total_frames()?, self.counted);
-        Ok(FrameCounts {
-            rendered: now.0.saturating_sub(start.0),
-            lagged: now.1.saturating_sub(start.1),
-            skipped: now.2.saturating_sub(start.2),
-        })
+        let late = now.1.saturating_sub(start.1);
+        // With a GPU encoder, OBS counts late frames as skipped too.
+        let refused = now.2.saturating_sub(start.2).saturating_sub(late);
+        Ok(FrameCounts { rendered: now.0.saturating_sub(start.0), late, refused })
     }
 
     /// Frames rendered, late, then skipped by the encoder, as OBS counts them.
@@ -607,8 +615,8 @@ impl Saver {
 fn video_info(screen: &Screen, format: Format) -> ObsVideoInfo {
     ObsVideoInfoBuilder::new()
         .adapter(screen.adapter_index)
-        .fps_num(format.fps)
-        .fps_den(1)
+        .fps_num(format.rate.frames)
+        .fps_den(format.rate.seconds)
         .base_width(screen.width)
         .base_height(screen.height)
         .output_width(format.width)

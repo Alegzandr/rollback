@@ -2,7 +2,7 @@
 
 Windows executable that records the screen through OBS's library. It is being built in the order set by the engine brief at the root of the repository.
 
-**Current step: 3 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the default microphone in mono. Nothing touches the disk before that.
+**Current step: 4 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the default microphone in mono. Nothing touches the disk before that.
 
 ### Buffer
 
@@ -10,6 +10,17 @@ Windows executable that records the screen through OBS's library. It is being bu
 - It goes on while a clip is written. It starts again from empty when the desktop's resolution, the length, the size or the frame rate changes.
 - Clips are hybrid MP4: written in pieces, so that a file cut halfway still plays, then turned into a regular MP4.
 - 5 GB always stay free on the disk. A clip that would go below is not written.
+
+### Codec and frame rate
+
+- Rollback tries AV1, then HEVC, then H.264, on the GPU that drives the screen, then on another one, and keeps the first encoder that really gives a picture. The CPU is the last resort, at 60 frames per second at most.
+- The automatic frame rate is that of the screen, divided by the smallest whole number that brings it to 120 or less: 144 Hz gives 72, 165 Hz gives 82.5, 480 Hz gives 120.
+- When the encoder refuses more than 5% of the frames for 20 seconds, the frame rate goes down one step and the buffer starts again. The log says so.
+- The quality setting is the same for every codec, as in OBS. It is not tuned from measurements yet.
+
+### Estimates
+
+Rollback measures what clips weigh, from the buffer: the average size of a clip, the memory for the chosen length and the longest possible length. The last two come from the busiest scene so far, so that a quiet desktop does not promise too much. During the first 30 seconds, a deliberately high guess stands in. `src/status.rs` holds what the interface will receive.
 
 ### Shortcut
 
@@ -57,6 +68,10 @@ Any other system can still run `cargo clippy`, without linking.
 | `src/save.rs` | Writes a clip, away from the main loop |
 | `src/config.rs` | `config.toml` |
 | `src/shortcut.rs` | The global shortcut |
+| `src/encoders.rs` | The encoders, and the order in which they are tried |
+| `src/rate.rs` | The automatic frame rate |
+| `src/estimate.rs` | What clips weigh |
+| `src/status.rs` | What the interface will show of the engine |
 | `src/gauge.rs` | Length and size of the buffer, which OBS does not tell |
 | `src/mp4.rs` | Tells a finished file from a cut one |
 | `src/exclusive.rs` | Notices a game in exclusive fullscreen |

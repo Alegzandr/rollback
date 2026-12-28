@@ -95,7 +95,9 @@ fn save(saver: &Saver, default_folder: &Path, request: &Request) -> Result<()> {
     );
 
     let name = free_name(folder, &file_name(request));
+    let waited = request.pressed.elapsed();
     let path = saver.save(folder, &name)?;
+    let written = request.pressed.elapsed();
     // Windows only flushes a file open for writing.
     let file = File::options().write(true).open(&path)?;
     // The sound says that the clip is on the disk, not in Windows's cache.
@@ -108,6 +110,12 @@ fn save(saver: &Saver, default_folder: &Path, request: &Request) -> Result<()> {
         request.pressed.elapsed().as_secs_f32(),
         length.as_secs_f32(),
         size as f64 / 1e6
+    );
+    log::info!(
+        "Time spent: {:.1} s before OBS, {:.1} s in OBS, {:.1} s for the disk to confirm",
+        waited.as_secs_f32(),
+        (written - waited).as_secs_f32(),
+        (request.pressed.elapsed() - written).as_secs_f32()
     );
     Ok(())
 }
