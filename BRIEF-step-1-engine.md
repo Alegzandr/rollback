@@ -34,6 +34,8 @@ One `config.toml` file, created with the default values and reloaded live. The f
 | Resolution | Native | Any lower resolution |
 | Frames per second | Auto | Any value up to the screen refresh rate |
 | Clip folder | `Videos\Rollback` | Any folder |
+| Sound to record | The output Windows uses | Any plugged output |
+| Microphone | The one Windows uses | Any plugged microphone |
 
 For the frame rate, the codec and HDR, log what was chosen and why.
 
@@ -59,8 +61,9 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 
 ### Audio
 - Track 1: PC sound, stereo.
-- Track 2: default microphone, forced to mono and centered.
-- Follow the Windows default devices, even when they change along the way.
+- Track 2: microphone, forced to mono and centered.
+- Follow the Windows default devices, even when they change along the way, unless the user chose one. A chosen device that is unplugged gives way to the default one until it is back. The buffer goes on.
+- Rollback's own sounds are never in a clip. The sound of the game has no gap while they play.
 - With no microphone plugged in, carry on with track 1.
 
 ### Buffer

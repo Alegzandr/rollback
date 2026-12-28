@@ -1,12 +1,21 @@
 //! The two sounds of Rollback, computed rather than shipped as files. Windows's own depend on the
 //! user's sound scheme, which may be silent.
 
-use std::{f32::consts::TAU, sync::OnceLock};
+use std::{
+    f32::consts::TAU,
+    sync::{
+        OnceLock,
+        mpsc::{Sender, channel},
+    },
+    thread,
+};
 
 use windows::{
-    Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT},
+    Win32::Media::Audio::{PlaySoundW, SND_MEMORY, SND_NODEFAULT, SND_SYNC},
     core::PCWSTR,
 };
+
+use crate::capture::keep_out_of_clips;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sound {
@@ -23,7 +32,22 @@ const VOLUME: f32 = 0.25;
 const SUCCESS: [(f32, f32); 2] = [(659.3, 0.09), (987.8, 0.22)];
 const FAILURE: [(f32, f32); 2] = [(311.1, 0.16), (207.7, 0.34)];
 
+/// Returns at once. The sound never ends up in a clip.
 pub fn play(sound: Sound) {
+    static QUEUE: OnceLock<Sender<Sound>> = OnceLock::new();
+    let queue = QUEUE.get_or_init(|| {
+        let (queue, sounds) = channel();
+        thread::spawn(move || {
+            for sound in sounds {
+                keep_out_of_clips(|| play_whole(sound));
+            }
+        });
+        queue
+    });
+    let _ = queue.send(sound);
+}
+
+fn play_whole(sound: Sound) {
     static SOUNDS: [OnceLock<Vec<u8>>; 2] = [OnceLock::new(), OnceLock::new()];
     let (index, notes) = match sound {
         Sound::Success => (0, &SUCCESS),
@@ -31,7 +55,7 @@ pub fn play(sound: Sound) {
     };
     let file = SOUNDS[index].get_or_init(|| wav(notes));
     // SAFETY: with SND_MEMORY, the pointer is that of a whole WAV file, which is never freed.
-    let played = unsafe { PlaySoundW(PCWSTR(file.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
+    let played = unsafe { PlaySoundW(PCWSTR(file.as_ptr().cast()), None, SND_MEMORY | SND_SYNC | SND_NODEFAULT) };
     if !played.as_bool() {
         log::warn!("Could not play a sound");
     }

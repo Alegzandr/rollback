@@ -12,6 +12,7 @@ use rollback_services::Services;
 
 use crate::{
     args::{Args, BACKGROUND},
+    audio::{self, Kind},
     capture::{Format, FrameCounts, Limits, Options, Recorder, Started, buffered},
     config::{Config, ConfigFile},
     encoders::Maker,
@@ -239,6 +240,8 @@ impl<'a> Engine<'a> {
             losses: Losses::new(),
             shown_size: None,
         };
+        log_devices();
+        engine.follow_devices()?;
         engine.start_buffer();
         engine.shortcut = register(&engine.config, true);
         Ok(Some(engine))
@@ -293,6 +296,7 @@ impl<'a> Engine<'a> {
                     return Ok(Exit::Quit);
                 }
                 self.follow_settings();
+                self.follow_devices()?;
                 self.follow_losses()?;
                 self.tell_interface()?;
                 if let Some(exit) = self.follow_screen()? {
@@ -359,6 +363,10 @@ impl<'a> Engine<'a> {
     fn started_over(&mut self) {
         self.tries = 0;
         self.wanted = None;
+    }
+
+    fn follow_devices(&mut self) -> Result<()> {
+        self.recorder.follow_devices(self.config.sound_device.as_deref(), self.config.microphone_device.as_deref())
     }
 
     fn follow_settings(&mut self) {
@@ -573,6 +581,20 @@ impl Losses {
 
 fn exceeds(refused: u32, rendered: u32) -> bool {
     f64::from(refused) > f64::from(rendered) * MAX_REFUSED
+}
+
+fn log_devices() {
+    for (kind, name) in [(Kind::Output, "Sound output"), (Kind::Microphone, "Microphone")] {
+        match audio::devices(kind) {
+            Ok(devices) => {
+                for device in devices {
+                    let default = if device.is_default { ", used by Windows" } else { "" };
+                    log::info!("{name}: {} '{}'{default}", device.name, device.id);
+                }
+            }
+            Err(error) => log::warn!("{error:#}"),
+        }
+    }
 }
 
 fn log_status(status: &Status) {

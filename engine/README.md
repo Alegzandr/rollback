@@ -2,7 +2,7 @@
 
 Windows executable that records the screen through OBS's library. It is being built in the order set by the engine brief at the root of the repository.
 
-**Current step: 6 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the default microphone in mono. Nothing touches the disk before that.
+**Current step: 6 of 7.** It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the microphone in mono. Nothing touches the disk before that.
 
 ### Buffer
 
@@ -10,6 +10,12 @@ Windows executable that records the screen through OBS's library. It is being bu
 - It goes on while a clip is written. It starts again from empty when the desktop's resolution, the length, the size or the frame rate changes.
 - Clips are hybrid MP4: written in pieces, so that a file cut halfway still plays, then turned into a regular MP4.
 - 5 GB always stay free on the disk. A clip that would go below is not written.
+
+### Sound
+
+- Both tracks follow the devices of Windows, unless the settings name one. While a chosen device is unplugged, the one of Windows takes over, and the buffer goes on.
+- Rollback's own sounds stay out of clips. While one plays, for less than a second, the PC sound comes from a capture that leaves Rollback out. Windows only offers it for all outputs at once, so it does not serve the rest of the time: programs that pass the sound from one output to another would double it.
+- A microphone near loudspeakers still hears them.
 
 ### Codec and frame rate
 
@@ -100,6 +106,7 @@ The installer and the updates are in [`packaging`](../packaging/README.md).
 | `src/mp4.rs` | Tells a finished file from a cut one |
 | `src/exclusive.rs` | Notices a game in exclusive fullscreen |
 | `src/picture.rs` | Notices a black or frozen picture, for the tests |
+| `src/audio.rs` | Lists the sound devices, and captures the PC without Rollback |
 | `src/system.rs` | Windows calls: screen, program in front, folders, disk |
 | `src/update.rs` | Finds, downloads and applies updates, at the right time |
 | `src/args.rs` | Command line options |

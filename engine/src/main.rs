@@ -12,6 +12,8 @@ compile_error!("Rollback only targets Windows 11 (x86_64-pc-windows-msvc).");
 #[cfg(windows)]
 mod args;
 #[cfg(windows)]
+mod audio;
+#[cfg(windows)]
 mod capture;
 #[cfg(windows)]
 mod config;
