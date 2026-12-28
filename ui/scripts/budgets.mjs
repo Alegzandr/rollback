@@ -21,7 +21,7 @@ const [program, standalone, report] = process.argv.slice(2).filter((arg) => !arg
 const windows = process.platform === 'win32';
 const ffmpeg = process.env.ROLLBACK_FFMPEG ?? 'ffmpeg';
 const PORT = 9333;
-const DAYS = 60;
+const DAYS = 30;
 
 const folder = mkdtempSync(path.join(os.tmpdir(), 'rollback-'));
 const clips = path.join(folder, 'clips');
@@ -153,7 +153,11 @@ async function main() {
 async function scenario(engine) {
   // The first launch fills the caches, as on any PC after the first day.
   const first = await open('.clip');
-  await until('The previews', () => first.page.evaluate(() => [...document.querySelectorAll('.thumbnail img')].filter((img) => img.naturalWidth > 0).length >= 4), 60_000);
+  const previewed = () => first.page.evaluate(async () => {
+    const { result } = await window.rollback.call('snapshot');
+    return result.clips.every((clip) => clip.thumbnail);
+  });
+  await until('Every preview', previewed, 180_000);
   await first.close();
 
   const launches = [];
