@@ -52,12 +52,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: ../.github/engine-test.sh desktop
       - name: Save a game that changes the resolution, through the game capture
+        if: ${{ !cancelled() }}
         run: |
           cargo build --quiet --locked --example fullscreen_game
           ../.github/engine-test.sh game
       - name: Cut a clip while it is written
+        if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh cut
       - name: Use the shortcut over a program run as administrator
+        if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh administrator
       - name: Check that the OBS files are the signed originals
         shell: pwsh

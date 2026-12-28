@@ -48,6 +48,8 @@ check() {
 
 settings() { printf '%s\n' "$@" > "$data/config.toml"; }
 
+# What a failed test may have left.
+for left in Rollback powershell fullscreen_game; do taskkill //f //im $left.exe &> /dev/null || true; done
 rm -f "$log"
 case "$1" in
   desktop)
@@ -69,7 +71,7 @@ case "$1" in
     wait_for "Press Ctrl+Shift+F9" 1
     wait_for "starting a new buffer" 1
     sleep 4
-    script key.ps1 0x11,0x10,0x78
+    script key.ps1 0x11 0x10 0x78
     wait_for "Saved" 2
     check "$(ls "/c/Rollback clips"/*.mp4)" "$((${desktop%x*} * 480 / ${desktop#*x} / 4 * 4))x480" 30/1
 
