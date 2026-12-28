@@ -23,6 +23,7 @@ fn tone(hz: f32, flags: u32, seconds: f32) -> Result<()> { unsafe {
     }
     c.Stop()
 }}
+#[allow(dead_code)]
 fn hear(c: IAudioClient, flags: u32) -> Result<()> { unsafe {
     c.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY | flags, 2_000_000, 0, &format(1), None)?;
     let r: IAudioCaptureClient = c.GetService()?; c.Start()?;
@@ -58,17 +59,41 @@ fn excluding(pid: u32) -> Result<IAudioClient> { unsafe {
     let (mut r, mut u) = (HRESULT(0), None); op.GetActivateResult(&mut r, &mut u)?; r.ok()?;
     u.unwrap().cast()
 }}
+fn onset(c: IAudioClient, from: Instant) -> Result<(f32, u64, Vec<f32>)> { unsafe {
+    c.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 2_000_000, 0, &format(1), None)?;
+    let r: IAudioCaptureClient = c.GetService()?; c.Start()?;
+    let ready = from.elapsed().as_secs_f32() * 1000.0;
+    let (mut first, mut own) = (0, Vec::new()); let s = Instant::now(); let mut all = Vec::new();
+    while s.elapsed().as_secs_f32() < 5.0 {
+        while r.GetNextPacketSize()? > 0 {
+            let (mut p, mut n, mut f, mut q) = (std::ptr::null_mut(), 0, 0, 0u64);
+            r.GetBuffer(&mut p, &mut n, &mut f, None, Some(&mut q))?;
+            for i in 0..n as usize { let x = if f & 2 != 0 { 0.0 } else { *(p as *const f32).add(i) }; if first == 0 && x.abs() > 0.02 { first = q + i as u64 * 10_000_000 / RATE as u64; } all.push(x); }
+            r.ReleaseBuffer(n)?;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    for part in all.chunks(RATE as usize / 2) {
+        let level = |hz: f32| { let (mut a, mut b) = (0f32, 0f32); for (i, x) in part.iter().enumerate() { let t = TAU * hz * i as f32 / RATE as f32; a += x * t.cos(); b += x * t.sin(); } 2.0 * (a * a + b * b).sqrt() / part.len() as f32 };
+        own.push(level(440.0)); own.push(level(1000.0));
+    }
+    Ok((ready, first, own))
+}}
 fn main() -> Result<()> {
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
     let args: Vec<String> = std::env::args().collect();
-    if args.get(1).is_some_and(|a| a == "game") { return tone(440.0, 0, 20.0); }
-    let mut game = std::process::Command::new(&args[0]).arg("game").spawn().unwrap();
-    thread::sleep(Duration::from_secs(1));
-    for (name, flag, exclude) in [("no flag", 0, false), ("prevent loopback", 0x0100_0000, false), ("process exclusion", 0, true)] {
-        println!("{name}");
-        let t = thread::spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } thread::sleep(Duration::from_millis(1500)); tone(1000.0, flag, 2.0) });
-        let r = if exclude { excluding(std::process::id()).and_then(|c| hear(c, 0)) } else { unsafe { device()?.Activate(CLSCTX_ALL, None) }.and_then(|c| hear(c, 0)) };
-        println!("  capture {r:?}, tone {:?}", t.join().unwrap());
+    match args.get(1).map(String::as_str) { Some("game") => return tone(440.0, 0, 4.0), Some("own") => { thread::sleep(Duration::from_secs(2)); return tone(1000.0, 0, 1.0) } _ => {} }
+    for _ in 0..3 {
+        let mut own = std::process::Command::new(&args[0]).arg("own").spawn().unwrap();
+        let pid = own.id();
+        let a = thread::spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } let t = Instant::now(); excluding(pid).and_then(|c| onset(c, t)) });
+        let b = thread::spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } let t = Instant::now(); unsafe { device()?.Activate(CLSCTX_ALL, None) }.and_then(|c| onset(c, t)) });
+        thread::sleep(Duration::from_secs(1));
+        let mut game = std::process::Command::new(&args[0]).arg("game").spawn().unwrap();
+        let (a, b) = (a.join().unwrap()?, b.join().unwrap()?);
+        println!("exclusion ready {:.0} ms, device ready {:.0} ms, exclusion minus device {:.2} ms", a.0, b.0, (a.1 as f64 - b.1 as f64) / 1e4);
+        println!("exclusion (game, own) {:.2?}\ndevice {:.2?}", a.2, b.2);
+        let _ = own.wait(); let _ = game.wait();
     }
-    let _ = game.kill(); Ok(())
+    Ok(())
 }
