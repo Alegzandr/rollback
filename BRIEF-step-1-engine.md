@@ -6,7 +6,7 @@ Display name: Rollback. Repository, package and executable name: `rollback-clips
 
 A Windows executable in Rust, with no interface, that always keeps the last few minutes of the screen in memory. A keyboard shortcut saves them to a file.
 
-It must work on the desktop and in any game, from the first launch, with no scene to set up and without OBS installed. Everything is automatic by default, and everything can be changed.
+It must work on the desktop and in any game, from the first launch, with no scene to set up and without OBS installed. Everything is automatic. Only choices that are useful to a player can be changed. Technical choices, such as the codec, are made by Rollback and are not offered as settings.
 
 This step is there to validate the capture and how light it is. Nothing else.
 
@@ -31,12 +31,11 @@ One `config.toml` file, created with the default values and reloaded live. The f
 |---|---|---|
 | Shortcut | F8 | Single key, or combination with Ctrl, Alt, Shift, Win |
 | Clip length | 5 min | From 15 s to the maximum the RAM allows |
-| Codec | Auto | AV1, HEVC, H.264, CPU |
 | Resolution | Native | Any lower resolution |
 | Frames per second | Auto | Any value up to the screen refresh rate |
 | HDR | Auto | Always SDR |
 
-For each "Auto" value, log what was chosen and why.
+For each "Auto" value and for the codec, log what was chosen and why.
 
 ## Behavior
 
@@ -54,12 +53,12 @@ For each "Auto" value, log what was chosen and why.
 - If HDR is turned on or off along the way, restart the buffer in the right format.
 
 ### Encoding
-- In "Auto", use the first hardware encoder that works (NVENC, AMF or Quick Sync), in this order: AV1, HEVC, H.264.
+- The codec is always chosen automatically, with no setting: use the first hardware encoder that works (NVENC, AMF or Quick Sync), in this order: AV1, HEVC, H.264.
 - Do not rely on a list of card models. At startup, really encode a few frames with the requested settings, then move on to the next codec if it fails or cannot keep up.
 - If no codec keeps up, lower the frame rate before the resolution, and log it.
 - Remember the result, and run the test again if the card, the driver, the screen or the settings change.
 - With two graphics cards, use the one that drives the captured screen.
-- Fall back to the CPU (x264, fast preset) only if no hardware encoder works or if the user forces it. In that case, start from 1080p at 60 frames per second, because the impact in game is high.
+- Fall back to the CPU (x264, fast preset) only if no hardware encoder works. In that case, start from 1080p at 60 frames per second, because the impact in game is high.
 - Constant, high quality, no fixed bitrate. The clip must be good enough to keep as is, without re-encoding.
 - Tune quality separately for each codec, to get an equivalent visual result.
 - One keyframe per second, to make trimming easier later.
@@ -127,7 +126,7 @@ Measure FPS and latency with PresentMon: three runs with nothing, three with the
 6. Add robustness and the tray icon.
 7. Write `RESULTS.md` with in-game FPS, latency, buffer RAM and clip size for:
    - each capture method
-   - AV1, HEVC and H.264
+   - AV1, HEVC and H.264 (a command-line option, for tests only, forces the codec)
    - 60, 120, 240 and 480 frames per second
 
 Stop after each point so that I can test in game.
