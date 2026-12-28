@@ -1,6 +1,6 @@
 #!/bin/bash
-# Lays out the folder that Rollback is installed as: the engine, the parts of OBS it uses, the
-# interface and the licences. On Windows, once the engine is built:
+# Lays out the folder that Rollback is installed as: the engine, the parts of OBS it uses,
+# FFmpeg, the interface and the licences. On Windows, once the engine is built:
 #   packaging/stage.sh OUT ENGINE [INTERFACE]
 # ENGINE is Rollback.exe, and INTERFACE the folder of Rollback-UI.exe.
 set -euo pipefail
@@ -36,6 +36,9 @@ vswhere="$(cygpath "$PROGRAMFILES (x86)")/Microsoft Visual Studio/Installer/vswh
 visual_studio="$(cygpath "$("$vswhere" -latest -products '*' -property installationPath | tr -d '\r')")"
 runtime="$(ls -d "$visual_studio"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort -V | tail -n 1)"
 cp "$runtime"/{msvcp140,vcruntime140,vcruntime140_1}.dll "$out/"
+
+# Makes the previews and the exports.
+"$packaging/ffmpeg.sh" "$out"
 
 if [ -n "$interface" ]; then
   test -f "$interface/Rollback-UI.exe"
