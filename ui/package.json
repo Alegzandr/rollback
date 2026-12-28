@@ -1,0 +1,31 @@
+{
+  "name": "rollback-ui",
+  "productName": "Rollback",
+  "version": "0.1.0",
+  "description": "The interface of Rollback: gallery, re-cut and settings",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && vite build --config vite.main.config.ts",
+    "check": "tsc --noEmit",
+    "start": "electron .",
+    "test": "node --test \"test/*.test.ts\"",
+    "package": "npm run build && node scripts/package.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

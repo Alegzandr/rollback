@@ -1,0 +1,150 @@
+// One window. Closing or minimizing it ends every process: the engine keeps recording, and its
+// tray icon opens the interface again.
+
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
+import path from 'node:path';
+import type { Export, Memory, Snapshot } from '../shared/types.ts';
+import { Engine } from './engine.ts';
+import { declareScheme, ORIGIN, serveFiles } from './files.ts';
+
+/** Long enough for a slow PC to draw the gallery, short enough to never look stuck. */
+const SHOW_ANYWAY_MS = 1500;
+/** The engine usually answers within milliseconds: past this, it is not running. */
+const ENGINE_MS = 400;
+/** Changes of the page, such as a moving selection, are sent together. */
+const REMEMBER_MS = 1000;
+
+const PAGE_COLOR = { light: '#F7F8FA', dark: '#0E0F12' };
+const TEXT_COLOR = { light: '#14161A', dark: '#ECEEF1' };
+const theme = () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+
+let window: BrowserWindow | null = null;
+let memory: Memory | null = null;
+let rememberTimer: NodeJS.Timeout | null = null;
+let leaving = false;
+
+declareScheme();
+// Chromium warms up a second page in advance, for browsers. There will never be one here.
+app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,HardwareMediaKeyHandling');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Its own data (caches) stays next to the engine's.
+if (process.env.LOCALAPPDATA) app.setPath('userData', path.join(process.env.LOCALAPPDATA, 'Rollback', 'interface'));
+if (process.env.ROLLBACK_INTERFACE_DATA) app.setPath('userData', process.env.ROLLBACK_INTERFACE_DATA);
+Menu.setApplicationMenu(null);
+
+if (app.requestSingleInstanceLock()) {
+  run();
+} else {
+  app.quit();
+}
+
+function run(): void {
+  const engine = new Engine((event, data) => window?.webContents.send('event', event, data));
+  setTimeout(() => engine.start(), ENGINE_MS);
+
+  const flush = async () => {
+    if (rememberTimer) clearTimeout(rememberTimer);
+    rememberTimer = null;
+    if (memory) await engine.ask('remember', memory);
+    memory = null;
+  };
+
+  /** Hides at once, then ends as soon as the state of the window is safe. */
+  const leave = async () => {
+    if (leaving) return;
+    leaving = true;
+    window?.hide();
+    await Promise.race([flush(), new Promise((resolve) => setTimeout(resolve, 500))]);
+    await engine.close();
+    app.exit();
+  };
+
+  app.on('second-instance', () => {
+    window?.show();
+    window?.focus();
+  });
+  app.on('window-all-closed', leave);
+
+  ipcMain.handle('call', (_, method: string, params: unknown) => engine.call(method, params));
+  ipcMain.on('remember', (_, value: Memory) => {
+    memory = value;
+    rememberTimer ??= setTimeout(flush, REMEMBER_MS);
+  });
+  ipcMain.on('start-engine', () => engine.start());
+  ipcMain.on('show-clip', async (_, id: number) => {
+    const file = await engine.ask<string>('clip.path', { id });
+    if (file) shell.showItemInFolder(file);
+  });
+  ipcMain.on('show-export', async (_, id: number) => {
+    const snapshot = await engine.ask<Snapshot>('snapshot');
+    const done = snapshot?.exports.find((item: Export) => item.id === id);
+    if (done?.path) shell.showItemInFolder(done.path);
+  });
+  ipcMain.on('show-folder', async () => {
+    const snapshot = await engine.ask<Snapshot>('snapshot');
+    if (snapshot) void shell.openPath(snapshot.folder.missing ? snapshot.folder.default : snapshot.folder.path);
+  });
+  ipcMain.handle('pick-folder', async (_, current: string) => {
+    if (!window) return null;
+    const picked = await dialog.showOpenDialog(window, {
+      defaultPath: current,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return picked.filePaths[0] ?? null;
+  });
+
+  const paintControls = () => {
+    if (process.platform === 'linux') return;
+    // The buttons of Windows, over the header of the page.
+    window?.setTitleBarOverlay({ color: '#00000000', symbolColor: TEXT_COLOR[theme()], height: 40 });
+  };
+
+  app.whenReady().then(() => {
+    serveFiles(path.join(app.getAppPath(), 'dist', 'page'), engine);
+    const language = app.getPreferredSystemLanguages()[0] ?? 'en-US';
+    const french = language.toLowerCase().startsWith('fr');
+    const formats = app.getSystemLocale();
+    // Dates follow the language shown, in the user's own variant of it.
+    const locale = formats.startsWith(french ? 'fr' : 'en') ? formats : french ? 'fr-FR' : 'en-US';
+
+    window = new BrowserWindow({
+      width: 1280,
+      height: 820,
+      minWidth: 1100,
+      minHeight: 640,
+      show: false,
+      title: 'Rollback',
+      backgroundColor: PAGE_COLOR[theme()],
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#00000000', symbolColor: TEXT_COLOR[theme()], height: 40 },
+      webPreferences: {
+        preload: path.join(app.getAppPath(), 'dist', 'preload.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: false,
+        additionalArguments: [`--rollback-language=${french ? 'fr' : 'en'}`, `--rollback-locale=${locale}`],
+      },
+    });
+    const show = () => {
+      if (window && !window.isVisible() && !leaving) window.show();
+    };
+    ipcMain.once('ready', show);
+    setTimeout(show, SHOW_ANYWAY_MS);
+
+    window.on('close', (event) => {
+      event.preventDefault();
+      void leave();
+    });
+    window.on('minimize', leave);
+    nativeTheme.on('updated', () => {
+      window?.setBackgroundColor(PAGE_COLOR[theme()]);
+      paintControls();
+    });
+    // The page never leads anywhere else.
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    window.webContents.session.setPermissionRequestHandler((_, __, answer) => answer(false));
+    void window.loadURL(`${ORIGIN}/`);
+  });
+}
