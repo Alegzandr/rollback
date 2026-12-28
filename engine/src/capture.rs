@@ -157,6 +157,8 @@ const SOUND_TAIL: Duration = Duration::from_millis(300);
 struct Track {
     name: &'static str,
     kind: Kind,
+    /// The device of the settings, for the log.
+    chosen: Option<String>,
     /// What OBS was told to record.
     device: String,
     /// Loudest sample since the last report, in dB below the maximum.
@@ -194,6 +196,7 @@ impl Track {
         Ok(Self {
             name: info.name,
             kind: info.kind,
+            chosen: None,
             device: DEFAULT_DEVICE.into(),
             peak_db: f32::NEG_INFINITY,
             levels,
@@ -206,13 +209,17 @@ impl Track {
     fn follow_device(&mut self, chosen: Option<&str>) -> Result<()> {
         let plugged = chosen.filter(|id| audio::is_plugged(id));
         let device = plugged.unwrap_or(DEFAULT_DEVICE);
-        if self.device == device {
+        if (self.chosen.as_deref(), self.device.as_str()) == (chosen, device) {
             return Ok(());
         }
+        self.chosen = chosen.map(Into::into);
         match (chosen, plugged) {
             (Some(_), None) => log::warn!("{}: the chosen device is gone, following Windows", self.name),
             (Some(id), _) => log::info!("{}: recording {id}", self.name),
             _ => log::info!("{}: following Windows", self.name),
+        }
+        if self.device == device {
+            return Ok(());
         }
         let id = CString::new(device)?;
         update_source(&self.source, move |settings| {

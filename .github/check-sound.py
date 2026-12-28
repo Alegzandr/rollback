@@ -10,7 +10,10 @@ import subprocess
 import sys
 
 RATE = 8000
-WINDOW = RATE // 20  # 50 ms
+NOTE = RATE // 20  # 50 ms, less than any note of Rollback.
+# Longer than the seam between the two captures, where a pure tone may cancel itself out, and
+# shorter than the time that a sound of Rollback takes.
+GAP = RATE // 5
 GAME = 440.0
 ROLLBACK = (659.3, 987.8, 311.1, 207.7)
 
@@ -35,12 +38,12 @@ def level(samples, hertz):
     return 2 * math.hypot(real, imaginary) / size
 
 
-def levels(samples, hertz):
-    return [level(samples[i:i + WINDOW], hertz) for i in range(0, len(samples) - WINDOW, WINDOW)]
+def levels(samples, hertz, window=NOTE):
+    return [level(samples[i:i + window], hertz) for i in range(0, len(samples) - window, window)]
 
 
 pc, microphone = track(sys.argv[1], 0), track(sys.argv[1], 1)
-game = levels(pc, GAME)
+game = levels(pc, GAME, GAP)
 usual = sorted(game)[len(game) // 2]
 own_pc = max(max(levels(pc, hertz)) for hertz in ROLLBACK)
 own_microphone = max(max(levels(microphone, hertz)) for hertz in ROLLBACK)
@@ -50,7 +53,7 @@ print(f"microphone: game {max(levels(microphone, GAME)):.4f}, Rollback {own_micr
 problems = []
 if usual < 0.01:
     problems.append("the game is not heard")
-if min(game) < usual / 3:
+if min(game) < usual / 2:
     problems.append("the game's sound has a gap")
 if own_microphone < 0.05:
     problems.append("Rollback played nothing, which proves nothing")
