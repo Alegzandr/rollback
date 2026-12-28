@@ -21,6 +21,9 @@ pub struct Settings {
     pub folder: Option<PathBuf>,
     /// Bytes.
     pub max_space: Option<u64>,
+    /// Identifiers of Windows.
+    pub sound_device: Option<String>,
+    pub microphone_device: Option<String>,
 }
 
 /// One change, as asked by the interface.
@@ -33,6 +36,8 @@ pub enum Change {
     Fps(Option<f64>),
     /// Bytes.
     MaxSpace(Option<u64>),
+    SoundDevice(Option<String>),
+    MicrophoneDevice(Option<String>),
     /// Needs more than a new value: see `folder.change`.
     #[serde(skip)]
     Folder(Option<PathBuf>),
@@ -76,6 +81,8 @@ impl SettingsFile {
             fps: number("fps"),
             folder: text("folder").map(PathBuf::from),
             max_space: number("max_space").map(|size| (size * GB as f64) as u64),
+            sound_device: text("sound_device").map(str::to_owned),
+            microphone_device: text("microphone_device").map(str::to_owned),
         }
     }
 
@@ -89,6 +96,9 @@ impl SettingsFile {
             Change::Fps(Some(fps)) if fps.fract() == 0.0 => ("fps", value(*fps as i64)),
             Change::Fps(fps) => ("fps", fps.map_or(value("auto"), value)),
             Change::MaxSpace(size) => ("max_space", size.map_or(value("auto"), |s| value((s / GB).max(1) as i64))),
+            // Empty: follow Windows.
+            Change::SoundDevice(id) => ("sound_device", value(id.as_deref().unwrap_or_default())),
+            Change::MicrophoneDevice(id) => ("microphone_device", value(id.as_deref().unwrap_or_default())),
             Change::Folder(None) => ("folder", value("")),
             Change::Folder(Some(folder)) => {
                 let Some(folder) = folder.to_str() else { bail!("path that is not text: {}", folder.display()) };
@@ -133,6 +143,8 @@ mod tests {
         write(Change::Fps(Some(82.5)));
         write(Change::MaxSpace(Some(100 * GB)));
         write(Change::Folder(Some(r"D:\Clips".into())));
+        write(Change::SoundDevice(Some("{0.0.0}.{a}".into())));
+        write(Change::MicrophoneDevice(None));
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# A key.\nshortcut = \"Ctrl+F9\" # mine\n\n# Long.\nclip_seconds = 60\n"), "{text}");
         let expected = Settings {
@@ -142,6 +154,8 @@ mod tests {
             fps: Some(82.5),
             folder: Some(r"D:\Clips".into()),
             max_space: Some(100 * GB),
+            sound_device: Some("{0.0.0}.{a}".into()),
+            microphone_device: None,
         };
         assert_eq!(file.read(), expected);
         write(Change::Fps(None));

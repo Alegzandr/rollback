@@ -212,6 +212,7 @@ impl Server {
                 core.changed();
                 Value::Null
             }
+            "sound.devices" => json!(core.host.sound_devices()?),
             "folder.change" => {
                 #[derive(Deserialize)]
                 #[serde(rename_all = "camelCase")]

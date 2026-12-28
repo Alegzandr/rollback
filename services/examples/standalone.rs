@@ -12,7 +12,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use rollback_services::{Host, Options, Problem, Saved, Services, Status};
+use rollback_services::{Host, Options, Problem, Saved, Services, SoundDevice, SoundDevices, Status};
 
 const GB: u64 = 1024 * 1024 * 1024;
 
@@ -41,6 +41,14 @@ impl Host for Desk {
 
     fn engine_memory(&self) -> u64 {
         60_000_000
+    }
+
+    fn sound_devices(&self) -> Result<SoundDevices> {
+        let device = |id: &str, name: &str, is_default| SoundDevice { id: id.into(), name: name.into(), is_default };
+        Ok(SoundDevices {
+            outputs: vec![device("a", "Headset (Arctis 7)", true), device("b", "Speakers (Realtek Audio)", false)],
+            microphones: vec![device("c", "Microphone (Arctis 7)", true), device("d", "Microphone (Webcam)", false)],
+        })
     }
 }
 
