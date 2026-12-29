@@ -11,9 +11,9 @@ import sys
 
 RATE = 8000
 NOTE = RATE // 20  # 50 ms, less than any note of Rollback.
-# Longer than the seam between the two captures, where a pure tone may cancel itself out, and
-# shorter than the time that a sound of Rollback takes.
-GAP = RATE // 5
+STEP = RATE // 100  # 10 ms
+# In the seam between the two captures, a pure tone may cancel itself out for a moment.
+LONGEST_GAP_MS = 40
 GAME = 440.0
 ROLLBACK = (659.3, 987.8, 311.1, 207.7)
 
@@ -38,22 +38,37 @@ def level(samples, hertz):
     return 2 * math.hypot(real, imaginary) / size
 
 
-def levels(samples, hertz, window=NOTE):
-    return [level(samples[i:i + window], hertz) for i in range(0, len(samples) - window, window)]
+def levels(samples, hertz):
+    return [level(samples[i:i + NOTE], hertz) for i in range(0, len(samples) - NOTE, NOTE)]
+
+
+def gaps(samples):
+    """Where the sound is under half of its usual strength: starts in seconds, lengths in ms."""
+    strengths = [math.hypot(*samples[i:i + STEP]) for i in range(0, len(samples) - STEP, STEP)]
+    limit = sorted(strengths)[len(strengths) // 2] / 2
+    found, start = [], None
+    for index, strength in enumerate(strengths + [math.inf]):
+        if strength < limit and start is None:
+            start = index
+        elif strength >= limit and start is not None:
+            found.append((start / 100, (index - start) * 10))
+            start = None
+    return found
 
 
 pc, microphone = track(sys.argv[1], 0), track(sys.argv[1], 1)
-game = levels(pc, GAME, GAP)
+game = levels(pc, GAME)
 usual = sorted(game)[len(game) // 2]
+quiet = gaps(pc)
 own_pc = max(max(levels(pc, hertz)) for hertz in ROLLBACK)
 own_microphone = max(max(levels(microphone, hertz)) for hertz in ROLLBACK)
-print(f"PC track: game {usual:.4f}, at least {min(game):.4f}, Rollback {own_pc:.4f}")
+print(f"PC track: game {usual:.4f}, Rollback {own_pc:.4f}, quiet moments (s, ms): {quiet}")
 print(f"microphone: game {max(levels(microphone, GAME)):.4f}, Rollback {own_microphone:.4f}")
 
 problems = []
 if usual < 0.01:
     problems.append("the game is not heard")
-if min(game) < usual / 2:
+if any(length > LONGEST_GAP_MS for _, length in quiet):
     problems.append("the game's sound has a gap")
 if own_microphone < 0.05:
     problems.append("Rollback played nothing, which proves nothing")
