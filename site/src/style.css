@@ -104,8 +104,7 @@ html:lang(en) .hero { --words: calc(var(--size) * 9); }
 .hero .field { left: calc(var(--left) + var(--words) - 44px + var(--slope)); }
 .pitch { position: relative; display: grid; grid-template-columns: var(--words) minmax(0, 1fr); align-items: center; min-height: var(--tall); padding-top: 72px; }
 .hero h1 { font-size: var(--size); font-weight: 680; line-height: 1.06; letter-spacing: -.03em; margin-bottom: .5em; }
-.hero h1 span { display: block; white-space: nowrap; animation: land .7s .15s cubic-bezier(.2, .8, .2, 1) backwards; }
-.hero h1 span + span { animation-delay: .24s; }
+.hero h1 span { display: block; white-space: nowrap; }
 .words { position: relative; z-index: 1; }
 .words p { font-size: clamp(17px, 1.3cqw, 28px); line-height: 1.45; margin-bottom: 26px; max-width: 19em; }
 .words small { display: block; margin-top: 14px; color: var(--muted); font-size: 15px; }
@@ -118,27 +117,36 @@ html:lang(en) .hero { --words: calc(var(--size) * 9); }
 .film.stopped .pause::before { border-image: none; border-color: transparent transparent transparent #fff; border-width: 8px 0 8px 14px; }
 .film:hover .pause, .pause:focus-visible, .film.stopped .pause { opacity: 1; }
 
-/* What comes in, once, when it is reached: always from the right, where the logo comes from. */
-@keyframes slide { from { transform: translateX(110%); } }
-@keyframes land { from { transform: translateX(72px); opacity: 0; } }
-@keyframes sweep { from { transform: translateX(calc(100% + var(--slope))); } }
-.hero .field { animation: sweep 1s cubic-bezier(.2, .8, .2, 1); }
-.hero .film { animation: land .8s .25s cubic-bezier(.2, .8, .2, 1) backwards; }
-.waiting .field { transform: translateX(calc(100% + var(--slope))); }
-.waiting:is(.mix, .halves) > :nth-child(n+2) { transform: translateX(110%); }
-.film.waiting, dl.waiting > div, .choices.waiting dl > div, .waiting.get > .wide { opacity: 0; }
-.seen .field { animation: sweep .95s cubic-bezier(.2, .8, .2, 1); }
-.seen.get > .wide { animation: land .7s .3s cubic-bezier(.2, .8, .2, 1) backwards; }
-.seen:is(.mix, .halves) > :nth-child(n+2) { animation: slide .8s cubic-bezier(.2, .8, .2, 1) backwards; }
-.seen.mix > :nth-child(3) { animation-delay: .14s; }
-.film.seen { animation: land .7s cubic-bezier(.2, .8, .2, 1); }
-:is(dl.seen, .choices.seen dl) > div { animation: land .6s cubic-bezier(.2, .8, .2, 1) backwards; }
-:is(dl.seen, .choices.seen dl) > :nth-child(2) { animation-delay: .07s; }
-:is(dl.seen, .choices.seen dl) > :nth-child(3) { animation-delay: .14s; }
-:is(dl.seen, .choices.seen dl) > :nth-child(4) { animation-delay: .21s; }
+/* What comes in, once, when it is reached: always from the right, where the logo comes from. The
+ * chevrons of a band move as one piece over the field of the first one, so they fit at every moment. */
+:root {
+  /* Large pieces gather speed, then settle. Small ones only settle. */
+  --travel: cubic-bezier(.62, 0, .12, 1);
+  --settle: cubic-bezier(.16, 1, .3, 1);
+  --away: 100cqw 0;
+}
+@keyframes slide { from { translate: var(--away); } }
+@keyframes land { from { translate: 48px 0; opacity: 0; } }
+@keyframes follow { from { translate: 56px 0; } }
+/* From the edge of the screen, so that the movement shows from its first picture. */
+.hero { --away: calc(100cqw - var(--left) - var(--words) + 44px) 0; }
+.mix { --away: calc(100cqw - var(--side) - var(--third) + var(--point)) 0; }
+.halves { --away: calc(50cqw + var(--point)) 0; }
+.hero .field, .hero .film { animation: slide 1.05s var(--travel); }
+.get { --away: calc(100cqw + var(--slope)) 0; }
+.waiting:is(.mix, .halves) > :nth-child(n+2), .get.waiting > * { translate: var(--away); }
+.seen:is(.mix, .halves) > :nth-child(n+2), .get.seen > * { animation: slide .95s var(--travel); }
+/* What a piece carries arrives with it and settles just after. */
+.seen:is(.mix, .halves) > :nth-child(n+2) > *, .get.seen > .wide > * { animation: follow 1.35s var(--travel); }
+.film.waiting, dl.waiting > div, .choices.waiting dl > div { opacity: 0; }
+.film.seen { animation: land .9s var(--settle); }
+:is(dl.seen, .choices.seen dl) > div { animation: land .9s var(--settle) backwards; }
+:is(dl.seen, .choices.seen dl) > :nth-child(2) { animation-delay: .06s; }
+:is(dl.seen, .choices.seen dl) > :nth-child(3) { animation-delay: .12s; }
+:is(dl.seen, .choices.seen dl) > :nth-child(4) { animation-delay: .18s; }
 
 /* The two halves of the promise, then what is new, fitting like the logo. */
-.mix { margin-top: clamp(48px, 7vw, 104px); display: grid; --third: calc((100cqw - 2 * var(--side)) / 3); grid-template-columns: calc(var(--side) + var(--third)) var(--third) minmax(0, 1fr); overflow: hidden; }
+.mix { margin-top: clamp(48px, 7vw, 104px); background: var(--raised); display: grid; --third: calc((100cqw - 2 * var(--side)) / 3); grid-template-columns: calc(var(--side) + var(--third)) var(--third) minmax(0, 1fr); overflow: hidden; }
 .mix > div { padding: clamp(40px, 6vw, 88px) calc(var(--point) + clamp(24px, 3cqw, 56px)) clamp(44px, 6vw, 92px); margin-right: calc(-1 * var(--point)); }
 .mix > :nth-child(1) { background: var(--raised); padding-left: calc(var(--side) + var(--gutter)); }
 .mix > :nth-child(2) { --fill: #fff; color: var(--ink); }
@@ -165,7 +173,7 @@ dt { font-weight: 640; font-size: 20px; line-height: 1.25; }
 .choices strong { font-size: clamp(22px, 2.4vw, 32px); line-height: 1.15; font-weight: 640; letter-spacing: -.02em; }
 .choices span { color: var(--muted); }
 
-.halves { overflow: hidden; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.halves { overflow: hidden; background: var(--raised); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .halves > div { padding-block: clamp(56px, 8vw, 112px); }
 /* Side by side, titles and lists start at the same height, whatever the number of lines. */
 @media (min-width: 901px) {
@@ -233,6 +241,10 @@ details p { padding: 0 0 20px 20px; color: var(--muted); max-width: 42em; }
 @media (max-width: 900px) {
   .hero .film { width: 100%; }
   .mix { margin-top: 0; }
+  /* One above the other, they come from below. */
+  .mix, .halves { --away: 0 260px; }
+  .hero { --away: 100cqw 0; }
+  .seen:is(.mix, .halves) > :nth-child(n+2) > * { animation: none; }
   .hero { --size: clamp(36px, 10.8cqw, 76px); --slope: 46cqw; }
   .pitch { grid-template-columns: minmax(0, 1fr); gap: 56px; min-height: 0; padding-top: 108px; padding-bottom: 64px; }
   .words p { max-width: 24em; font-size: 18px; }
@@ -245,7 +257,7 @@ details p { padding: 0 0 20px 20px; color: var(--muted); max-width: 42em; }
     --chevron:
       linear-gradient(to bottom left, transparent calc(50% - .5px), var(--fill) calc(50% + .5px)) 0 0 / calc(50% + .5px) 20px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .5px), var(--fill) calc(50% + .5px)) 100% 0 / calc(50% + .5px) 20px no-repeat,
-      linear-gradient(var(--fill), var(--fill)) 0 20px / 100% 100% no-repeat; }
+      linear-gradient(var(--fill), var(--fill)) 0 19px / 100% 100% no-repeat; }
   .mix > div:not(:last-child) { padding-bottom: 60px; }
   .choices dl > div, .choices dd { grid-template-columns: minmax(0, 1fr); }
   .manual { grid-template-columns: minmax(0, 1fr); padding-top: 12px; }
