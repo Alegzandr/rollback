@@ -142,7 +142,7 @@ function Card({ clip, left, width, card, end }: CardProps) {
   const [focused, setFocused] = useState(false);
   const time = clock(clip.takenAt);
   const app = appName(clip.app);
-  const state = clip.missing ? t.missing.toLowerCase() : clip.moment ? exact(clip.moment[1] - clip.moment[0]) : null;
+  const state = clip.missing ? t.missing.toLowerCase() : clip.adjusted ? exact(clip.duration) : null;
   // Narrowed by its neighbors, a clip opens over them.
   const shown = over ? card : width;
   return (

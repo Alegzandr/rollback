@@ -4,7 +4,7 @@
 use std::{
     collections::VecDeque,
     fs::{self, File},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -19,8 +19,10 @@ use serde_json::json;
 use crate::{
     cleanup::RESERVE,
     core::{Core, EXPORTS, PART, Refusal, free_path, lock},
+    db::Clip,
     export::{Destination, Request, arguments, plan},
     ffmpeg::Encoder,
+    probe::probe,
 };
 
 /// Finished exports that the interface can still ask about.
@@ -140,6 +142,10 @@ pub fn start(core: &Core, request: Request) -> Result<u64> {
         return Err(Refusal("clipMissing").into());
     }
     request.check(&clip.media)?;
+    // The recording is about to be replaced: nothing else may be reading it.
+    if request.destination == Destination::Moment && (core.exports.uses(clip.id) || is_moving(core, clip.id)?) {
+        return Err(Refusal("clipBusy").into());
+    }
     if plan(&request, &clip.media, clip.own_size).too_long {
         return Err(Refusal("tooLong").into());
     }
@@ -148,6 +154,10 @@ pub fn start(core: &Core, request: Request) -> Result<u64> {
     core.exports.moment_signal.notify();
     core.send("exports", &json!(core.exports.list()));
     Ok(id)
+}
+
+fn is_moving(core: &Core, clip: i64) -> Result<bool> {
+    Ok(core.db().moves()?.iter().any(|step| step.file.clip_id == clip))
 }
 
 pub fn run(core: &Core, moments: bool) {
@@ -193,7 +203,12 @@ fn make(core: &Core, export: &Export) -> Result<Option<(PathBuf, u64)>> {
     let is_moment = request.destination == Destination::Moment;
     let clip = core.db().clip(request.clip_id)?.ok_or(Refusal("clipMissing"))?;
     ensure!(clip.path().exists(), Refusal("clipMissing"));
-    let folder = clip.folder.join(EXPORTS);
+    if is_moment && request.start < 0.01 && request.end > clip.media.duration - 0.05 {
+        keep_whole(core, &clip)?;
+        return Ok(Some((clip.path(), clip.own_size)));
+    }
+    // What replaces the clip is made next to it.
+    let folder = if is_moment { clip.folder.clone() } else { clip.folder.join(EXPORTS) };
     fs::create_dir_all(&folder).with_context(|| format!("creating {}", folder.display()))?;
 
     let mut plan = plan(request, &clip.media, clip.own_size);
@@ -227,34 +242,44 @@ fn make(core: &Core, export: &Export) -> Result<Option<(PathBuf, u64)>> {
     // Windows only flushes a file open for writing.
     File::options().write(true).open(&part.0)?.sync_all()?;
 
-    let stem = clip.name.trim_end_matches(".mp4");
-    let _files = lock(&core.files);
     if is_moment {
-        forget_moments(core, clip.id);
+        replace(core, &clip, &part.0, size)?;
+        return Ok(Some((clip.path(), size)));
     }
+    let stem = clip.name.trim_end_matches(".mp4");
     let path = free_path(&folder, &format!("{stem}_{}.mp4", request.destination.name()));
+    let _files = lock(&core.files);
     fs::rename(&part.0, &path)?;
-    core.db().add_export(
-        clip.id,
-        request.destination.name(),
-        &path,
-        size,
-        is_moment.then_some((request.start, request.end)),
-    )?;
+    core.db().add_export(clip.id, request.destination.name(), &path, size)?;
     Ok(Some((path, size)))
 }
 
-/// A clip has one moment: the one before goes to the recycle bin. If it is open somewhere, it stays
-/// in the library with the clip, and the new one counts.
-fn forget_moments(core: &Core, clip: i64) {
-    let files = core.db().files_of(clip).unwrap_or_default();
-    for file in files.iter().filter(|file| file.destination.as_deref() == Some(Destination::Moment.name())) {
-        let path = file.path();
-        let recycled = if path.exists() { core.host.recycle(&path) } else { Ok(()) };
-        if let Err(error) = recycled.and_then(|()| core.db().remove_file(file.id)) {
-            log::warn!("{} stays: {error:#}", path.display());
-        }
+/// Nothing to cut: the recording is as long as it should be.
+fn keep_whole(core: &Core, clip: &Clip) -> Result<()> {
+    core.db().set_adjusted(clip.id, clip.media.duration, clip.own_size)?;
+    let _ = fs::remove_dir_all(core.cache.join(clip.preview()));
+    Ok(())
+}
+
+/// The moment takes the place of the recording, which goes to the recycle bin. Whenever the power
+/// goes out, one of the two is in the folder of the clips under a name that the library imports.
+fn replace(core: &Core, clip: &Clip, moment: &Path, size: u64) -> Result<()> {
+    let duration = probe(moment)?.duration;
+    let _files = lock(&core.files);
+    let waiting = free_path(&clip.folder, &clip.name);
+    fs::rename(moment, &waiting)?;
+    if let Err(error) = core.host.recycle(&clip.path()) {
+        let _ = fs::remove_file(&waiting);
+        return Err(error.context(Refusal("recycleFailed")));
     }
+    fs::rename(&waiting, clip.path())?;
+    core.db().set_adjusted(clip.id, duration, size)?;
+    let _ = fs::remove_dir_all(core.cache.join(clip.preview()));
+    let clip = core.db().clip(clip.id)?.context("the clip just adjusted is missing")?;
+    if let Err(error) = core.preview(&clip, &clip.media).make_thumbnail() {
+        log::warn!("No thumbnail for {}: {error:#}", clip.path().display());
+    }
+    Ok(())
 }
 
 /// Deleted if it is still there at the end.

@@ -54,9 +54,8 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE memory (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 ",
     "
-    -- What part of the clip a file holds, in seconds. Only for moments.
-    ALTER TABLE files ADD COLUMN start_at REAL;
-    ALTER TABLE files ADD COLUMN end_at REAL;
+    -- The user kept a moment of the recording, which is now the whole clip.
+    ALTER TABLE clips ADD COLUMN adjusted INTEGER NOT NULL DEFAULT 0;
 ",
 ];
 
@@ -71,9 +70,9 @@ pub struct Clip {
     pub favorite: bool,
     pub folder: PathBuf,
     pub name: String,
-    /// What the user kept of it: its start and its end, in seconds.
-    pub moment: Option<(f64, f64)>,
-    /// Kept or exported at least once.
+    /// What is left is the moment that the user kept.
+    pub adjusted: bool,
+    /// Adjusted or exported at least once.
     pub edited: bool,
     /// Bytes, exports included.
     pub size: u64,
@@ -84,6 +83,12 @@ pub struct Clip {
 impl Clip {
     pub fn path(&self) -> PathBuf {
         self.folder.join(&self.name)
+    }
+
+    /// The folder of its previews. Another one once adjusted: those of the recording may still be
+    /// in the making, and must never show again.
+    pub fn preview(&self) -> String {
+        if self.adjusted { format!("{}-{:.0}", self.id, self.media.duration * 1000.0) } else { self.id.to_string() }
     }
 }
 
@@ -134,10 +139,8 @@ pub struct Move {
 const SELECT_CLIPS: &str = "
     SELECT c.*, f.folder, f.name, f.size AS own_size,
         (SELECT SUM(size) FROM files WHERE clip_id = c.id) AS size,
-        EXISTS (SELECT 1 FROM files WHERE clip_id = c.id AND destination IS NOT NULL) AS edited,
-        m.start_at, m.end_at
-    FROM clips c JOIN files f ON f.clip_id = c.id AND f.destination IS NULL
-    LEFT JOIN files m ON m.id = (SELECT MAX(id) FROM files WHERE clip_id = c.id AND start_at IS NOT NULL)";
+        c.adjusted OR EXISTS (SELECT 1 FROM files WHERE clip_id = c.id AND destination IS NOT NULL) AS edited
+    FROM clips c JOIN files f ON f.clip_id = c.id AND f.destination IS NULL";
 
 fn read_clip(row: &Row) -> rusqlite::Result<Clip> {
     Ok(Clip {
@@ -158,7 +161,7 @@ fn read_clip(row: &Row) -> rusqlite::Result<Clip> {
         favorite: row.get("favorite")?,
         folder: PathBuf::from(row.get::<_, String>("folder")?),
         name: row.get("name")?,
-        moment: row.get::<_, Option<f64>>("start_at")?.zip(row.get("end_at")?),
+        adjusted: row.get("adjusted")?,
         edited: row.get("edited")?,
         size: row.get::<_, i64>("size")? as u64,
         own_size: row.get::<_, i64>("own_size")? as u64,
@@ -224,29 +227,24 @@ impl Db {
         Ok(id)
     }
 
-    /// `moment`: the part of the clip that the file holds, when it is what the user kept.
-    pub fn add_export(
-        &self,
-        clip_id: i64,
-        destination: &str,
-        path: &Path,
-        size: u64,
-        moment: Option<(f64, f64)>,
-    ) -> Result<()> {
+    /// The file of the clip now only holds the moment that the user kept.
+    pub fn set_adjusted(&mut self, clip_id: i64, duration: f64, size: u64) -> Result<()> {
+        let change = self.0.transaction()?;
+        change.execute("UPDATE clips SET adjusted = 1, duration = ?2 WHERE id = ?1", params![clip_id, duration])?;
+        change.execute(
+            "UPDATE files SET size = ?2 WHERE clip_id = ?1 AND destination IS NULL",
+            params![clip_id, size as i64],
+        )?;
+        change.commit()?;
+        Ok(())
+    }
+
+    pub fn add_export(&self, clip_id: i64, destination: &str, path: &Path, size: u64) -> Result<()> {
         let (folder, name) = folder_and_name(path)?;
         // The user may have deleted an older export with the same name.
         self.0.execute(
-            "INSERT OR REPLACE INTO files (clip_id, destination, folder, name, size, start_at, end_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                clip_id,
-                destination,
-                folder,
-                name,
-                size as i64,
-                moment.map(|(start, _)| start),
-                moment.map(|(_, end)| end)
-            ],
+            "INSERT OR REPLACE INTO files (clip_id, destination, folder, name, size) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![clip_id, destination, folder, name, size as i64],
         )?;
         Ok(())
     }
@@ -401,7 +399,7 @@ pub mod tests {
     fn a_clip_and_its_exports_are_one_item() {
         let mut db = memory();
         let (old, new) = (add(&mut db, "/clips/a.mp4", 1, 10), add(&mut db, "/clips/b.mp4", 2, 20));
-        db.add_export(old, "moment", Path::new("/clips/Exports/a.mp4"), 5, Some((1.5, 3.0))).unwrap();
+        db.add_export(old, "discord", Path::new("/clips/Exports/a.mp4"), 5).unwrap();
         let clips = db.clips().unwrap();
         assert_eq!(
             clips.iter().map(|c| (c.id, c.size, c.edited)).collect::<Vec<_>>(),
@@ -409,7 +407,10 @@ pub mod tests {
         );
         assert_eq!(clips[1].path(), Path::new("/clips/a.mp4"));
         assert_eq!(clips[1].media.fps, 82.5);
-        assert_eq!((clips[0].moment, clips[1].moment), (None, Some((1.5, 3.0))));
+
+        db.set_adjusted(new, 30.0, 2).unwrap();
+        let clip = db.clip(new).unwrap().unwrap();
+        assert_eq!((clip.adjusted, clip.edited, clip.media.duration, clip.own_size), (true, true, 30.0, 2));
 
         assert!(db.set_favorite(new, true).unwrap());
         assert!(!db.set_favorite(99, true).unwrap());

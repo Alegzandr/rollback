@@ -104,7 +104,7 @@ mod tests {
             favorite: *kind == "f",
             folder: PathBuf::new(),
             name: String::new(),
-            moment: None,
+            adjusted: false,
             edited: *kind == "e",
             size: *size,
             own_size: *size,

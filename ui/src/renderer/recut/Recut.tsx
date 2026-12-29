@@ -197,9 +197,9 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   useEffect(() => {
     if (!details.ready) return;
     const pictures = new Image();
-    pictures.src = `/preview/${clip.id}/strip.jpg`;
+    pictures.src = `/preview/${clip.preview}/strip.jpg`;
     pictures.decode().then(() => strip.current?.setPictures(pictures, details.stripPictures), () => {});
-    fetch(`/preview/${clip.id}/waves.bin`)
+    fetch(`/preview/${clip.preview}/waves.bin`)
       .then((answer) => (answer.ok ? answer.arrayBuffer() : Promise.reject()))
       .then((data) => {
         const count = Math.min(2, details.audioTracks) || 1;
@@ -209,7 +209,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
         strip.current?.setSounds({ tracks: waves.current, perSecond: details.wavesPerSecond, volumes: [pc, mic] });
       })
       .catch(() => {});
-  }, [clip.id, details.ready, details.audioTracks, details.stripPictures, details.wavesPerSecond]);
+  }, [clip.preview, details.ready, details.audioTracks, details.stripPictures, details.wavesPerSecond]);
 
   const hasMicrophone = details.audioTracks > 1;
   useEffect(() => {
@@ -294,17 +294,16 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     );
   };
 
-  const kept = clip.moment !== null && isSame(clip.moment, chosen);
+  const active = exports.filter((item) => item.clipId === clip.id && isActive(item));
+  const running = active.find((item) => item.state === 'running') ?? active[0];
+  const kept = clip.adjusted && isSame([0, length], chosen);
   const order = (name: Destination) => call('export.start', request(name)).catch(() => {});
   const run = () => {
-    if (destination === 'moment') {
-      if (!kept) void order('moment');
-      onLeave();
-      return;
-    }
-    // A moment worth exporting is worth keeping.
-    if (!clip.moment) void order('moment');
-    void order(destination);
+    if (destination !== 'moment') return void order(destination);
+    // The recording is about to be replaced: an export must not be reading it.
+    if (kept || active.length > 0) return;
+    void order('moment');
+    onLeave();
   };
 
   const pick = (seconds: number) => {
@@ -348,8 +347,6 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     return () => window.removeEventListener('keydown', onKey);
   }, [onLeave]);
 
-  const active = exports.filter((item) => item.clipId === clip.id && isActive(item));
-  const running = active.find((item) => item.state === 'running') ?? active[0];
   const isLast = (seconds: number) =>
     isSame([lastOf(details.keyFrames, length, seconds), length], chosen);
   const setFrame = (next: Frame) =>
@@ -363,17 +360,17 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     <div className="recut">
       <Header clip={clip} onLeave={onLeave} />
       <div className="workbench">
-        <Stage video={video} src={`/clip/${clip.id}`} shape={shape} frame={frame} onFrame={setFrame} onClick={toggle} />
+        <Stage video={video} src={`/clip/${clip.id}?${clip.preview}`} shape={shape} frame={frame} onFrame={setFrame} onClick={toggle} />
         <ExportPanel
           plans={plans}
           hasMicrophone={hasMicrophone}
           running={running}
-          waiting={active.some((item) => item.destination === destination)}
+          waiting={destination === 'moment' ? active.length > 0 : active.some((item) => item.destination === destination)}
           kept={kept}
           onRun={run}
         />
       </div>
-      {hasMicrophone && details.ready && <audio ref={microphone} src={`/preview/${clip.id}/microphone.m4a`} preload="auto" />}
+      {hasMicrophone && details.ready && <audio ref={microphone} src={`/preview/${clip.preview}/microphone.m4a`} preload="auto" />}
       <section className="editor" aria-label={t.chooseSelection}>
         <div className="tools">
           <div className="tools-side">
@@ -449,7 +446,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
           {stripWidth > 0 &&
             ticksFor(length, curve, TICK_GAP / stripWidth).map((tick) => (
               <span key={tick.before} style={tick.before === 0 ? undefined : { left: `${tick.position * 100}%` }}>
-                {tick.before === 0 ? shortcut : duration(tick.before)}
+                {tick.before === 0 ? (clip.adjusted ? t.end : shortcut) : duration(tick.before)}
               </span>
             ))}
         </div>

@@ -193,9 +193,9 @@ fn a_saved_clip_appears_and_opens() {
     client.wait("the warning", |s| s["problem"] == "diskFull");
 
     let path = desktop.save(1);
-    let snapshot = client.wait("the clip", |s| count(s) == 1 && s["clips"][0]["thumbnail"] == "thumbnail.jpg");
+    let snapshot = client.wait("the clip", |s| count(s) == 1 && s["clips"][0]["thumbnail"] == true);
     let clip = &snapshot["clips"][0];
-    assert_eq!((clip["app"].as_str(), &clip["moment"]), (Some("cs2"), &Value::Null));
+    assert_eq!((clip["app"].as_str(), &clip["adjusted"]), (Some("cs2"), &json!(false)));
     assert!(snapshot["problem"].is_null());
     assert_eq!(snapshot["space"]["used"], fs::metadata(&path).unwrap().len());
     assert_eq!(snapshot["space"]["limit"], 100 * GB);
@@ -247,13 +247,8 @@ fn every_destination_gets_its_file() {
     desktop.save(1);
     let mut client = desktop.connect();
     let clip = client.wait("the clip", |s| count(s) == 1)["clips"][0].clone();
-    let expected = [
-        ("moment", 320, 180, 2),
-        ("discord", 320, 180, 1),
-        ("youtube", 320, 180, 1),
-        ("x", 320, 180, 1),
-        ("vertical", 1080, 1920, 1),
-    ];
+    let expected =
+        [("discord", 320, 180, 1), ("youtube", 320, 180, 1), ("x", 320, 180, 1), ("vertical", 1080, 1920, 1)];
     for (destination, width, height, tracks) in expected {
         client.call("export.start", order(&clip, destination)).unwrap();
         let snapshot = client.wait(destination, |s| {
@@ -273,8 +268,8 @@ fn every_destination_gets_its_file() {
     wide["frame"] = json!({ "x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0 });
     client.call("export.start", wide).unwrap();
     let snapshot =
-        client.wait("the wide frame", |s| !desktop.services().is_busy() && s["exports"][5]["state"] == "done");
-    let path = PathBuf::from(snapshot["exports"][5]["path"].as_str().unwrap());
+        client.wait("the wide frame", |s| !desktop.services().is_busy() && s["exports"][4]["state"] == "done");
+    let path = PathBuf::from(snapshot["exports"][4]["path"].as_str().unwrap());
     assert!(path.ends_with("2026-12-28_20-01-00_cs2_vertical_2.mp4"));
 
     let mut long = order(&clip, "x");
@@ -290,35 +285,41 @@ fn every_destination_gets_its_file() {
 }
 
 #[test]
-fn a_clip_becomes_the_moment_that_was_kept() {
+fn a_moment_replaces_the_recording() {
     let desktop = Desktop::new("moment");
-    let recording = desktop.save(1);
+    let path = desktop.save(1);
+    let recording = fs::read(&path).unwrap();
     let mut client = desktop.connect();
     let clip = client.wait("the clip", |s| count(s) == 1)["clips"][0].clone();
-    let mut keep = |start: f64, end: f64| {
-        let mut order = order(&clip, "moment");
-        (order["start"], order["end"]) = (json!(start), json!(end));
-        client.call("export.start", order).unwrap();
-        let picture = format!("thumbnail-{:.0}-{:.0}.jpg", start * 1000.0, end * 1000.0);
-        client.wait("the picture of the moment", |s| s["clips"][0]["thumbnail"] == json!(picture));
-        assert_eq!(client.snapshot()["clips"][0]["moment"], json!([start, end]));
-        PathBuf::from(client.call("clip.file", json!({ "id": clip["id"] })).unwrap().as_str().unwrap())
-    };
-    let first = keep(1.0, 2.5);
-    assert_eq!(probe(&first).unwrap().key_frames[0], 0.0);
-    // Another one takes its place, and the recording is never touched.
-    let second = keep(0.0, 2.0);
-    assert_eq!(first, second);
-    let length = probe(&second).unwrap().duration;
-    // The pictures that wait for each other at the end come along: 4 of them here.
-    assert!((length - 2.0).abs() < 0.15, "{length}");
-    assert!(desktop.folder.join("bin").join(first.file_name().unwrap()).exists());
-    assert_eq!(client.call("clip.path", json!({ "id": clip["id"] })).unwrap(), json!(recording));
+    client.call("clip.favorite", json!({ "id": clip["id"], "favorite": true })).unwrap();
 
-    // Deleted in Windows: the clip is the whole recording again.
-    fs::remove_file(second).unwrap();
-    client.call("refresh", Value::Null).unwrap();
-    client.wait("the whole clip", |s| s["clips"][0]["moment"].is_null());
+    // Refused by Windows: nothing changes.
+    let bin = desktop.folder.join("bin");
+    fs::rename(&bin, bin.with_extension("away")).unwrap();
+    client.call("export.start", order(&clip, "moment")).unwrap();
+    client.wait("the refusal", |s| s["exports"][0]["code"] == "recycleFailed");
+    assert_eq!(fs::read(&path).unwrap(), recording);
+    fs::rename(bin.with_extension("away"), &bin).unwrap();
+
+    client.call("export.start", order(&clip, "moment")).unwrap();
+    let snapshot = client.wait("the moment", |s| s["clips"][0]["adjusted"] == true);
+    let adjusted = &snapshot["clips"][0];
+    assert_eq!((&adjusted["id"], &adjusted["favorite"], count(&snapshot)), (&clip["id"], &json!(true), 1));
+    let media = probe(&path).unwrap();
+    assert_eq!((media.key_frames[0], media.audio_tracks), (0.0, 2));
+    // The pictures that wait for each other at the end may come along.
+    assert!((media.duration - 1.5).abs() < 0.15, "{}", media.duration);
+    assert_eq!(adjusted["duration"], media.duration);
+    assert_eq!(adjusted["size"], fs::metadata(&path).unwrap().len());
+    assert_eq!(fs::read(bin.join(path.file_name().unwrap())).unwrap(), recording);
+    assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+
+    // Its previews are its own, and it can be adjusted again.
+    client.wait("the picture", |s| s["clips"][0]["thumbnail"] == true && s["clips"][0]["preview"] != clip["preview"]);
+    let mut again = order(&clip, "moment");
+    (again["start"], again["end"]) = (json!(0.0), json!(0.5));
+    client.call("export.start", again).unwrap();
+    client.wait("a shorter one", |s| s["clips"][0]["duration"].as_f64().unwrap() < 0.7);
 }
 
 /// The settings only take whole GB, far more than test clips: the limit goes through the file.
@@ -369,8 +370,8 @@ fn clips_follow_the_folder_when_asked() {
         let mut client = desktop.connect();
         let old = [desktop.save(1), desktop.save(2)];
         let clip = client.wait("the clips", |s| count(s) == 2)["clips"][0].clone();
-        client.call("export.start", order(&clip, "moment")).unwrap();
-        client.wait("the moment", |s| s["clips"][0]["moment"] == json!([1.0, 2.5]));
+        client.call("export.start", order(&clip, "discord")).unwrap();
+        client.wait("the export", |s| s["exports"][0]["state"] == "done");
         // A clip being watched waits for its turn.
         client.call("clip.open", json!({ "id": clip["id"] })).unwrap();
 
@@ -387,11 +388,10 @@ fn clips_follow_the_folder_when_asked() {
         client.call("clip.close", Value::Null).unwrap();
         let snapshot = client.wait("the move", |s| s["move"]["over"] == true);
         assert_eq!((&snapshot["move"]["failed"], &snapshot["folder"]["path"]), (&json!(0), &json!(target)));
-        assert_eq!(snapshot["clips"][0]["moment"], json!([1.0, 2.5]));
         client.wait("the originals leave", |_| old.iter().all(|path| !path.exists()));
         assert_eq!(fs::read(target.join("2026-12-28_20-01-00_cs2.mp4")).unwrap(), b"mine");
         assert!(probe(&target.join("2026-12-28_20-01-00_cs2_2.mp4")).is_ok());
-        assert!(probe(&target.join("Exports/2026-12-28_20-02-00_cs2_moment.mp4")).is_ok());
+        assert!(probe(&target.join("Exports/2026-12-28_20-02-00_cs2_discord.mp4")).is_ok());
         assert!(fs::read_dir(&target).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with('.')));
 
         // The disk leaves: its clips stay in the library.

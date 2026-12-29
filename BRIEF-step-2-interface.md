@@ -12,13 +12,13 @@ A gallery and a re-cut screen, in a window that opens fast, runs smoothly, and d
 
 The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settled how the screens work. The look is the one of the app since 2026-12-29: the pictures of the clips come first, controls stay around them. Style rules: `brand/DESIGN.md`, which is authoritative for colors, sizes and components.
 
-- **Reel**: the most recent day opens the gallery in large. Its last clip is whole, on the right, with its name, a star and "Trim". The clips before it are slices cut like the chevrons of the logo, which open under the mouse. The ones that do not fit get the first row of the timeline. Enter opens the last clip.
+- **Reel**: the most recent day opens the gallery in large. Its last clip is whole, on the right, with its name, a star and "Adjust". The clips before it are slices cut like the chevrons of the logo, which open under the mouse. The ones that do not fit get the first row of the timeline. Enter opens the last clip.
 - **Gallery, Timeline view (default)**: under the reel, one row per day, each clip placed at its time. A day runs from 6 AM to 6 AM, so that an evening is not split. The scale adapts to the times of the clips shown, and busy hours get more room. Clips never overlap: they move apart, then get narrower.
 - **Gallery, List view**: to find older clips. List by day with length and size, large preview on the right.
 - **Finding a clip**: the timeline must be at least as practical as the list, or nobody will use it. The mouse goes through a clip from left to right, on the same scale as the re-cut screen, with the time before F8. A click opens the clip at that moment. The arrow keys go from clip to clip in every direction. Both views share a choice of month and a choice of game, which only show when there are several. Rollback opens with every game, so that the clip that was just saved is never hidden.
 - The last view chosen is remembered. "Favorites" is an entry in the menu and filters both views.
 - **Adjusting a clip**: the length of the buffer is never the right length of a clip. Keeping the right moment is what comes naturally after a save, not an export. A single timeline, the shortcut on the right, more and more precise as it gets closer to it. The last 30 seconds are ready, and 15 s, 1 min and everything are one click away.
-- **"Keep this moment"** (primary action, or Enter): cuts the recording without a new encoding, so the quality and the weight per second are those of the game, and it takes about a second. The moment becomes the clip: the gallery shows its picture, its length and plays only that part. The whole recording stays behind it, untouched, and the moment can be changed at any time.
+- **"Keep this moment"** (primary action, or Enter): cuts the recording without a new encoding, so the quality and the weight per second are those of the game, and it takes about a second. The moment becomes the clip, for good: it takes the place of the recording, which goes to the recycle bin. If Windows refuses, nothing changes. A power cut never loses both.
 - **What is shown is what is cut**: a copy can only begin at a key frame, one per second. The start only stops there, the timeline marks these points, and the first picture shown is the first one of the file, in every player. The end stops where it is put, with at most a few pictures more.
 - **Buttons**: no Share button. "Export for Discord" creates the file for the chosen destination, then opens its folder with the file selected. "Favorite", a star, protects the clip from cleanup, on or off. The same star is next to every clip of the gallery. In the re-cut screen, F does it too. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
 - **Exports are optional**: Discord, YouTube, X, and "TikTok, Reels, Shorts", under the clip itself in a panel next to the video. Each one shows its size in pixels and its weight. See "Exports".
@@ -29,7 +29,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - **Menu**: Clips, Favorites, Settings and the space used, in the title bar, to leave the full width to the clips. The re-cut screen replaces it with the name of the clip.
 - **States**: empty, loading, error and success are covered on every screen.
 - **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Oxanium font, bundled. Dark or light theme, following Windows, with no setting.
-- **Logo**: SVG files in `brand/logo/`. The ROLLBACK name is a drawing, never typed in a font. Below 48 px, use the version without the cuts.
+- **Logo**: SVG files in `brand/logo/`. The ROLLBACK name is a drawing, never typed in a font. The app shows the full version, with its speed cuts. The version without them is only for icons below 48 px, such as the tray.
 
 ## Languages
 
@@ -75,7 +75,7 @@ The user picks a destination by its name, and Rollback decides everything else. 
 - Every destination except the clip itself: H.264, SDR, both audio tracks mixed at the chosen volumes.
 - Show the format and the estimated size before exporting. If the selection is too long, say so with the limit, and do not export.
 - These limits were read on the official pages on 2026-12-28, for free accounts. They change (Discord went from 10 to 20 MB in August 2026), so keep them in a single table in the code.
-- Exports go to an `Exports` folder inside the clips folder. The kept moment goes there too: one per clip, and the one before goes to the recycle bin. They all count in the maximum space, and leave with the clip they come from. A clip is "edited" once a moment was kept or exported.
+- Exports go to an `Exports` folder inside the clips folder. They count in the maximum space, and leave with the clip they come from. A clip is "edited" once a moment was kept or exported.
 - AV1 stays first for recording, by choice. The clip itself keeps that codec, and Premiere does not open AV1: these users have to convert the file themselves.
 
 ### Vertical framing
