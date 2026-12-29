@@ -10,12 +10,13 @@ import subprocess
 import sys
 
 RATE = 8000
-NOTE = RATE // 20  # 50 ms, less than any note of Rollback.
+NOTE = RATE // 20  # 50 ms, less than any bell of Rollback.
 STEP = RATE // 100  # 10 ms
 # In the seam between the two captures, a pure tone may cancel itself out for a moment.
 LONGEST_GAP_MS = 40
 GAME = 440.0
-ROLLBACK = (659.3, 987.8, 311.1, 207.7)
+# The bells of engine/sounds/make.py, all far enough from the game.
+ROLLBACK = (830.6, 1244.5, 293.7)
 
 
 def track(clip, index):
