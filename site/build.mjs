@@ -61,7 +61,8 @@ function page({ t, folder }, kind, body) {
   const inner = kind === 'docs' ? 'docs/' : '';
   const root = '../'.repeat((folder + inner).split('/').length - 1) || './';
   const home = root + folder;
-  const other = LANGUAGES.find((language) => language.t !== t);
+  const languages = LANGUAGES.map(({ t: { lang, name }, folder: to }) =>
+    `<a href="${root}${to}${inner}" lang="${lang}" hreflang="${lang}" data-language="${lang}"${lang === t.lang ? ' aria-current="true"' : ''}>${name}</a>`).join('');
   const title = kind === 'docs' ? t.docs.title : t.title;
   const description = kind === 'docs' ? t.docs.description : t.description;
   const link = (language) => SITE + language.folder + inner;
@@ -98,8 +99,6 @@ ${LANGUAGES.map((language) => `<link rel="alternate" hreflang="${language.t.lang
 <a class="brand" href="${home}" aria-label="${t.nav.home}"><img src="${root}media/chevrons.svg" alt="" width="40" height="40"><img src="${root}media/wordmark.svg" alt="" width="152" height="28"></a>
 <nav>
 <a href="${home}docs/"${kind === 'docs' ? ' aria-current="page"' : ''}>${t.nav.docs}</a>
-<a class="roomy" href="${REPOSITORY}">${t.nav.source}</a>
-<a href="${root}${other.folder}${inner}" lang="${other.t.lang}" hreflang="${other.t.lang}" data-language="${other.t.lang}">${t.other}</a>
 <a class="button small roomy" href="${DOWNLOAD}">${t.nav.download}</a>
 </nav>
 </header>
@@ -107,10 +106,19 @@ ${LANGUAGES.map((language) => `<link rel="alternate" hreflang="${language.t.lang
 ${body(t, root, home)}
 </main>
 <footer class="wide">
-<nav><a href="${home}docs/">${t.nav.docs}</a><a href="${REPOSITORY}">${t.nav.source}</a><a href="${REPOSITORY}/releases">${t.nav.download}</a></nav>
+<div class="links">
+<nav><a href="${home}docs/">${t.nav.docs}</a><a href="${REPOSITORY}" target="_blank" rel="noopener">${t.nav.source}</a><a href="${REPOSITORY}/releases">${t.nav.download}</a></nav>
+<button class="language" type="button" aria-haspopup="dialog" aria-label="${t.language.title}, ${t.name}" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>${t.name}</button>
+<noscript>${languages}</noscript>
+</div>
 <p>${t.footer.credits}</p>
 <p>${t.footer.legal}</p>
 </footer>
+<dialog class="languages" aria-labelledby="languages">
+<h2 id="languages">${t.language.title}</h2>
+${languages}
+<form method="dialog"><button aria-label="${t.language.close}"></button></form>
+</dialog>
 <script src="${root}site.js"></script>
 </body>
 </html>

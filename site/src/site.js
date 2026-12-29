@@ -5,7 +5,24 @@
       localStorage[name] = value;
     } catch {}
   };
-  document.querySelector('[data-language]').addEventListener('click', (event) => remember('language', event.currentTarget.dataset.language));
+
+  // The language is picked in a dialog. Its links are real ones, and keep the place in the page.
+  const dialog = document.querySelector('.languages');
+  const opener = document.querySelector('.language');
+  opener.hidden = false;
+  opener.addEventListener('click', () => dialog.showModal());
+  dialog.addEventListener('click', (event) => {
+    const link = event.target.closest('a');
+    if (link) {
+      remember('language', link.dataset.language);
+      if (link.matches('[aria-current]')) event.preventDefault();
+      else link.hash = location.hash;
+    }
+    // Outside of the box, the click lands on the dialog itself.
+    const box = dialog.getBoundingClientRect();
+    const outside = event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+    if (outside || link?.matches('[aria-current]')) dialog.close();
+  });
 
   for (const button of document.querySelectorAll('.copy')) {
     const label = button.textContent;
