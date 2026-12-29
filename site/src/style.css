@@ -101,10 +101,11 @@ a:hover { text-decoration-thickness: 2px; }
 @media (max-width: 1100px) { .home .top nav .roomy:not(.button) { display: none; } }
 .home .top .button { background: var(--ink); color: #fff; }
 .home .top .button:hover { background: #2B2F38; }
-.hero { --tall: clamp(620px, 100svh, 1180px); --slope: calc(var(--tall) * .17); --left: calc(var(--side) + var(--gutter)); --size: clamp(42px, 4cqw, 110px); --words: calc(var(--size) * 8.2); position: relative; overflow: hidden; }
-html:lang(en) .hero { --words: calc(var(--size) * 9); }
+.hero { --tall: clamp(620px, 100svh, 1180px); --slope: calc(var(--tall) * .17); --left: calc(var(--side) + var(--gutter)); --size: clamp(42px, 4cqw, 110px); position: relative; overflow: hidden; }
+/* As wide as the longest line of the title, then the tip of the chevron. */
+.hero { --words: calc(var(--size) * 8.4 + 14px); }
 /* One plain chevron, whole around the film: whatever the film would cross gets cut into loose pieces. */
-.hero .field { left: calc(var(--left) + var(--words) - 44px + var(--slope)); }
+.hero .field { left: calc(var(--left) + var(--words) + var(--slope)); }
 .pitch { position: relative; display: grid; grid-template-columns: var(--words) minmax(0, 1fr); align-items: center; min-height: var(--tall); padding-top: 72px; }
 .hero h1 { font-size: var(--size); font-weight: 680; line-height: 1.06; letter-spacing: -.03em; margin-bottom: .5em; }
 .hero h1 span { display: block; white-space: nowrap; }
@@ -113,7 +114,7 @@ html:lang(en) .hero { --words: calc(var(--size) * 9); }
 .words small { display: block; margin-top: 14px; color: var(--muted); font-size: 15px; }
 .film { position: relative; margin-top: clamp(28px, 4vw, 52px); border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
 .film video { width: 100%; height: auto; aspect-ratio: 1280 / 820; }
-.hero .film { margin: 0 0 0 calc(var(--slope) * .85 - 16px); justify-self: end; width: min(100% - var(--slope) * .85 + 16px, (var(--tall) - 190px) * 1.56); box-shadow: 0 0 0 1px #0E0F12, 0 30px 80px rgba(14, 15, 18, .45); }
+.hero .film { margin: 0 0 0 calc(var(--slope) * .85 + 24px); justify-self: end; width: min(100% - var(--slope) * .85 - 24px, (var(--tall) - 190px) * 1.56); box-shadow: 0 0 0 1px #0E0F12, 0 30px 80px rgba(14, 15, 18, .45); }
 .white .film { box-shadow: 0 0 0 1px #D3D7DE; }
 .pause { position: absolute; right: 12px; bottom: 12px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: rgba(14, 15, 18, .82); cursor: pointer; opacity: 0; transition: opacity .13s ease-out; }
 .pause::before { content: ''; position: absolute; inset: 14px 15px; border: solid #fff; border-width: 0 0 0 14px; border-image: linear-gradient(90deg, #fff 36%, transparent 36% 64%, #fff 64%) 0 0 0 1; }
@@ -123,7 +124,7 @@ html:lang(en) .hero { --words: calc(var(--size) * 9); }
 /* A few strong moments, each with its own movement. Everything else stays still.
  * 1. The opening: the app arrives on the chevron of the logo. */
 :root { --travel: cubic-bezier(.3, .1, .1, 1); --swing: cubic-bezier(.65, 0, .15, 1); }
-.hero { --away: calc(100cqw - var(--left) - var(--words) + 44px) 0; }
+.hero { --away: calc(100cqw - var(--left) - var(--words)) 0; }
 @keyframes slide { from { translate: var(--away); } }
 .hero .field, .hero .film { animation: slide 1.05s var(--travel); }
 /* 2. The band: the yellow panel covers the white one, then pulls back to its place. */
@@ -250,7 +251,7 @@ details p { padding: 0 0 20px 20px; color: var(--muted); max-width: 42em; }
   .mix { --away: 0 -240px; }
   .mix > :nth-child(3)::after { left: 0; top: calc(100% - 1px); }
   .hero { --away: 100cqw 0; }
-  .hero { --size: clamp(36px, 10.8cqw, 76px); }
+  .hero { --size: clamp(32px, 10.3cqw, 76px); }
   .pitch { grid-template-columns: minmax(0, 1fr); gap: 56px; min-height: 0; padding-top: 108px; padding-bottom: 64px; }
   .words p { max-width: 24em; font-size: 18px; }
   /* Under the words, it points down like the chevrons of the band. */

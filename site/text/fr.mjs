@@ -10,8 +10,8 @@ export default {
   nav: { docs: 'Documentation', source: 'Code source', download: 'Télécharger', home: 'Rollback, accueil' },
 
   hero: {
-    title: ['T’as vu ça ?', 'Rollback aussi.'],
-    text: 'Il garde en mémoire les 5 dernières minutes de ta partie. Appuie sur F8 et elles deviennent un clip.',
+    title: ['Ton meilleur move', 'est déjà filmé.'],
+    text: 'Rollback garde en mémoire les 5 dernières minutes de ta partie. Appuie sur F8 et elles deviennent un clip.',
     button: 'Télécharger pour Windows',
     small: 'Windows 11, gratuit et open source',
     video: 'Rollback en action : une partie se joue, F8 est pressée, le clip arrive dans la galerie, puis seul le bon moment est gardé.',
