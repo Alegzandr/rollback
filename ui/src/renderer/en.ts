@@ -5,12 +5,13 @@ import { duration, exact, gigabytes, percent, size } from './format.ts';
 const clips = (count: number) => (count === 1 ? '1 clip' : `${count} clips`);
 
 export const en = {
-  // Sidebar
+  // Menu
   clips: 'Clips',
   favorites: 'Favorites',
   settings: 'Settings',
   menu: 'Menu',
   space: 'Space',
+  spaceHelp: 'Change the maximum space',
   spaceUsed: (used: number, limit: number) => `${size(used)} of ${gigabytes(limit)}`,
 
   // Gallery
@@ -21,15 +22,15 @@ export const en = {
   today: 'Today',
   clipCount: clips,
   yesterday: 'Yesterday',
+  earlier: 'Earlier',
   desktop: 'Desktop',
   openFolder: 'Open folder',
-  byDate: 'By date',
   goToMonth: 'Go to month',
   game: 'Game',
+  allGames: 'All games',
   time: 'Time',
   length: 'Length',
   size: 'Size',
-  status: 'Status',
   favorite: 'Favorite',
   favoriteHelp: 'Favorite: never deleted',
   edited: 'Edited',
@@ -74,7 +75,7 @@ export const en = {
   // Re-cut
   back: 'Clips',
   hintSuggestion: 'Rollback suggests the last 30 seconds.',
-  hintChanged: 'Selection changed.',
+  lastSeconds: 'Back to the last 30 seconds',
   hintFrame: 'Drag the frame, pull an edge to show more.',
   export: 'Export',
   cancel: 'Cancel',

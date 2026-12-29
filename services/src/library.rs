@@ -287,7 +287,7 @@ pub fn change_folder(core: &Core, folder: &Path, move_clips: Option<bool>) -> Re
     Ok(None)
 }
 
-/// Makes the thumbnails, timelines and waveforms, one clip at a time.
+/// Makes the previews, one clip at a time: every thumbnail first, which the gallery shows.
 pub fn run_previews(core: &Core) {
     // Not tried again before a restart.
     let mut failed = HashSet::new();
@@ -297,7 +297,10 @@ pub fn run_previews(core: &Core) {
         let viewed = core.viewed_clip().filter(|clip| !is_ready(clip));
         let next = viewed.or_else(|| {
             let clips = if core.is_playing() { Vec::new() } else { core.db().clips().unwrap_or_default() };
-            clips.into_iter().find(|clip| !is_ready(clip) && core.is_reachable(&clip.folder))
+            let mut waiting: Vec<_> =
+                clips.into_iter().filter(|clip| !is_ready(clip) && core.is_reachable(&clip.folder)).collect();
+            waiting.sort_by_key(|clip| core.preview(clip, &clip.media).has_thumbnail());
+            waiting.into_iter().next()
         });
         let Some(clip) = next else {
             core.preview_signal.wait(Duration::from_secs(60));
@@ -305,15 +308,15 @@ pub fn run_previews(core: &Core) {
         };
         let preview = core.preview(&clip, &clip.media);
         let had_thumbnail = preview.has_thumbnail();
-        let result = if had_thumbnail { Ok(()) } else { preview.make_thumbnail() };
-        if !had_thumbnail && result.is_ok() {
-            core.changed();
-        }
-        if let Err(error) = result.and_then(|()| preview.make_rest()) {
+        if let Err(error) = if had_thumbnail { preview.make_rest() } else { preview.make_thumbnail() } {
             log::warn!("No preview for {}: {error:#}", clip.path().display());
             failed.insert(clip.id);
         }
-        core.send("preview", &serde_json::json!(clip.id));
+        if had_thumbnail {
+            core.send("preview", &serde_json::json!(clip.id));
+        } else {
+            core.changed();
+        }
     }
 }
 

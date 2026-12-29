@@ -245,19 +245,28 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     current.play(end);
   };
 
+  /** What the mouse would catch there. */
+  const under = (x: number, width: number): 'position' | 'start' | 'end' => {
+    const { start, end } = selection.current;
+    const away = (time: number, inner: number) => Math.abs(x - (curve.position(time) * width + (inner * HANDLE) / 2));
+    const [toStart, toEnd] = [away(start, 1), away(end, -1)];
+    if (Math.min(toStart, toEnd) > HANDLE / 2 + GRAB) return 'position';
+    return toStart < toEnd ? 'start' : 'end';
+  };
+
+  const point = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (event.buttons !== 0) return;
+    const area = event.currentTarget.getBoundingClientRect();
+    const caught = under(event.clientX - area.left, area.width);
+    event.currentTarget.style.cursor = caught === 'position' ? '' : 'ew-resize';
+  };
+
   const grab = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
     const target = event.currentTarget;
     const area = target.getBoundingClientRect();
     const x = event.clientX - area.left;
-    const edge = (time: number, inner: number) => {
-      const at = curve.position(time) * area.width + (inner * HANDLE) / 2;
-      return Math.abs(x - at);
-    };
-    const { start, end } = selection.current;
-    const [toStart, toEnd] = [edge(start, 1), edge(end, -1)];
-    const near = Math.min(toStart, toEnd) <= HANDLE / 2 + GRAB;
-    const kind = !near ? 'position' : toStart < toEnd ? 'start' : 'end';
+    const kind = under(x, area.width);
     // The handle stays under the mouse where it was caught.
     const offset = kind === 'position' ? 0 : x - curve.position(selection.current[kind]) * area.width;
     const move = (clientX: number, exact: boolean) => {
@@ -282,12 +291,21 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
 
   const startExport = () => void call('export.start', request(destination)).catch(() => {});
 
+  const suggest = () => {
+    const start = Math.max(0, length - SUGGESTED_SECONDS);
+    selection.current = { start, end: length, position: start };
+    show();
+    seek(start);
+    settle();
+  };
+
   const act = {
     toggle,
     back: (step = STEP) => (seek(selection.current.position - step), settle()),
     forward: (step = STEP) => (seek(selection.current.position + step), settle()),
     start: () => (moveEdge('start', selection.current.position), settle()),
     end: () => (moveEdge('end', selection.current.position), settle()),
+    favorite: () => toggleFavorite(clip),
   };
   const latest = useRef(act);
   latest.current = act;
@@ -301,6 +319,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
         ArrowRight: () => latest.current.forward(step),
         i: () => latest.current.start(),
         o: () => latest.current.end(),
+        f: () => latest.current.favorite(),
         Escape: onLeave,
       }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
       if (!run) return;
@@ -313,7 +332,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
 
   const active = exports.filter((item) => item.clipId === clip.id && isActive(item));
   const running = active.find((item) => item.state === 'running') ?? active[0];
-  const hint = vertical ? t.hintFrame : suggested ? t.hintSuggestion : t.hintChanged;
+  const hint = vertical ? t.hintFrame : suggested ? t.hintSuggestion : '';
   const setFrame = (next: Frame) =>
     go({ frames: { ...getState().ui.frames, [sizeOf(details)]: next } });
   const forget = () => {
@@ -342,6 +361,11 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
             <span role="status" className="muted ellipsis">
               {hint}
             </span>
+            {!suggested && (
+              <button type="button" className="button ghost small" onClick={suggest}>
+                {t.lastSeconds}
+              </button>
+            )}
           </div>
           <button type="button" className="icon-button" aria-label={t.stepBack} title={t.stepBack} onClick={() => act.back()}>
             <Icon name="chevron-left" />
@@ -407,7 +431,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
               </span>
             ))}
         </div>
-        <canvas ref={canvas} className="strip" style={{ height: HEIGHT }} onPointerDown={grab} />
+        <canvas ref={canvas} className="strip" style={{ height: HEIGHT }} onPointerDown={grab} onPointerMove={point} />
       </section>
     </div>
   );

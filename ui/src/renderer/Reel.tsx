@@ -1,8 +1,8 @@
 import { type CSSProperties, useState } from 'react';
 import type { Clip } from '../shared/types.ts';
 import type { Day } from './days.ts';
-import { clock, duration, size } from './format.ts';
-import { Icon } from './Icon.tsx';
+import { clock } from './format.ts';
+import { LargeClip } from './LargeClip.tsx';
 import { openClip } from './open.ts';
 import { Star } from './Star.tsx';
 import { appName, t } from './text.ts';
@@ -20,20 +20,29 @@ const OPENED = 0.6;
 /** The last clip keeps room for its name and its buttons. */
 const LATEST = 400;
 
-interface Props {
-  day: Day;
-  width: number;
-  windowHeight: number;
+export interface ReelShape {
+  /** Of the pictures. */
+  height: number;
+  /** Width of the last clip, whole. */
+  whole: number;
+  /** How many clips of the day fit, the last one included. */
+  count: number;
+}
+
+export function reelShape(day: Day, width: number, windowHeight: number): ReelShape {
+  const height = Math.round(Math.min(520, Math.max(256, windowHeight * 0.38), (width * 0.62) / WIDE));
+  const whole = Math.round(height * WIDE);
+  const count = Math.min(day.clips.length, 1 + Math.floor((width - whole) / (NARROWEST + STEP)));
+  return { height, whole, count };
 }
 
 /** The clips of a day as a strip of film: the last one whole, at the end like the shortcut on the
  * timeline of the re-cut screen, and the ones before as slices that open under the mouse. */
-export function Reel({ day, width, windowHeight }: Props) {
+export function Reel({ day, width, shape }: { day: Day; width: number; shape: ReelShape }) {
   const [over, setOver] = useState<number | null>(null);
-  const height = Math.round(Math.min(520, Math.max(256, windowHeight * 0.42), (width * 0.62) / WIDE));
-  const whole = Math.round(height * WIDE);
-  const [latest, ...before] = day.clips as [Clip, ...Clip[]];
-  const slices = before.slice(0, Math.floor((width - whole) / (NARROWEST + STEP))).toReversed();
+  const { height, whole, count } = shape;
+  const [latest, ...before] = day.clips.slice(0, count) as [Clip, ...Clip[]];
+  const slices = before.toReversed();
   const alone = slices.length === 0;
   const room = width - whole - slices.length * STEP;
   const slice = Math.min(whole, room / Math.max(1, slices.length));
@@ -48,73 +57,42 @@ export function Reel({ day, width, windowHeight }: Props) {
           onOver={(now) => setOver(now ? clip.id : null)}
         />
       ))}
-      <Latest clip={latest} width={alone ? width : over === null ? whole : whole - (opened - slice)} />
+      <LargeClip clip={latest} width={alone ? width : over === null ? whole : whole - (opened - slice)} />
     </section>
   );
 }
 
 function Slice({ clip, width, onOver }: { clip: Clip; width: number; onOver: (over: boolean) => void }) {
-  const [over, setOver] = useState(false);
-  const change = (now: boolean) => {
-    setOver(now);
+  const [focused, setFocused] = useState(false);
+  const focus = (now: boolean) => {
+    setFocused(now);
     onOver(now);
   };
   const [app, time] = [appName(clip.app), clock(clip.takenAt)];
   return (
-    <button
-      type="button"
+    <div
       className={clip.missing ? 'slice missing' : 'slice'}
       style={{ width }}
-      aria-label={t.clipName(app, time)}
-      disabled={clip.missing}
-      onClick={() => openClip(clip)}
-      onMouseEnter={() => change(true)}
-      onMouseLeave={() => change(false)}
-      onFocus={() => change(true)}
-      onBlur={() => change(false)}
+      onMouseEnter={() => onOver(true)}
+      onMouseLeave={() => onOver(false)}
+      onFocus={() => focus(true)}
+      onBlur={() => focus(false)}
     >
-      <Thumbnail clip={clip} playing={over} large />
-      <span className="slice-text">
-        <b>
-          {time}
-          {clip.favorite && <Icon name="star" size={16} filled />}
-        </b>
-        <span className="muted ellipsis">{clip.missing ? t.missing : app}</span>
-      </span>
-    </button>
-  );
-}
-
-function Latest({ clip, width }: { clip: Clip; width: number }) {
-  const [over, setOver] = useState(false);
-  const [app, time] = [appName(clip.app), clock(clip.takenAt)];
-  return (
-    <div className={clip.missing ? 'latest missing' : 'latest'} style={{ width }}>
       <button
         type="button"
-        className="latest-picture"
+        className="clip-button"
         aria-label={t.clipName(app, time)}
+        data-clip={clip.id}
         disabled={clip.missing}
         onClick={() => openClip(clip)}
-        onMouseEnter={() => setOver(true)}
-        onMouseLeave={() => setOver(false)}
       >
-        <Thumbnail clip={clip} playing={over} large />
+        <Thumbnail clip={clip} focused={focused} large browsable />
+        <span className="slice-text">
+          <b>{time}</b>
+          <span className="muted ellipsis">{clip.missing ? t.missing : app}</span>
+        </span>
       </button>
-      <div className="latest-text">
-        <div className="key-figure">{time}</div>
-        <div className="grow">
-          <h2 className="ellipsis">{app}</h2>
-          <div className="muted ellipsis">
-            {clip.missing ? t.missing : `${duration(clip.duration)}, ${size(clip.size)}`}
-          </div>
-        </div>
-        <Star clip={clip} />
-        <button type="button" className="button primary" disabled={clip.missing} onClick={() => openClip(clip)}>
-          <Icon name="scissors" size={16} />
-          {t.trim}
-        </button>
-      </div>
+      <Star clip={clip} small />
     </div>
   );
 }

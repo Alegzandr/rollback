@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useState } from 'react';
 import type { Clip } from '../shared/types.ts';
 import { Banner } from './Banner.tsx';
 import { byDay, type Day } from './days.ts';
+import { date } from './format.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { ClipList } from './List.tsx';
+import { openClip } from './open.ts';
 import { go, useStore } from './store.ts';
-import { t } from './text.ts';
-import { dayLine, Timeline } from './Timeline.tsx';
+import { appName, t } from './text.ts';
+import { capital, dayLine, Timeline, yearOf } from './Timeline.tsx';
 
 const NONE: Clip[] = [];
 
@@ -15,17 +17,59 @@ export function Gallery() {
   const all = useStore((s) => s.snapshot?.clips) ?? NONE;
   const view = useStore((s) => s.ui.view);
   const favorites = useStore((s) => s.ui.favorites);
-  const clips = useMemo(() => (favorites ? all.filter((clip) => clip.favorite) : all), [all, favorites]);
+  const chosen = useStore((s) => s.ui.game);
+  const inView = useMemo(() => (favorites ? all.filter((clip) => clip.favorite) : all), [all, favorites]);
+  const games = useMemo(() => gamesOf(inView), [inView]);
+  // Its last clip may have left.
+  const game = games.some(([name]) => name === chosen) ? chosen : null;
+  const clips = useMemo(() => (game ? inView.filter((clip) => clip.app === game) : inView), [inView, game]);
   const days = useMemo(() => byDay(clips), [clips]);
 
   const [seen, setSeen] = useState<Day | null>(null);
-  const day = view === 'timeline' ? (days.find((other) => other.time === seen?.time) ?? days[0]) : undefined;
+  const [jump, setJump] = useState<Day | null>(null);
+  const top = days.find((other) => other.time === seen?.time) ?? days[0];
+  const day = view === 'timeline' ? top : undefined;
+  const months = useMemo(() => monthsOf(days), [days]);
+
+  // The clip that was just saved is one key away.
+  useEffect(() => {
+    if (view !== 'timeline' || !clips[0]) return;
+    const latest = clips[0];
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) openClip(latest);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [clips, view]);
 
   return (
     <div className="content">
       <header className="page-header">
         <h1>{day ? dayLine(day.time) : favorites ? t.favorites : t.clips}</h1>
         <span className="grow muted">{loaded && clips.length > 0 && t.clipCount((day?.clips ?? clips).length)}</span>
+        {top && months.size > 1 && (
+          <select
+            aria-label={t.goToMonth}
+            value={monthOf(top.time)}
+            onChange={(event) => setJump({ ...months.get(event.target.value)! })}
+          >
+            {[...months.keys()].map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        )}
+        {games.length > 1 && (
+          <select
+            aria-label={t.game}
+            value={game ?? ''}
+            onChange={(event) => go({ game: event.target.value || null, scroll: 0 })}
+          >
+            <option value="">{t.allGames}</option>
+            {games.map(([name, count]) => (
+              <option key={name} value={name}>{`${appName(name)} (${count})`}</option>
+            ))}
+          </select>
+        )}
         <button type="button" className="button ghost" onClick={() => window.rollback.showFolder()}>
           <Icon name="folder-open" size={16} />
           {t.openFolder}
@@ -41,12 +85,31 @@ export function Gallery() {
       ) : clips.length === 0 ? (
         <Empty favorites={favorites} />
       ) : view === 'timeline' ? (
-        <Timeline key={String(favorites)} days={days} onDay={setSeen} />
+        <Timeline key={`${favorites} ${game}`} days={days} onDay={setSeen} jump={jump} />
       ) : (
-        <ClipList key={String(favorites)} days={days} clips={clips} />
+        <ClipList key={`${favorites} ${game}`} days={days} clips={clips} onDay={setSeen} jump={jump} />
       )}
     </div>
   );
+}
+
+const monthOf = (time: number) => capital(date(time, { month: 'long', year: yearOf(time) }));
+
+/** The most recent day of each month. */
+function monthsOf(days: Day[]): Map<string, Day> {
+  const months = new Map<string, Day>();
+  for (const day of days) {
+    const name = monthOf(day.time);
+    if (!months.has(name)) months.set(name, day);
+  }
+  return months;
+}
+
+/** From the one with the most clips to the one with the fewest. */
+function gamesOf(clips: Clip[]): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const clip of clips) counts.set(clip.app, (counts.get(clip.app) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]);
 }
 
 function Segment(props: { view: 'timeline' | 'list'; icon: IconName; label: string; active: boolean }) {
@@ -61,26 +124,43 @@ function Segment(props: { view: 'timeline' | 'list'; icon: IconName; label: stri
 function Empty({ favorites }: { favorites: boolean }) {
   const shortcut = useStore((s) => s.snapshot?.settings.shortcut ?? 'F8');
   return (
-    <main className="card message">
-      <p>{favorites ? t.noFavorites : t.empty(shortcut)}</p>
-      <button
-        type="button"
-        className="button primary"
-        onClick={() => go(favorites ? { favorites: false } : { screen: 'settings' })}
-      >
-        {favorites ? t.allClips : t.changeKey}
-      </button>
+    <main>
+      <Blank />
+      <div className="empty">
+        <h2>{favorites ? t.noFavorites : t.empty(shortcut)}</h2>
+        <button
+          type="button"
+          className={favorites ? 'button primary' : 'button secondary'}
+          onClick={() => go(favorites ? { favorites: false } : { screen: 'settings' })}
+        >
+          {favorites ? t.allClips : t.changeKey}
+        </button>
+      </div>
     </main>
   );
 }
 
-/** Same shapes as the timeline, for the rare case where the library takes time. */
+/** For the rare case where the library takes time. */
 function Loading() {
   return (
-    <main className="loading" aria-busy="true">
-      {[1, 1, 1, 4].map((share, index) => (
-        <div key={index} className="bone" style={{ flex: share }} />
-      ))}
+    <main aria-busy="true">
+      <Blank />
     </main>
+  );
+}
+
+/** The reel, without its pictures. */
+function Blank() {
+  return (
+    <div className="reel" style={{ '--reel': '288px' } as CSSProperties} aria-hidden="true">
+      {[1, 1, 1, 1].map((share, index) => (
+        <div key={index} className="slice" style={{ flex: share }}>
+          <span className="thumbnail" />
+        </div>
+      ))}
+      <div className="large" style={{ flex: 4 }}>
+        <span className="thumbnail" />
+      </div>
+    </div>
   );
 }

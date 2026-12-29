@@ -26,6 +26,7 @@ const FIRST_TIME: Memory = {
   screen: 'gallery',
   view: 'timeline',
   favorites: false,
+  game: null,
   selected: null,
   scroll: 0,
   open: null,
@@ -105,7 +106,8 @@ export async function reload(): Promise<void> {
   try {
     const snapshot = await call('snapshot');
     const first = state.snapshot === null;
-    const ui = first ? { ...FIRST_TIME, ...snapshot.memory } : state.ui;
+    // Every game again: the clip that was just saved must not be hidden.
+    const ui = first ? { ...FIRST_TIME, ...snapshot.memory, game: null } : state.ui;
     const wasThere = !ui.open || snapshot.clips.some((clip) => clip.id === ui.open?.id && !clip.missing);
     setState({ snapshot, ui: wasThere ? ui : { ...ui, open: null }, connected: true, lost: false });
   } catch {

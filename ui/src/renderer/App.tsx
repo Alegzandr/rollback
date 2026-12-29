@@ -49,7 +49,7 @@ export function App() {
 function NoEngine() {
   return (
     <div className="content">
-      <main className="card message" role="alert">
+      <main className="message" role="alert">
         <p>{t.noEngine}</p>
         <button
           type="button"

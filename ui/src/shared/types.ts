@@ -119,6 +119,10 @@ export interface Snapshot {
   memory: Partial<Memory> | null;
 }
 
+/** Of the strip of pictures of a clip, as in services/src/preview.rs. */
+export const STRIP_PICTURES = 12;
+export const CURVE = 8;
+
 export interface ClipDetails {
   duration: number;
   width: number;
@@ -159,6 +163,8 @@ export interface Memory {
   screen: 'gallery' | 'settings';
   view: 'timeline' | 'list';
   favorites: boolean;
+  /** The only game shown, `null` for all of them. */
+  game: string | null;
   /** The clip selected in the list. */
   selected: number | null;
   /** How far each view is scrolled. */

@@ -1,5 +1,15 @@
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Day } from './days.ts';
 import { getState, go } from './store.ts';
+
+/** What both views of the gallery take. */
+export interface Shown {
+  days: Day[];
+  /** Says which day is on top. */
+  onDay: (day: Day) => void;
+  /** The day to go to. */
+  jump: Day | null;
+}
 
 export interface Viewport {
   top: number;
@@ -36,4 +46,24 @@ export function useScroll(): [RefObject<HTMLDivElement | null>, Viewport] {
     };
   }, []);
   return [ref, viewport];
+}
+
+/** Goes to the day of `jump`, and returns it until the user scrolls: the last days have too little
+ * under them to come on top. */
+export function useJump(
+  ref: RefObject<HTMLElement | null>,
+  viewport: Viewport,
+  { days, jump }: Shown,
+  positionOf: (day: Day) => number,
+): Day | undefined {
+  // The view that was left has already answered this one.
+  const answered = useRef(jump);
+  const [landing, setLanding] = useState<{ day: Day; top: number } | null>(null);
+  useEffect(() => {
+    if (!jump || jump === answered.current) return;
+    answered.current = jump;
+    ref.current!.scrollTop = positionOf(jump);
+    setLanding({ day: jump, top: ref.current!.scrollTop });
+  });
+  return landing?.top === viewport.top ? days.find((day) => day.time === landing.day.time) : undefined;
 }
