@@ -96,8 +96,6 @@ a:hover { text-decoration-thickness: 2px; }
 /* The links are on the yellow field. */
 .home .top nav a:not(.button) { color: var(--ink); }
 .home .top nav a:not(.button):hover { text-decoration: underline; }
-@keyframes show { from { opacity: 0; } }
-.home .top nav { animation: show .3s .5s ease-out backwards; }
 @media (max-width: 1100px) { .home .top nav .roomy:not(.button) { display: none; } }
 .home .top .button { background: var(--ink); color: #fff; }
 .home .top .button:hover { background: #2B2F38; }
@@ -121,25 +119,17 @@ a:hover { text-decoration-thickness: 2px; }
 .film.stopped .pause::before { border-image: none; border-color: transparent transparent transparent #fff; border-width: 8px 0 8px 14px; }
 .film:hover .pause, .pause:focus-visible, .film.stopped .pause { opacity: 1; }
 
-/* A few strong moments, each with its own movement. Everything else stays still.
- * 1. The opening: the app arrives on the chevron of the logo. */
-:root { --travel: cubic-bezier(.3, .1, .1, 1); --swing: cubic-bezier(.65, 0, .15, 1); }
-.hero { --away: calc(100cqw - var(--left) - var(--words)) 0; }
+/* Three small moments. Everything else stays still, and the films bring the life: the opening is in
+ * place as soon as the page shows. */
+:root { --swing: cubic-bezier(.65, 0, .15, 1); }
 @keyframes slide { from { translate: var(--away); } }
-.hero .field, .hero .film { animation: slide 1.05s var(--travel); }
-/* 2. The band: the yellow panel covers the white one, then pulls back to its place. */
+/* 1. The band: the yellow panel covers the white one, then pulls back to its place. */
 .mix { --away: calc(-1 * var(--third)) 0; }
 .mix > :nth-child(3) { position: relative; }
 .mix > :nth-child(3)::after { content: ''; position: absolute; left: calc(100% - 1px); top: 0; width: 100cqw; height: 100%; background: var(--fill); }
 .mix.waiting > :nth-child(3) { translate: var(--away); }
 .mix.seen > :nth-child(3) { animation: slide 1.1s var(--swing); }
-/* 3. The cut: two handles close on the right moment, then it fills the picture. */
-.cut .film::before, .cut .film::after { content: ''; position: absolute; z-index: 1; inset: 0 50% 0 0; background: rgba(14, 15, 18, .84); border-right: clamp(6px, .7vw, 12px) solid var(--accent); translate: -101% 0; pointer-events: none; }
-.cut .film::after { inset: 0 0 0 50%; border: solid var(--accent); border-width: 0 0 0 clamp(6px, .7vw, 12px); translate: 101% 0; }
-@keyframes trim { 36%, 54% { translate: var(--to) 0; } }
-.cut .film.seen::before { --to: -4%; animation: trim 2.1s var(--swing); }
-.cut .film.seen::after { --to: 44%; animation: trim 2.1s var(--swing); }
-/* 4. The settings: a line of light runs over each row, one after the other. */
+/* 2. The settings: a line of light runs over each row, one after the other. */
 .choices dl > div { position: relative; }
 .choices dl > div::after { content: ''; position: absolute; left: 0; top: -1px; width: 100%; height: 2px; background: var(--accent); scale: 0 1; transform-origin: left; }
 @keyframes run { 55% { scale: 1 1; opacity: 1; } to { scale: 1 1; opacity: 0; } }
@@ -147,7 +137,7 @@ a:hover { text-decoration-thickness: 2px; }
 .choices dl > :nth-child(2) { --row: 1; }
 .choices dl > :nth-child(3) { --row: 2; }
 .choices dl > :nth-child(4) { --row: 3; }
-/* 5. The end: the field is there, only the logo rolls back to its place. */
+/* 3. The end: the field is there, only the logo rolls back to its place. */
 @keyframes back { 0% { translate: 0 0; } 45% { translate: 46px 0; } 100% { translate: 0 0; } }
 .last.seen img { animation: back 1.1s var(--swing); }
 
@@ -250,7 +240,6 @@ details p { padding: 0 0 20px 20px; color: var(--muted); max-width: 42em; }
   .mix { margin-top: 0; }
   .mix { --away: 0 -240px; }
   .mix > :nth-child(3)::after { left: 0; top: calc(100% - 1px); }
-  .hero { --away: 100cqw 0; }
   .hero { --size: clamp(32px, 10.3cqw, 76px); }
   .pitch { grid-template-columns: minmax(0, 1fr); gap: 56px; min-height: 0; padding-top: 108px; padding-bottom: 64px; }
   .words p { max-width: 24em; font-size: 18px; }

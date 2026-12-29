@@ -134,7 +134,7 @@ ${film(root, t, 'hero', t.hero.video, false)}
 ${t.mix.map((part) => `<div><h2>${part.title}</h2><p>${part.text}</p></div>`).join('\n')}
 </section>
 
-<section class="wide show cut">
+<section class="wide show">
 <h2>${t.adjust.title}</h2>
 <p>${t.adjust.text}</p>
 ${film(root, t, 'editor', t.adjust.image)}

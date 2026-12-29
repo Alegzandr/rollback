@@ -94,7 +94,7 @@
     }, { passive: false });
   }
 
-  // The strong moments of the page each play once, when most of the part can be seen, from above or
+  // The moments of the page each play once, when most of the part can be seen, from above or
   // from below. Without this script, everything is in its place.
   if (!still) {
     const watch = new IntersectionObserver((entries) => {
@@ -104,7 +104,7 @@
         (target.closest('.mix') ?? target).classList.replace('waiting', 'seen');
       }
     }, { threshold: Array.from({ length: 21 }, (_, index) => index / 20) });
-    for (const part of document.querySelectorAll('.mix, .cut .film, .choices dl, .last')) {
+    for (const part of document.querySelectorAll('.mix, .choices dl, .last')) {
       part.classList.add('waiting');
       // The white panel is the one that gets uncovered.
       watch.observe(part.matches('.mix') ? part.children[1] : part);
