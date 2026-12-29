@@ -72,6 +72,9 @@ fi
 wait_for "Installed as version $to" 120
 wait_for "Press F8" 60
 logged "OBS already present" || fail "OBS was not in the package"
+# From the website, as on a real PC.
+wait_for "List of excluded games" 30
+grep -F "List of excluded games" "$log"
 if [ -z "$published" ]; then
   grep -F 'GET /' served.log
   grep -q -- '-delta.nupkg' served.log || fail "the difference was not used"
