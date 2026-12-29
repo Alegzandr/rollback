@@ -21,7 +21,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - **"Keep this moment"** (primary action, or Enter): cuts the recording without a new encoding, so the quality and the weight per second are those of the game, and it takes about a second. The moment becomes the clip, for good: it takes the place of the recording, which goes to the recycle bin. If Windows refuses, nothing changes. A power cut never loses both.
 - **What is shown is what is cut**: a copy can only begin at a key frame, one per second. The start only stops there, the timeline marks these points, and the first picture shown is the first one of the file, in every player. The end stops where it is put, with at most a few pictures more.
 - **Buttons**: no Share button. "Favorite", a star, protects the clip from cleanup, on or off. The same star is next to every clip of the gallery. In the re-cut screen, F does it too. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
-- **"Prepare for TikTok, YouTube…"**: Rollback only cuts. Going vertical, or to the format of a site, is up to the user and belongs to a real editor. This button opens the browser on a new project of SelfCut with the clip on its timeline. It only shows once the clip was adjusted: right after "Keep this moment", then on that clip in the list and in the re-cut screen, where it takes the place of "Keep this moment". See "SelfCut".
+- **"For TikTok, YouTube…"**: Rollback only cuts. Going vertical, or to the format of a site, is up to the user and belongs to a real editor. This button opens the browser on a new project of SelfCut with the clip on its timeline. It only shows once the clip was adjusted: right after "Keep this moment", then on that clip in the list and at the top of the re-cut screen. There, it waits while the selection differs from what is kept, since the file is what is sent. A clip that was adjusted can always be adjusted again. See "SelfCut".
 - **Clips narrower than 16:9** (4:3, 5:4, 16:10 desktops): the app always shows them stretched to 16:9, in playback, thumbnails and hover preview. Clips in 16:9 or wider are never stretched. The engine already records at the desktop resolution, so a game in 4:3 on a 16:9 desktop needs nothing here.
 - **Going back**: on these clips only, the re-cut screen has a "Stretch to 16:9" button, on by default. Turning it off shows the original format, which matters on native 16:10 screens such as many laptops. The choice is remembered for clips of the same size, so it is made only once. Nothing in the settings. Ignore differences under 2%, because sizes such as 1360 x 768 are 16:9 in practice.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
@@ -57,7 +57,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 | Start here | Début ici |
 | End here | Fin ici |
 | Stretch to 16:9 | Étirer en 16/9 |
-| Prepare for TikTok, YouTube… | Préparer pour TikTok, YouTube… |
+| For TikTok, YouTube… | Pour TikTok, YouTube… |
 
 ## SelfCut
 
