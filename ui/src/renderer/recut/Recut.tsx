@@ -383,8 +383,14 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
               {t.endHere}
               <kbd>O</kbd>
             </button>
-            <button type="button" className="button primary" disabled={kept} onClick={run}>
-              {kept ? t.alreadyKept : t.keep}
+            <button
+              type="button"
+              className="button primary"
+              title={kept ? t.alreadyKept : undefined}
+              disabled={kept}
+              onClick={run}
+            >
+              {t.keep}
             </button>
           </div>
         </div>

@@ -75,7 +75,7 @@ export const fr: Texts = {
   lastSeconds: 'Les dernières secondes',
   whole: 'Tout',
   keep: 'Garder ce moment',
-  alreadyKept: 'C’est ton clip',
+  alreadyKept: 'Déplace le début ou la fin pour ajuster encore.',
   kept: (bytes) => `Moment gardé, ${size(bytes)}`,
   keptHelp: 'Le reste est dans la corbeille.',
   keepFailed: 'Le moment n’a pas pu être gardé.',

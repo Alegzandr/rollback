@@ -77,7 +77,7 @@ export const en = {
   lastSeconds: 'The last seconds',
   whole: 'All',
   keep: 'Keep this moment',
-  alreadyKept: 'This is your clip',
+  alreadyKept: 'Move the start or the end to adjust again.',
   kept: (bytes: number) => `Moment kept, ${size(bytes)}`,
   keptHelp: 'The rest is in the recycle bin.',
   keepFailed: 'The moment could not be kept.',
