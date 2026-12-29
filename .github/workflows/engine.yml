@@ -1,11 +1,12 @@
 name: engine
 
+# The list of excluded games is checked and published by the site workflow.
 on:
   pull_request:
-    paths: ["engine/**", ".github/*.sh", ".github/*.py", ".github/*.ps1", ".github/workflows/engine.yml"]
+    paths: ["engine/**", "!engine/no-game-capture.txt", ".github/*.sh", ".github/*.py", ".github/*.ps1", ".github/workflows/engine.yml"]
   push:
     branches: [main]
-    paths: ["engine/**", ".github/*.sh", ".github/*.py", ".github/*.ps1", ".github/workflows/engine.yml"]
+    paths: ["engine/**", "!engine/no-game-capture.txt", ".github/*.sh", ".github/*.py", ".github/*.ps1", ".github/workflows/engine.yml"]
 
 permissions:
   contents: read

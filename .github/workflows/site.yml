@@ -2,10 +2,10 @@ name: site
 
 on:
   pull_request:
-    paths: ["site/**", "brand/logo/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "brand/logo/**", "engine/no-game-capture.txt", ".github/workflows/site.yml"]
   push:
     branches: [main]
-    paths: ["site/**", "brand/logo/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "brand/logo/**", "engine/no-game-capture.txt", ".github/workflows/site.yml"]
   workflow_dispatch:
 
 permissions:

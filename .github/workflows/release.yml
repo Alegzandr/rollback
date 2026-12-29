@@ -8,7 +8,7 @@ on:
   push:
     tags: ["v*"]
     branches: [main]
-    paths: ["engine/**", "services/**", "ui/**", "packaging/**", "install.ps1", ".github/workflows/release.yml"]
+    paths: ["engine/**", "!engine/no-game-capture.txt", "services/**", "ui/**", "packaging/**", "install.ps1", ".github/workflows/release.yml"]
   pull_request:
     paths: ["engine/Cargo.*", "engine/src/update.rs", "ui/package*.json", "ui/scripts/package.mjs", "packaging/**", "install.ps1", ".github/workflows/release.yml"]
   workflow_dispatch:

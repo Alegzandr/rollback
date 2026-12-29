@@ -1,5 +1,6 @@
 # Programs that OBS's game capture must never enter, one per line, comments after a "#".
 # Rollback films them through the screen only. Add a line here, with a source, to exclude a game.
+# Once on main, this file is published on the website, where installed copies read it.
 
 # Valve allows no injection without a launch option.
 # https://obsproject.com/kb/capture-hook-certificate-update
@@ -13,6 +14,6 @@ gta-sa.exe
 samp.exe
 LeagueClientUx.exe      # The launcher, not the game.
 
-# "Game Capture" is not supported, says its developer. The name of its program was not verified.
+# "Game Capture" is not supported, says its developer.
 # https://help.marathonthegame.com/hc/articles/39001513533460
 Marathon.exe

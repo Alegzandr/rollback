@@ -180,7 +180,7 @@ export default {
 <p>Rollback laisse toujours 5 Go libres sur le disque. En dessous, il ne sauvegarde plus. Pense à vider la corbeille, elle compte dans la place occupée.</p>`],
       ['anti-cheat', 'Les anti-triches', `
 <p>Rollback ne lit et ne modifie jamais la mémoire d’un jeu. En fenêtré, en sans bordure et dans la plupart des plein écran, il filme l’écran de l’extérieur et ne charge rien dans le jeu.</p>
-<p><strong>Il y a une exception.</strong> Un jeu en vrai plein écran exclusif est invisible pour les captures d’écran. Rollback y charge alors le module de capture d’OBS Studio, signé par OBS et sans modification. Il ne le fait pas pour CS2, CS:GO, Destiny 2, Marathon ni Roblox, qui le refusent.</p>
+<p><strong>Il y a une exception.</strong> Un jeu en vrai plein écran exclusif est invisible pour les captures d’écran. Rollback y charge alors le module de capture d’OBS Studio, signé par OBS et sans modification. Il ne le fait pas pour les jeux connus pour le refuser, comme CS2, Destiny 2 ou Roblox. <a href="/no-game-capture.txt">Leur liste</a> est sur ce site, et Rollback la lit à son démarrage, puis toutes les 6 heures.</p>
 <p>Aucun éditeur d’anti-triche ne garantit par écrit qu’il accepte Rollback, et nous ne le promettons pas à sa place. Pour que rien n’entre dans ton jeu, joue en sans bordure ou en fenêtré.</p>`],
       ['updates', 'Mises à jour et désinstallation', `
 <p>Rollback cherche une nouvelle version à son démarrage, puis toutes les 6 heures. Il l’installe quand il démarre ou quand tu ne touches plus au PC, jamais par-dessus un programme en plein écran. Tu peux aussi le faire tout de suite avec un clic droit sur l’icône.</p>

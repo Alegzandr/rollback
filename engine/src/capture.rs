@@ -45,7 +45,8 @@ use libobs_wrapper::{
 use crate::{
     audio::{self, Kind},
     encoders::{Codec, Encoder, candidates},
-    exclusive::{Detector, is_excluded},
+    exclusions::is_excluded,
+    exclusive::Detector,
     gauge::Gauge,
     mp4,
     picture::{Picture, Watcher},

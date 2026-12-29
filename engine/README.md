@@ -57,7 +57,7 @@ The engine has no window and no console, only an icon: a double click opens the 
 
 Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Flip" in PresentMon) hides from every screen capture. When such a game leaves the DXGI capture empty for 5 seconds, Rollback adds OBS's game capture on top of the screen, for that game only, and removes it when the game leaves. Every other game is filmed through the screen, and nothing is loaded in it.
 
-- Game capture loads OBS's signed hook in the game. When the game does not load it at the first try, or gives no picture after 10 seconds, Rollback removes it and never tries that game again until it restarts. OBS alone would try every few seconds. Programs listed in `no-game-capture.txt` are never entered: add a line there to exclude one.
+- Game capture loads OBS's signed hook in the game. When the game does not load it at the first try, or gives no picture after 10 seconds, Rollback removes it and never tries that game again until it restarts. OBS alone would try every few seconds. Programs listed in `no-game-capture.txt` are never entered: add a line there to exclude one. The website publishes that file from `main`, and installed copies read it when they start, then every 6 hours. What they read only adds to the list they were built with.
 - A fullscreen program can ask Windows to hide it from captures, and Valorant sometimes does. The screen then shows what is behind it. Rollback does not work around it: it says so in the log, and plays the failure sound when a clip is saved.
 - Vulkan games in exclusive fullscreen are not covered: OBS's Vulkan hook has to be registered in Windows, where every Vulkan game would load it.
 
@@ -104,6 +104,7 @@ The installer and the updates are in [`packaging`](../packaging/README.md).
 | `src/status.rs` | What the interface will show of the engine |
 | `src/gauge.rs` | Length and size of the buffer, which OBS does not tell |
 | `src/mp4.rs` | Tells a finished file from a cut one |
+| `src/exclusions.rs` | Games that the game capture never enters, built in and from the website |
 | `src/exclusive.rs` | Notices a game in exclusive fullscreen |
 | `src/picture.rs` | Notices a black or frozen picture, for the tests |
 | `src/audio.rs` | Lists the sound devices, and captures the PC without Rollback |

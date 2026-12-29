@@ -106,9 +106,18 @@ case "$1" in
     cp "$game" "./Jeu d'été.exe"
     cp "$game" ./Refuses.exe
     cp "$game" ./Hides.exe
-    $engine --run-for 85 --assume-exclusive < /dev/null &
+    cp "$game" ./Listed.exe
+    mkdir -p website
+    echo "listed.exe # Added after this version" > website/no-game-capture.txt
+    python -u -m http.server 8124 --bind 127.0.0.1 --directory website &> /dev/null &
+    website=$!
+    $engine --run-for 100 --assume-exclusive --exclusions-from http://127.0.0.1:8124/no-game-capture.txt < /dev/null &
     running=$!
     wait_for "Press F8" 1
+    wait_for "1 published" 1
+    kill "$website"
+    ./Listed.exe 10
+    grep "Listed.exe is in exclusive fullscreen and refuses game capture" "$log"
     # Asked once, then left alone although it goes on.
     REFUSE_HOOKS=1 ./Refuses.exe 20
     grep "Refuses.exe" "$log"
@@ -122,7 +131,7 @@ case "$1" in
     press_f8
     wait_for "The clip does not show" 1
     wait "$hiding"
-    if grep "attempting to hook process: Hides.exe" "$data/logs/obs.log"; then exit 1; fi
+    if grep -iE "attempting to hook process: (Hides|Listed).exe" "$data/logs/obs.log"; then exit 1; fi
     "./Jeu d'été.exe" 25 1280 720 &
     wait_for "Game capture works in Jeu d'été.exe" 1
     sleep 4

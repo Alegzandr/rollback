@@ -206,6 +206,14 @@ cpSync(join(here, 'media'), join(dist, 'media'), { recursive: true });
 const logo = join(here, '..', 'brand', 'logo');
 for (const [from, to] of [['rollback-color', 'chevrons'], ['wordmark-white', 'wordmark'], ['app-icon-small', 'icon']])
   cpSync(join(logo, `${from}.svg`), join(dist, 'media', `${to}.svg`));
+
+// Installed copies of Rollback read it. The same rules as in engine/src/exclusions.rs.
+const list = readFileSync(join(here, '..', 'engine', 'no-game-capture.txt'), 'utf8');
+const programs = list.split('\n').map((line) => line.split('#')[0].trim()).filter(Boolean);
+const wrong = programs.find((program) => !/^[^/\\<>]+\.exe$/i.test(program));
+if (!programs.length || wrong) throw new Error(`no-game-capture.txt: ${wrong ?? 'nothing in it'}`);
+write('no-game-capture.txt', list);
+
 const urls = LANGUAGES.flatMap(({ folder }) => ['', 'docs/'].map((inner) => SITE + folder + inner));
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

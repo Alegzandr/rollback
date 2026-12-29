@@ -18,7 +18,9 @@ For tests:
   --assume-hdr        record as if the screen were in HDR
   --codec NAME        only use av1, hevc or h264
   --install-obs       download OBS next to this program, then quit
-  --updates-from URL  look for updates there instead of GitHub";
+  --updates-from URL  look for updates there instead of GitHub
+  --exclusions-from URL
+                      read the list of excluded games there instead of the website";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
@@ -30,6 +32,7 @@ pub struct Args {
     pub background: bool,
     pub install_obs: bool,
     pub updates_from: Option<String>,
+    pub exclusions_from: Option<String>,
 }
 
 impl Args {
@@ -46,6 +49,9 @@ impl Args {
                 BACKGROUND => args.background = true,
                 "--install-obs" => args.install_obs = true,
                 "--updates-from" => args.updates_from = Some(raw.next().ok_or("--updates-from needs an address")?),
+                "--exclusions-from" => {
+                    args.exclusions_from = Some(raw.next().ok_or("--exclusions-from needs an address")?);
+                }
                 "--assume-exclusive" => args.assume_exclusive = true,
                 "--assume-hdr" => args.assume_hdr = true,
                 "--codec" => args.codec = Some(raw.next().ok_or("--codec needs a value")?.parse()?),

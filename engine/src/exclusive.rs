@@ -13,17 +13,6 @@ const LOST: Duration = Duration::from_secs(5);
 /// OBS may get a single image from a retry. The capture is only back once it lasts.
 const BACK: Duration = Duration::from_secs(1);
 
-/// Games OBS's game capture must not enter.
-const EXCLUDED: &str = include_str!("../no-game-capture.txt");
-
-pub fn is_excluded(executable: &str) -> bool {
-    EXCLUDED
-        .lines()
-        .filter_map(|line| line.split('#').next())
-        .map(str::trim)
-        .any(|excluded| !excluded.is_empty() && excluded.eq_ignore_ascii_case(executable))
-}
-
 #[derive(Default)]
 pub struct Detector {
     /// The process covering the screen.
@@ -117,13 +106,5 @@ mod tests {
         let later = start + Duration::from_secs(6);
         first_seen(&mut detector, later, &[(GAME, false); 15]);
         assert!(!detector.update(later + Duration::from_secs(2), GAME, false));
-    }
-
-    #[test]
-    fn excluded_games_ignore_case_and_comments() {
-        assert!(is_excluded("CS2.exe"));
-        assert!(is_excluded("destiny2.exe"));
-        assert!(!is_excluded("osu!.exe"));
-        assert!(!is_excluded(""));
     }
 }

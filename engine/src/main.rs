@@ -24,6 +24,8 @@ mod engine;
 #[cfg(windows)]
 mod estimate;
 #[cfg(windows)]
+mod exclusions;
+#[cfg(windows)]
 mod exclusive;
 #[cfg(windows)]
 mod gauge;
@@ -71,6 +73,7 @@ mod app {
         args::{Args, BACKGROUND, USAGE},
         capture::install_obs,
         engine::{self, Exit},
+        exclusions,
         sound::{Sound, play},
         system::{self, Instance},
         tray,
@@ -139,6 +142,7 @@ mod app {
         if updater.apply(&options) {
             return Ok(());
         }
+        exclusions::follow(&data_dir, args.exclusions_from.as_deref());
         install_obs()?;
         let exit = engine::run(args, &updater, &data_dir, &log_dir)?;
         // The next engine must not find this one.
