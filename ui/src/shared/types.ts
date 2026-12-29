@@ -193,4 +193,6 @@ export interface Bridge {
   showFolder(): void;
   pickFolder(current: string): Promise<string | null>;
   startEngine(): void;
+  /** The documentation, in the browser. */
+  openHelp(): void;
 }

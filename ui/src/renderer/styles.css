@@ -929,6 +929,12 @@ dialog .danger {
 .settings > p {
   margin-top: var(--s5);
 }
+.settings > .help {
+  display: flex;
+  width: fit-content;
+  margin-top: var(--s4);
+  margin-left: max(var(--s5), (100% - 760px) / 2);
+}
 .key-figure {
   font-size: 24px;
   line-height: 32px;

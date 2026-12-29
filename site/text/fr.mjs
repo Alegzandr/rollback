@@ -1,0 +1,198 @@
+// Every text of the site in French. en.mjs has the same keys: the build fails when one is missing.
+
+export default {
+  lang: 'fr',
+  other: 'English',
+  title: 'Rollback, les clips de tes parties en une touche',
+  description:
+    'Rollback garde en mémoire les 5 dernières minutes de ton écran. Appuie sur F8, elles deviennent un clip. Gratuit et open source, pour Windows 11.',
+  skip: 'Aller au contenu',
+  nav: { docs: 'Documentation', source: 'Code source', download: 'Télécharger', home: 'Rollback, accueil' },
+
+  hero: {
+    title: ['T’as vu ça ?', 'Rollback aussi.'],
+    text: 'Il garde en mémoire les 5 dernières minutes de ta partie. Appuie sur F8 et elles deviennent un clip.',
+    button: 'Télécharger pour Windows',
+    small: 'Windows 11, gratuit et open source',
+    slices: ['SuperTuxKart', 'Red Eclipse'],
+    now: 'Maintenant',
+    before: 'Il y a 5 min',
+    key: 'Sauvegarder un clip',
+    invite: 'Essaie : appuie sur F8 maintenant.',
+    inviteTouch: 'Essaie : appuie sur la touche.',
+    saved: 'C’est tout. Ton clip est déjà dans la galerie.',
+    video: 'Une partie de jeu, filmée en continu',
+  },
+
+  mix: [
+    {
+      title: 'Le réflexe de ShadowPlay',
+      text: 'Tu ne lances rien et tu ne prévois rien. Tu joues, et quand ça vaut le coup, tu appuies. Que ta carte soit une NVIDIA, une AMD ou une Intel.',
+    },
+    {
+      title: 'Le moteur d’OBS Studio',
+      text: 'Rollback capture et encode avec la bibliothèque d’OBS. Pas de scène à créer, pas de source à ajouter, pas de débit à calculer.',
+    },
+    {
+      title: 'Et ce qui te manquait',
+      text: 'Une galerie rangée par heure, une coupe sans perte en une seconde et un nettoyage qui ne touche jamais à tes favoris.',
+    },
+  ],
+
+  adjust: {
+    title: 'Cinq minutes, c’est trop long. Garde le bon moment.',
+    text: 'La touche est à droite, l’action juste avant. Tire le début, tire la fin, et c’est ton clip.',
+    image: 'L’éditeur de Rollback : la vidéo, et dessous une frise où les 30 dernières secondes sont sélectionnées',
+    points: [
+      ['Les 30 dernières secondes sont déjà prêtes', '15 secondes, 1 minute ou tout le clip sont à un clic.'],
+      ['Aucune perte de qualité', 'La vidéo est coupée, jamais réencodée. Tu gardes l’image de ta partie, sans attendre un export.'],
+      ['TikTok, YouTube et les autres', 'Un bouton ouvre ton clip dans SelfCut, un éditeur gratuit dans ton navigateur, pour le passer à la verticale ou le monter.'],
+    ],
+  },
+
+  gallery: {
+    title: '« C’était hier, vers 21 h. » Ça suffit pour le retrouver.',
+    text: 'Chaque clip est posé à son heure, une ligne par jour. Passe la souris dessus pour le parcourir, clique pour l’ouvrir pile à cet instant.',
+    image: 'La galerie de Rollback : les clips du jour en grand, puis une ligne par jour avec chaque clip à son heure',
+  },
+
+  choices: {
+    title: 'Rien à régler. C’est déjà bien choisi.',
+    text: 'Installe-le et joue. Si un choix ne te va pas, tout tient sur un seul écran.',
+    rows: [
+      ['Image', '1080p à 60 images par seconde', 'Net et fluide, sans remplir ton disque. Monte jusqu’à la résolution et la fréquence de ton écran si tu veux.'],
+      ['Format', 'Le meilleur de ta carte graphique', 'AV1, sinon HEVC, sinon H.264. Rollback les essaie et garde le premier qui marche vraiment.'],
+      ['Son', 'Le PC et ton micro, séparés', 'Sur deux pistes. Il suit ton casque quand tu en changes, et son propre signal n’est jamais dans le clip.'],
+      ['Place', 'Un dixième de ton disque', 'Au-delà, les plus vieux clips partent à la corbeille. Un favori ne part jamais.'],
+    ],
+  },
+
+  quiet: {
+    title: 'Pendant ta partie, il se fait oublier.',
+    points: [
+      ['Rien à l’écran', 'Pas d’overlay, pas de notification. Juste un son quand ton clip est sauvegardé.'],
+      ['Rien sur ton disque', 'Tout reste en mémoire vive tant que tu n’appuies pas.'],
+      ['Aucune fenêtre qui tourne', 'Ferme l’interface et tous ses processus s’arrêtent. Il ne reste que le moteur et son icône.'],
+      ['Pas de mise à jour en plein match', 'Rollback ne redémarre jamais pendant qu’un jeu occupe tout l’écran.'],
+    ],
+  },
+
+  safe: {
+    title: 'Tes clips sont à toi.',
+    points: [
+      ['Ils restent sur ton PC', 'Pas de compte, pas d’envoi, pas de statistiques. Rollback ne va sur Internet que pour ses mises à jour.'],
+      ['Il ne supprime rien pour de bon', 'Ce qui part va dans la corbeille de Windows, où tu peux le récupérer.'],
+      ['Tout se vérifie', 'Le code est public, et Rollback s’installe sans droits administrateur.'],
+      ['Il va dans le jeu le moins possible', 'Il filme l’écran, de l’extérieur. Une seule exception, le vrai plein écran exclusif.'],
+    ],
+    link: 'Ce qu’il faut savoir sur les anti-triches',
+  },
+
+  get: {
+    title: 'Installe-le avant ta prochaine partie.',
+    button: 'Télécharger Rollback',
+    small: 'Windows 11, 64 bits.',
+    or: 'Ou dans PowerShell',
+    copy: 'Copier',
+    copied: 'Copié',
+    warning: 'Rollback n’est pas signé, Windows peut donc afficher un avertissement.',
+    link: 'Que faire dans ce cas',
+  },
+
+  footer: {
+    credits: 'Images tirées de SuperTuxKart et de Red Eclipse, deux jeux libres.',
+    legal:
+      'Rollback est un projet indépendant, sous licence GPL 3. Il n’est ni édité ni approuvé par NVIDIA ou par le projet OBS. NVIDIA et ShadowPlay sont des marques de NVIDIA Corporation.',
+  },
+
+  docs: {
+    title: 'Documentation de Rollback',
+    heading: 'Documentation',
+    description: 'Installer Rollback, sauvegarder et ajuster un clip, changer les réglages, comprendre les anti-triches et résoudre un problème.',
+    intro: 'Joue, appuie sur F8, garde le bon moment. Le reste est ici si tu en as besoin.',
+    contents: 'Sommaire',
+    sections: [
+      ['install', 'Installer', `
+<p>Il te faut Windows 11 en 64 bits. <a href="{download}">Télécharge l’installeur</a> et ouvre-le, ou colle cette commande dans PowerShell :</p>
+{command}
+<p>Rollback démarre aussitôt et ajoute son icône près de l’horloge. Il se lancera ensuite avec Windows, sans ouvrir de fenêtre.</p>
+<h3 id="warning">Si Windows affiche un avertissement</h3>
+<p>Rollback n’a pas de certificat de signature, qui est payant. Windows ne le connaît donc pas.</p>
+<ul>
+<li>SmartScreen dit que Windows a protégé ton ordinateur : clique sur « Informations complémentaires », puis sur « Exécuter quand même ».</li>
+<li>Si le Contrôle intelligent des applications est activé, il bloque Rollback, sans exception possible.</li>
+</ul>
+<p>Pour vérifier que ton fichier vient bien du dépôt, compare son empreinte avec <code>SHA256SUMS</code>, publié à côté de chaque version.</p>`],
+      ['save', 'Sauvegarder un clip', `
+<p>Appuie sur <kbd>F8</kbd> pendant ta partie. Les 5 dernières minutes sont écrites dans <code>Vidéos\\Rollback</code>, et tu entends un son :</p>
+<ul>
+<li>deux notes qui montent : ton clip est sauvegardé,</li>
+<li>deux notes qui descendent : il ne l’est pas. Ouvre Rollback, la galerie te dit pourquoi.</li>
+</ul>
+<p>Rollback filme ton écran principal, bureau compris. Le son du PC et ton micro sont sur deux pistes séparées.</p>
+<h3>L’icône près de l’horloge</h3>
+<p>Double-clique dessus pour ouvrir la galerie. Un clic droit permet d’ouvrir ou de fermer Rollback, et de le mettre à jour quand une version est prête. Fermer la fenêtre n’arrête pas l’enregistrement. Fermer depuis l’icône, si.</p>`],
+      ['adjust', 'Garder le bon moment', `
+{adjust}
+<p>Ouvre un clip : ses 30 dernières secondes sont déjà sélectionnées. Déplace le début et la fin, puis clique sur « Garder ce moment ». Le moment prend la place de l’enregistrement, qui part à la corbeille.</p>
+<p>La vidéo n’est pas réencodée, donc le début se cale sur des points précis, un par seconde, marqués sur la frise. Ce que tu vois est ce que tu gardes.</p>
+<table>
+<thead><tr><th>Touche</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td><kbd>Espace</kbd></td><td>Lire ou mettre en pause</td></tr>
+<tr><td><kbd>Gauche</kbd> <kbd>Droite</kbd></td><td>Bouger de 0,1 s, ou de 1 s avec <kbd>Maj</kbd></td></tr>
+<tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>Placer le début ou la fin ici</td></tr>
+<tr><td><kbd>Entrée</kbd></td><td>Garder ce moment</td></tr>
+<tr><td><kbd>F</kbd></td><td>Mettre en favori</td></tr>
+<tr><td><kbd>Échap</kbd></td><td>Revenir à la galerie</td></tr>
+</tbody></table>
+<h3>Pour TikTok, YouTube et les autres</h3>
+<p>Une fois le moment gardé, « Pour TikTok, YouTube… » l’ouvre dans <a href="https://selfcut.alegzandr.com">SelfCut</a>, un éditeur qui tourne dans ton navigateur. Le clip passe directement de Rollback à la page, sans quitter ton PC. Accepte l’accès si ton navigateur le demande.</p>
+<h3>Si tu joues en 4/3</h3>
+<p>Un jeu en 4/3 étiré l’est aussi dans le clip, comme sur ton écran. Si c’est ton bureau qui est moins large que le 16/9, Rollback étire l’image à la lecture et un bouton de l’éditeur rend le format d’origine.</p>`],
+      ['gallery', 'Retrouver un clip', `
+{gallery}
+<p>La Frise pose chaque clip à son heure, avec une ligne par jour. Une journée va de 6 h à 6 h, pour ne pas couper tes soirées en deux. La Liste est plus pratique pour remonter loin.</p>
+<ul>
+<li>Passe la souris sur un clip pour le parcourir. Un clic l’ouvre à cet instant.</li>
+<li>Les flèches du clavier vont d’un clip à l’autre.</li>
+<li>L’étoile met un clip en favori : le nettoyage ne le supprimera jamais.</li>
+<li>« Ouvrir le dossier » montre le fichier dans l’Explorateur. C’est un MP4 normal, à envoyer où tu veux.</li>
+</ul>`],
+      ['settings', 'Changer un réglage', `
+<table class="stack">
+<thead><tr><th>Réglage</th><th>Au départ</th><th>Bon à savoir</th></tr></thead>
+<tbody>
+<tr><td>Raccourci</td><td>F8</td><td>Une touche ou une combinaison. Windows se réserve F12.</td></tr>
+<tr><td>Durée des clips</td><td>5 minutes</td><td>À partir de 15 secondes. Plus c’est long, plus il faut de mémoire vive, avec un maximum d’un quart de celle du PC.</td></tr>
+<tr><td>Résolution</td><td>1080p</td><td>Jusqu’à celle de ton écran, jamais agrandie. Un écran ultra-large garde sa forme.</td></tr>
+<tr><td>Images par seconde</td><td>60</td><td>Jusqu’à la fréquence de ton écran.</td></tr>
+<tr><td>Son et micro</td><td>Comme Windows</td><td>Si l’appareil choisi est débranché, celui de Windows prend le relais.</td></tr>
+<tr><td>Dossier des clips</td><td>Vidéos\\Rollback</td><td>Si tu en changes, Rollback te propose de déplacer tes clips.</td></tr>
+<tr><td>Espace maximum</td><td>10 % du disque</td><td>Entre 25 et 200 Go au départ.</td></tr>
+<tr><td>Lancer avec Windows</td><td>Activé</td><td>Sans fenêtre, juste l’icône.</td></tr>
+</tbody></table>
+<p>Changer la durée, la résolution ou les images par seconde vide la mémoire : attends un peu avant ton prochain clip.</p>
+<p>Le format vidéo et le HDR n’ont pas de réglage. Rollback prend le meilleur format que ta carte sait encoder, et enregistre en HDR quand Windows l’affiche et que ta carte le permet.</p>`],
+      ['space', 'Gérer la place', `
+<p>Quand tes clips dépassent l’espace maximum, Rollback met les plus vieux à la corbeille : d’abord ceux que tu n’as pas ajustés, puis les autres. Jamais tes favoris, et jamais pendant une partie.</p>
+<p>Si tes favoris remplissent presque tout l’espace, le nettoyage s’arrête et la galerie te prévient. Tes nouveaux clips sont quand même sauvegardés.</p>
+<p>Rollback laisse toujours 5 Go libres sur le disque. En dessous, il ne sauvegarde plus. Pense à vider la corbeille, elle compte dans la place occupée.</p>`],
+      ['anti-cheat', 'Les anti-triches', `
+<p>Rollback ne lit et ne modifie jamais la mémoire d’un jeu. En fenêtré, en sans bordure et dans la plupart des plein écran, il filme l’écran de l’extérieur et ne charge rien dans le jeu.</p>
+<p><strong>Il y a une exception.</strong> Un jeu en vrai plein écran exclusif est invisible pour les captures d’écran. Rollback y charge alors le module de capture d’OBS Studio, signé par OBS et sans modification. Il ne le fait pas pour CS2, CS:GO, Destiny 2, Marathon ni Roblox, qui le refusent.</p>
+<p>Aucun éditeur d’anti-triche ne garantit par écrit qu’il accepte Rollback, et nous ne le promettons pas à sa place. Pour que rien n’entre dans ton jeu, joue en sans bordure ou en fenêtré.</p>`],
+      ['updates', 'Mises à jour et désinstallation', `
+<p>Rollback cherche une nouvelle version à son démarrage, puis toutes les 6 heures. Il l’installe quand il démarre ou quand tu ne touches plus au PC, jamais par-dessus un programme en plein écran. Tu peux aussi le faire tout de suite avec un clic droit sur l’icône.</p>
+<p>Pour le désinstaller, passe par les Applications installées de Windows. Tes clips restent dans leur dossier.</p>`],
+      ['help', 'Résoudre un problème', `
+<details><summary>F8 ne fait rien</summary><p>Un autre programme utilise peut-être cette touche. La galerie te le dit, et tu peux en choisir une autre dans les réglages. Vérifie aussi que l’icône de Rollback est près de l’horloge.</p></details>
+<details><summary>Le clip montre mon bureau à la place du jeu</summary><p>Certains jeux se cachent parfois des enregistrements, comme VALORANT. Relancer le jeu règle souvent le problème. Rollback ne force jamais le passage.</p></details>
+<details><summary>Un jeu en Vulkan donne une image vide</summary><p>Le plein écran exclusif en Vulkan n’est pas pris en charge. Passe le jeu en sans bordure.</p></details>
+<details><summary>Le clip est plus court que prévu</summary><p>La mémoire repart de zéro quand Rollback démarre, quand l’écran change de définition et quand le PC sort de veille. Elle ne dépasse pas non plus un quart de la mémoire vive du PC.</p></details>
+<details><summary>Mon logiciel de montage n’ouvre pas le clip</summary><p>Ton clip est sûrement en AV1, que certains logiciels ne lisent pas encore, dont Premiere. Convertis-le en H.264, par exemple avec HandBrake.</p></details>
+<details><summary>Est-ce que je perds des images par seconde ?</summary><p>L’encodage passe par la puce vidéo de ta carte graphique, à part de celle qui dessine le jeu. Le coût n’est pas nul, et nous n’avons pas encore de mesure à publier. Sans carte compatible, c’est le processeur qui encode, et là ça se sent.</p></details>
+<details><summary>Où sont les journaux ?</summary><p>Dans <code>%LOCALAPPDATA%\\Rollback\\logs</code>. Joins <code>engine.log</code> et <code>obs.log</code> quand tu <a href="{issues}">signales un problème</a>.</p></details>`],
+    ],
+  },
+};
