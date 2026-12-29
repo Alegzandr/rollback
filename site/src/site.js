@@ -1,4 +1,4 @@
-// The language that was picked, the copy buttons, the contents of the documentation, and the F8 key.
+// The language that was picked, the copy buttons, the contents of the documentation, the films and what comes in.
 {
   const remember = (name, value) => {
     try {
@@ -34,114 +34,78 @@
     mark();
   }
 
-  const reel = document.querySelector('.reel');
-  if (reel) {
-    const hero = document.querySelector('.hero');
-    const video = reel.querySelector('video');
-    const canvas = reel.querySelector('canvas');
-    const key = hero.querySelector('.key');
-    const invite = hero.querySelector('.invite');
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (matchMedia('(hover: none)').matches) invite.textContent = reel.dataset.touch;
-    if (still) video.pause();
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // The page does what the app does: it always holds the last seconds in memory, and nothing else.
-    const EVERY = 110;
-    const KEPT = 64;
-    const frames = [];
-    const hold = () => {
-      if (video.paused || video.readyState < 2 || hero.classList.contains('rewinding') || document.hidden) return;
-      const frame = frames.length === KEPT ? frames.shift() : Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
-      frame.getContext('2d').drawImage(video, 0, 0, 640, 360);
-      frames.push(frame);
+  // The films only play while they are on the screen, and stay stopped once someone stopped them.
+  for (const film of document.querySelectorAll('.film')) {
+    const video = film.querySelector('video');
+    const button = film.querySelector('.pause');
+    let wanted = !still;
+    const show = () => {
+      film.classList.toggle('stopped', !wanted);
+      button.setAttribute('aria-label', wanted ? button.dataset.pause : button.dataset.play);
     };
-    setInterval(hold, EVERY);
-    new IntersectionObserver(([seen]) => {
-      if (seen.isIntersecting && !still) video.play().catch(() => {});
+    let visible = false;
+    const follow = () => {
+      if (wanted && visible) video.play().catch(() => {});
       else video.pause();
-    }).observe(reel);
-
-    // The two notes of the app, from engine/src/sound.rs.
-    let audio;
-    const chime = () => {
-      try {
-        audio ??= new AudioContext();
-        audio.resume();
-        let at = audio.currentTime + 0.02;
-        for (const [frequency, seconds] of [[659.3, 0.09], [987.8, 0.22]]) {
-          const [note, volume] = [audio.createOscillator(), audio.createGain()];
-          note.frequency.value = frequency;
-          volume.gain.setValueAtTime(0, at);
-          volume.gain.linearRampToValueAtTime(0.2, at + 0.005);
-          volume.gain.exponentialRampToValueAtTime(0.001, at + seconds);
-          note.connect(volume).connect(audio.destination);
-          note.start(at);
-          note.stop(at + seconds);
-          at += seconds;
-        }
-      } catch {}
     };
-
-    /** The held pictures backwards, torn sideways like the speed cuts of the logo. */
-    const rewind = (done) => {
-      const context = canvas.getContext('2d');
-      const began = performance.now();
-      const LASTS = 850;
-      const draw = (now) => {
-        const progress = Math.min(1, (now - began) / LASTS);
-        const eased = progress < 0.5 ? 2 * progress * progress : 1 - 2 * (1 - progress) ** 2;
-        const frame = frames[Math.round((1 - eased) * (frames.length - 1))];
-        const force = Math.sin(progress * Math.PI) * 62;
-        for (let y = 0; y < 360; ) {
-          const height = Math.min(360 - y, 7 + Math.random() * 45);
-          const shift = Math.random() < 0.45 ? -Math.random() * force : 0;
-          context.drawImage(frame, 0, y, 640, height, shift, y, 640, height);
-          if (shift) context.drawImage(frame, 0, y, 640, height, shift + 640, y, 640, height);
-          y += height;
-        }
-        if (progress < 1) requestAnimationFrame(draw);
-        else done();
-      };
-      requestAnimationFrame(draw);
-    };
-
-    /** The picture of the key press, as sharp as the video. */
-    const photograph = () => {
-      const photo = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
-      photo.getContext('2d').drawImage(video, 0, 0);
-      return photo;
-    };
-
-    const land = (picture) => {
-      const slice = document.createElement('div');
-      slice.className = 'slice new';
-      const inside = slice.appendChild(document.createElement('div'));
-      inside.style.backgroundImage = `url(${picture ? picture.toDataURL('image/jpeg', 0.9) : video.poster})`;
-      reel.querySelector('.live').before(slice);
-      const oldest = reel.querySelector('.slice:not(.old)');
-      oldest.classList.add('old');
-      setTimeout(() => oldest.remove(), still ? 0 : 520);
-      hero.classList.remove('rewinding');
-      invite.textContent = reel.dataset.saved;
-      setTimeout(() => hero.classList.remove('saved'), 900);
-    };
-
-    const save = () => {
-      if (hero.classList.contains('saved')) return;
-      chime();
-      hero.classList.add('saved');
-      const photo = video.readyState < 2 ? null : photograph();
-      if (still || frames.length < 8) return land(photo);
-      hero.classList.add('rewinding');
-      rewind(() => land(photo));
-    };
-    key.addEventListener('click', save);
-    addEventListener('keydown', (event) => {
-      if (event.key !== 'F8' || event.repeat) return;
-      event.preventDefault();
-      key.classList.add('down');
-      setTimeout(() => key.classList.remove('down'), 160);
-      save();
+    button.addEventListener('click', () => {
+      wanted = !wanted;
+      show();
+      follow();
     });
+    new IntersectionObserver(([seen]) => {
+      visible = seen.isIntersecting;
+      follow();
+    }, { threshold: 0.2 }).observe(film);
+    show();
+  }
+
+  // The notches of a mouse wheel glide into each other. A trackpad, a finger and the keyboard, which
+  // are already smooth or expected to be exact, keep the scrolling of the browser.
+  if (!still) {
+    const NOTCH = 80;
+    const EASE_MS = 85;
+    let goal = 0;
+    let at = 0;
+    let last = 0;
+    const glide = (now) => {
+      // Something else moves the page, such as a key or the scrollbar: it wins.
+      if (!last || Math.abs(scrollY - at) > 2) return (last = 0);
+      at += (goal - at) * (1 - Math.exp(-Math.min(50, now - last) / EASE_MS));
+      last = now;
+      const done = Math.abs(goal - at) < 0.5;
+      scrollTo({ top: done ? goal : at, behavior: 'instant' });
+      if (done) last = 0;
+      else requestAnimationFrame(glide);
+    };
+    for (const other of ['keydown', 'pointerdown']) addEventListener(other, () => (last = 0));
+    addEventListener('wheel', (event) => {
+      const step = event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY;
+      if (event.ctrlKey || event.shiftKey || event.deltaX || event.deltaMode > 1 || Math.abs(step) < NOTCH) return;
+      event.preventDefault();
+      if (!last) goal = at = scrollY;
+      goal = Math.max(0, Math.min(document.documentElement.scrollHeight - innerHeight, goal + step));
+      if (last) return;
+      last = performance.now();
+      requestAnimationFrame(glide);
+    }, { passive: false });
+  }
+
+  // What is still below comes in when it is reached, once. Without this script, everything is there.
+  if (!still) {
+    const arrive = new IntersectionObserver((entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        arrive.unobserve(target);
+        target.classList.replace('waiting', 'seen');
+      }
+    }, { rootMargin: '0px 0px -22% 0px' });
+    for (const part of document.querySelectorAll('.mix, .film, .choices, .halves, .show dl, .get')) {
+      if (part.closest('.hero') || part.getBoundingClientRect().top < innerHeight) continue;
+      part.classList.add('waiting');
+      arrive.observe(part);
+    }
   }
 }

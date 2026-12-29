@@ -8,7 +8,7 @@ node site/build.mjs     # writes site/dist
 
 - `text/en.mjs` and `text/fr.mjs` hold every text, with the same keys. A missing one fails the build.
 - `src` holds the style and the script. The colors come from `brand/DESIGN.md`, its rules on density are for the app only.
-- `media` holds real pictures of the app and footage of Overwatch 2 and Dota 2, published under free licenses by the players who filmed it. The footer credits them, as their licenses ask: keep it in step with what is shown. Take the pictures of the app again when its look changes.
+- `media` holds the films and the pictures of the app, recorded in its real interface with footage of Overwatch 2 and Dota 2, published under free licenses by the players who filmed it. The footer credits them, as their licenses ask: keep it in step with what is shown. `hero`, `editor` and `gallery` each come in both languages, as AV1, H.264 and a small H.264 for phones, with a still picture. Record them again when the look of the app changes.
 
 `engine/no-game-capture.txt`, the games that the game capture never enters, is published as it is: installed copies read https://rollback.alegzandr.com/no-game-capture.txt. Never move that address.
 
