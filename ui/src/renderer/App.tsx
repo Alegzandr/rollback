@@ -74,7 +74,7 @@ function ToastArea() {
     const timer = setTimeout(() => setState({ toast: null }), toast.kept === undefined ? TOAST_MS : OFFER_MS);
     return () => clearTimeout(timer);
   }, [toast]);
-  const offer = toast?.kept !== undefined && window.rollback.hasSelfcut;
+  const offer = toast?.kept !== undefined;
   return (
     <div className="toast-area" role="status">
       {toast && (

@@ -88,7 +88,7 @@ function Slice({ clip, width, onOver }: { clip: Clip; width: number; onOver: (ov
       >
         <Thumbnail clip={clip} focused={focused} large browsable />
         <span className="slice-text">
-          <b>{time}</b>
+          <span className="name">{time}</span>
           <span className="muted ellipsis">{clip.missing ? t.missing : app}</span>
         </span>
       </button>

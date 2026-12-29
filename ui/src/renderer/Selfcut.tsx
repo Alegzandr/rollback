@@ -13,7 +13,6 @@ interface Props {
 
 /** What comes after the right moment is kept: a real editor, in the browser. Never offered before. */
 export function Selfcut({ id, short = false, blocked, disabled }: Props) {
-  if (!window.rollback.hasSelfcut) return null;
   const open = async () => {
     const opened = await window.rollback.openInSelfcut(id);
     setState({

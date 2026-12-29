@@ -25,6 +25,12 @@
   --radius-lg: 12px;
   --shadow-pop: 0 8px 24px rgba(20,22,26,.10);
 
+  /* Oxanium goes through every weight. The larger the text, the less it needs. */
+  --regular: 420;
+  --medium: 520;
+  --title: 570;
+  --strong: 620;
+
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
 }
 @media (prefers-color-scheme: dark) {
@@ -44,6 +50,11 @@
     --danger-soft: rgba(200,50,43,.18);
     --warning-soft: rgba(168,100,0,.20);
     --shadow-pop: 0 8px 24px rgba(0,0,0,.5);
+    /* Light on dark looks bolder than it is. */
+    --regular: 400;
+    --medium: 490;
+    --title: 540;
+    --strong: 590;
   }
 }
 
@@ -76,7 +87,7 @@ body {
   background: var(--canvas);
   color: var(--text);
   font:
-    400 13px/20px Oxanium,
+    var(--regular) 13px/20px Oxanium,
     'Segoe UI',
     sans-serif;
   font-variant-numeric: tabular-nums;
@@ -91,10 +102,10 @@ p {
   font-weight: inherit;
 }
 h1 {
-  font: 600 20px/28px Oxanium, 'Segoe UI', sans-serif;
+  font: var(--title) 20px/28px Oxanium, 'Segoe UI', sans-serif;
 }
 h2 {
-  font: 600 15px/22px Oxanium, 'Segoe UI', sans-serif;
+  font: var(--title) 15px/22px Oxanium, 'Segoe UI', sans-serif;
 }
 button,
 input,
@@ -108,9 +119,12 @@ button {
 button:disabled {
   cursor: default;
 }
+.name {
+  font-weight: var(--medium);
+}
 b,
 .strong {
-  font-weight: 600;
+  font-weight: var(--strong);
 }
 svg {
   display: block;
@@ -183,7 +197,7 @@ svg {
   padding: 0 var(--s4);
   border: 0;
   background: transparent;
-  font-weight: 500;
+  font-weight: var(--medium);
   color: var(--text-muted);
   transition: color 120ms ease-out;
   app-region: no-drag;
@@ -191,9 +205,6 @@ svg {
 .entry:hover,
 .entry[aria-current] {
   color: var(--text);
-}
-.entry[aria-current] {
-  font-weight: 600;
 }
 .entry[aria-current]::after {
   content: '';
@@ -207,7 +218,7 @@ svg {
 }
 .count {
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--regular);
   color: var(--text-muted);
 }
 .space {
@@ -237,7 +248,7 @@ svg {
   color: var(--text);
 }
 .space.full .figure {
-  font-weight: 600;
+  font-weight: var(--strong);
   color: var(--warning);
 }
 .space.full .gauge > div {
@@ -280,7 +291,7 @@ svg {
   padding: 0 var(--s4);
   border: 0;
   border-radius: var(--radius);
-  font-weight: 500;
+  font-weight: var(--medium);
   white-space: nowrap;
   transition:
     background-color 120ms ease-out,
@@ -292,6 +303,7 @@ svg {
 }
 .primary {
   background: var(--accent);
+  font-weight: var(--strong);
   color: var(--on-accent);
 }
 .primary:not(:disabled):hover {
@@ -354,7 +366,7 @@ svg {
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  font-weight: 500;
+  font-weight: var(--medium);
   white-space: nowrap;
   color: var(--text-muted);
 }
@@ -398,7 +410,7 @@ select {
 .page-header select {
   width: auto;
   max-width: 200px;
-  font-weight: 500;
+  font-weight: var(--medium);
 }
 option {
   background: var(--surface);
@@ -542,7 +554,7 @@ dialog .danger {
   border-bottom: 1px solid var(--border);
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: var(--medium);
   color: var(--text-muted);
 }
 
@@ -568,7 +580,7 @@ dialog .danger {
   background: var(--surface);
   font-size: 12px;
   line-height: 20px;
-  font-weight: 600;
+  font-weight: var(--medium);
   white-space: nowrap;
   transform: translateX(-50%);
 }
@@ -746,7 +758,7 @@ dialog .danger {
 }
 .day h2 .muted {
   display: block;
-  font-weight: 400;
+  font-weight: var(--regular);
 }
 .track {
   position: relative;
@@ -826,7 +838,7 @@ dialog .danger {
   border-bottom: 1px solid var(--border);
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: var(--medium);
   color: var(--text-muted);
 }
 .list h3.pinned {
@@ -905,13 +917,13 @@ dialog .danger {
 .label {
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: var(--medium);
   color: var(--text-muted);
 }
 .key-figure {
   font-size: 24px;
   line-height: 32px;
-  font-weight: 700;
+  font-weight: var(--title);
   white-space: nowrap;
 }
 .setting {
@@ -924,7 +936,7 @@ dialog .danger {
 .setting label,
 .setting .name {
   display: block;
-  font-weight: 500;
+  font-weight: var(--medium);
 }
 .setting .gauge {
   max-width: 480px;
@@ -1017,7 +1029,7 @@ kbd {
   padding: 0 var(--s1);
   border-radius: 4px;
   background: var(--surface-muted);
-  font: 500 11px/20px Oxanium, 'Segoe UI', sans-serif;
+  font: var(--medium) 11px/20px Oxanium, 'Segoe UI', sans-serif;
   text-align: center;
   color: var(--text-muted);
 }
@@ -1046,7 +1058,7 @@ kbd {
 .ticks span:last-child {
   right: 0;
   transform: none;
-  font-weight: 600;
+  font-weight: var(--medium);
   color: var(--text);
 }
 .strip {
