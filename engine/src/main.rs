@@ -103,7 +103,7 @@ mod app {
                 eprintln!("Failed: {error:#}");
                 play(Sound::Failure);
                 // The sound stops with the process.
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                std::thread::sleep(std::time::Duration::from_secs(2));
                 ExitCode::FAILURE
             }
         }

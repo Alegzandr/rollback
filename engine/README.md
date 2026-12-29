@@ -14,7 +14,7 @@ Windows executable that records the screen through OBS's library. It is being bu
 ### Sound
 
 - Both tracks follow the devices of Windows, unless the settings name one. While a chosen device is unplugged, the one of Windows takes over, and the buffer goes on.
-- Rollback's own sounds stay out of clips. While one plays, for less than a second, the PC sound comes from a capture that leaves Rollback out. Windows only offers it for all outputs at once, so it does not serve the rest of the time: programs that pass the sound from one output to another would double it.
+- Rollback's own sounds stay out of clips. While one plays, for less than two seconds, the PC sound comes from a capture that leaves Rollback out. Windows only offers it for all outputs at once, so it does not serve the rest of the time: programs that pass the sound from one output to another would double it.
 - A microphone near loudspeakers still hears them.
 
 ### Codec and frame rate
@@ -96,7 +96,7 @@ The installer and the updates are in [`packaging`](../packaging/README.md).
 | `src/save.rs` | Writes a clip, away from the main loop |
 | `src/config.rs` | `config.toml` |
 | `src/tray.rs` | The icon next to the clock, sleep and locked sessions |
-| `src/sound.rs` | The two sounds |
+| `src/sound.rs` | Plays the two sounds, which `sounds/make.py` makes |
 | `src/shortcut.rs` | The global shortcut |
 | `src/encoders.rs` | The encoders, and the order in which they are tried |
 | `src/rate.rs` | The automatic frame rate |
