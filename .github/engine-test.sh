@@ -57,7 +57,7 @@ settings() { printf '%s\n' "$@" > "$data/config.toml"; }
 # What a failed test may have left.
 for left in Rollback powershell fullscreen_game ffplay; do taskkill //f //im $left.exe &> /dev/null || true; done
 rm -f "$log"
-mkdir -p "$videos"
+mkdir -p "$videos" "$data"
 case "$1" in
   desktop)
     script moving-window.ps1 &
