@@ -9,6 +9,7 @@ import { appName, t } from '../text.ts';
 import { dayOf } from '../days.ts';
 import { dayLine } from '../Timeline.tsx';
 import { Curve, ticksFor } from './curve.ts';
+import { cutNear, lastOf, SHORTEST } from './cuts.ts';
 import { defaultFrame } from './frame.ts';
 import { Player } from './player.ts';
 import { Stage } from './Stage.tsx';
@@ -19,10 +20,11 @@ const WIDE = 16 / 9;
 /** Same tolerance as in services/src/export.rs. */
 const NARROW = WIDE * 0.98;
 const STEP = 0.1;
-const SHORTEST = 0.5;
 /** Pixels around a handle that still catch it. */
 const GRAB = 8;
 const TICK_GAP = 52;
+/** The usual lengths, before the shortcut. */
+const PRESETS = [15, 30, 60];
 
 const sizeOf = (clip: { width: number; height: number }) => `${clip.width}x${clip.height}`;
 
@@ -121,9 +123,9 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   const strip = useRef<Strip>(null);
   // Moves with the mouse, without going through React.
   const selection = useRef<Selection>(null!);
-  selection.current ??= firstSelection(length);
+  selection.current ??= firstSelection(length, details.keyFrames);
   const [playing, setPlaying] = useState(false);
-  const [suggested, setSuggested] = useState(() => isSuggested(selection.current, length));
+  const [chosen, setChosen] = useState<Selection>(selection.current);
   const [stripWidth, setStripWidth] = useState(0);
 
   const { plans, askPlans } = usePlans((name) => request(name));
@@ -146,9 +148,9 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
 
   /** Once a movement is over: what the rest of the screen has to know. */
   const settle = useCallback(() => {
-    setSuggested(isSuggested(selection.current, length));
+    setChosen(selection.current);
     go({ open: { id: clip.id, ...selection.current } });
-  }, [clip.id, length]);
+  }, [clip.id]);
 
   useEffect(() => {
     const created = new Player(video.current!, details.keyFrames, selection.current.position);
@@ -172,7 +174,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
 
   useEffect(() => {
     const element = canvas.current!;
-    const created = new Strip(element, curve, selection.current);
+    const created = new Strip(element, curve, details.keyFrames, selection.current);
     strip.current = created;
     show();
     const redraw = () => {
@@ -188,7 +190,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
       theme.removeEventListener('change', redraw);
       created.close();
     };
-  }, [curve, show]);
+  }, [curve, details.keyFrames, show]);
 
   // Made by the engine after the clip, maybe while this screen is already open.
   const waves = useRef<Uint8Array[]>([]);
@@ -223,18 +225,21 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   }, [pcVolume, micVolume, details.ready, details.wavesPerSecond]);
 
   // The estimate follows the choices, and the selection at the end of each movement.
-  useEffect(askPlans, [askPlans, stretch, suggested]);
+  useEffect(askPlans, [askPlans, stretch, chosen.start, chosen.end]);
 
   const seek = (time: number, exact = true) => player.current?.seek(Math.min(length, Math.max(0, time)), exact);
 
   const moveEdge = (edge: 'start' | 'end', time: number, exact = true) => {
     const { start, end } = selection.current;
     const inside =
-      edge === 'start' ? Math.max(0, Math.min(time, end - SHORTEST)) : Math.min(length, Math.max(time, start + SHORTEST));
+      edge === 'start'
+        ? cutNear(details.keyFrames, time, end - SHORTEST)
+        : Math.min(length, Math.max(time, start + SHORTEST));
     selection.current = { ...selection.current, [edge]: inside };
     show();
     askPlans();
-    seek(inside, exact);
+    // The last picture that stays, not the first that leaves.
+    seek(edge === 'start' ? inside : inside - 1 / details.fps, exact);
   };
 
   const toggle = () => {
@@ -289,10 +294,21 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     );
   };
 
-  const startExport = () => void call('export.start', request(destination)).catch(() => {});
+  const kept = clip.moment !== null && isSame(clip.moment, chosen);
+  const order = (name: Destination) => call('export.start', request(name)).catch(() => {});
+  const run = () => {
+    if (destination === 'moment') {
+      if (!kept) void order('moment');
+      onLeave();
+      return;
+    }
+    // A moment worth exporting is worth keeping.
+    if (!clip.moment) void order('moment');
+    void order(destination);
+  };
 
-  const suggest = () => {
-    const start = Math.max(0, length - SUGGESTED_SECONDS);
+  const pick = (seconds: number) => {
+    const start = lastOf(details.keyFrames, length, seconds);
     selection.current = { start, end: length, position: start };
     show();
     seek(start);
@@ -306,6 +322,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     start: () => (moveEdge('start', selection.current.position), settle()),
     end: () => (moveEdge('end', selection.current.position), settle()),
     favorite: () => toggleFavorite(clip),
+    run,
   };
   const latest = useRef(act);
   latest.current = act;
@@ -313,18 +330,19 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey || event.target instanceof HTMLInputElement) return;
       const step = event.shiftKey ? 1 : STEP;
-      const run = {
+      const action = {
         ' ': () => latest.current.toggle(),
         ArrowLeft: () => latest.current.back(step),
         ArrowRight: () => latest.current.forward(step),
         i: () => latest.current.start(),
         o: () => latest.current.end(),
         f: () => latest.current.favorite(),
+        Enter: () => latest.current.run(),
         Escape: onLeave,
       }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
-      if (!run) return;
+      if (!action || (event.key === 'Enter' && event.target instanceof HTMLButtonElement)) return;
       event.preventDefault();
-      run();
+      action();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -332,7 +350,8 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
 
   const active = exports.filter((item) => item.clipId === clip.id && isActive(item));
   const running = active.find((item) => item.state === 'running') ?? active[0];
-  const hint = vertical ? t.hintFrame : suggested ? t.hintSuggestion : '';
+  const isLast = (seconds: number) =>
+    isSame([lastOf(details.keyFrames, length, seconds), length], chosen);
   const setFrame = (next: Frame) =>
     go({ frames: { ...getState().ui.frames, [sizeOf(details)]: next } });
   const forget = () => {
@@ -350,7 +369,8 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
           hasMicrophone={hasMicrophone}
           running={running}
           waiting={active.some((item) => item.destination === destination)}
-          onExport={startExport}
+          kept={kept}
+          onRun={run}
         />
       </div>
       {hasMicrophone && details.ready && <audio ref={microphone} src={`/preview/${clip.id}/microphone.m4a`} preload="auto" />}
@@ -358,14 +378,16 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
         <div className="tools">
           <div className="tools-side">
             <div className="key-figure" ref={figure} />
-            <span role="status" className="muted ellipsis">
-              {hint}
-            </span>
-            {!suggested && (
-              <button type="button" className="button ghost small" onClick={suggest}>
-                {t.lastSeconds}
+            <div className="segments" role="group" aria-label={t.lastSeconds}>
+              {PRESETS.filter((seconds) => seconds < length * 0.9).map((seconds) => (
+                <button key={seconds} type="button" aria-pressed={isLast(seconds)} onClick={() => pick(seconds)}>
+                  {duration(seconds)}
+                </button>
+              ))}
+              <button type="button" aria-pressed={isLast(length)} onClick={() => pick(length)}>
+                {t.whole}
               </button>
-            )}
+            </div>
           </div>
           <button type="button" className="icon-button" aria-label={t.stepBack} title={t.stepBack} onClick={() => act.back()}>
             <Icon name="chevron-left" />
@@ -437,17 +459,17 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   );
 }
 
-function firstSelection(length: number): Selection {
+function firstSelection(length: number, cuts: number[]): Selection {
   const open = getState().ui.open;
-  const suggestion = Math.max(0, length - SUGGESTED_SECONDS);
+  const suggestion = lastOf(cuts, length, SUGGESTED_SECONDS);
   if (!open || open.end - open.start < SHORTEST) return { start: suggestion, end: length, position: suggestion };
   // The library rounds the length of a clip.
   const end = Math.min(open.end, length);
-  return { start: Math.min(open.start, end - SHORTEST), end, position: Math.min(open.position, length) };
+  return { start: cutNear(cuts, open.start, end - SHORTEST), end, position: Math.min(open.position, length) };
 }
 
-const isSuggested = ({ start, end }: Selection, length: number) =>
-  Math.abs(start - Math.max(0, length - SUGGESTED_SECONDS)) < 0.05 && Math.abs(end - length) < 0.05;
+const isSame = ([start, end]: [number, number], selection: Selection) =>
+  Math.abs(start - selection.start) < 0.01 && Math.abs(end - selection.end) < 0.01;
 
 /** Asks the engine what each file would be. One round at a time, the last one always answered. */
 function usePlans(request: (destination: Destination) => ExportRequest) {

@@ -31,7 +31,7 @@ const POLICY = [
   "connect-src 'self'",
 ].join('; ');
 
-const PREVIEWS = new Set(['thumbnail.jpg', 'poster.jpg', 'strip.jpg', 'waves.bin', 'microphone.m4a']);
+const PREVIEW = /^((thumbnail|poster)(-\d+-\d+)?\.jpg|strip\.jpg|waves\.bin|microphone\.m4a)$/;
 
 /** Before the application is ready. */
 export function declareScheme(): void {
@@ -57,7 +57,7 @@ export function serveFiles(page: string, engine: Engine): void {
         const file = await engine.ask<string>('clip.path', { id: Number(parts[1]) });
         return file ? await sendPart(file, request) : missing();
       }
-      if (parts[0] === 'preview' && /^\d+$/.test(parts[1] ?? '') && PREVIEWS.has(parts[2] ?? '')) {
+      if (parts[0] === 'preview' && /^\d+$/.test(parts[1] ?? '') && PREVIEW.test(parts[2] ?? '')) {
         const folder = await previewsFolder();
         return folder ? await sendPart(path.join(folder, parts[1]!, parts[2]!), request) : missing();
       }

@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Clip } from '../shared/types.ts';
 import { type Day, hourOf, nearDay, placesOf, positionOf, scaleOf, ticksOf, tickTime } from './days.ts';
-import { clock, date } from './format.ts';
+import { clock, date, exact } from './format.ts';
 import { openClip } from './open.ts';
 import { Star } from './Star.tsx';
 import { appName, t } from './text.ts';
@@ -142,7 +142,7 @@ function Card({ clip, left, width, card, end }: CardProps) {
   const [focused, setFocused] = useState(false);
   const time = clock(clip.takenAt);
   const app = appName(clip.app);
-  const state = clip.missing ? t.missing.toLowerCase() : clip.edited ? t.edited.toLowerCase() : null;
+  const state = clip.missing ? t.missing.toLowerCase() : clip.moment ? exact(clip.moment[1] - clip.moment[0]) : null;
   // Narrowed by its neighbors, a clip opens over them.
   const shown = over ? card : width;
   return (

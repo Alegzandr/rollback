@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { Clip } from '../shared/types.ts';
 import type { Day } from './days.ts';
-import { clock, duration, size } from './format.ts';
+import { clock, duration, exact, size } from './format.ts';
 import { LargeClip } from './LargeClip.tsx';
 import { openClip } from './open.ts';
 import { Star } from './Star.tsx';
@@ -129,10 +129,12 @@ function ClipLine({ clip, top, selected }: { clip: Clip; top: number; selected: 
         <Thumbnail clip={clip} />
         <span className="grow">
           <span className="strong ellipsis">{appName(clip.app)}</span>
-          {(clip.missing || clip.edited) && <span className="muted">{clip.missing ? t.missing : t.edited}</span>}
+          {clip.missing && <span className="muted">{t.missing}</span>}
         </span>
         <span className="number">{clock(clip.takenAt)}</span>
-        <span className="number">{duration(clip.duration)}</span>
+        <span className={clip.moment ? 'number strong' : 'number'}>
+          {clip.moment ? exact(clip.moment[1] - clip.moment[0]) : duration(clip.duration)}
+        </span>
         <span className="number">{size(clip.size)}</span>
       </button>
       <Star clip={clip} small />

@@ -237,14 +237,14 @@ async function scenario(engine) {
 
   // An export goes on once the window is closed.
   await page.getByRole('button', { name: 'Discord' }).click();
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('button', { name: 'Export for Discord' }).click();
   await until('The export', () => page.evaluate(() => /Exporting/.test(document.body.innerText)), 5000);
   const ending = await app.close();
   budget('Closing the window, until its last process ends', ending, 'ms', 1000);
   await sleep(500);
   budget('Processes, window closed', usage().count, '', 0);
   const exported = path.join(clips, 'Exports');
-  const done = await until('The exported file', () => existsSync(exported) && readdirSync(exported).find((name) => name.endsWith('.mp4')), 120_000);
+  const done = await until('The exported file', () => existsSync(exported) && readdirSync(exported).find((name) => name.endsWith('_discord.mp4')), 120_000);
   assert.ok(statSync(path.join(exported, done)).size < 20 * 1024 ** 2, 'Too large for Discord');
 
   // The same screen comes back, with the same selection.

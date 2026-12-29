@@ -12,7 +12,8 @@ use serde::{Serialize, de::DeserializeOwned};
 use crate::probe::Media;
 
 /// One entry per version, applied in order. Never change an entry that was released: add one.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE clips (
         id INTEGER PRIMARY KEY,
         app TEXT NOT NULL,
@@ -51,7 +52,13 @@ const MIGRATIONS: &[&str] = &["
     CREATE TABLE leftovers (path TEXT PRIMARY KEY) STRICT;
 
     CREATE TABLE memory (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-"];
+",
+    "
+    -- What part of the clip a file holds, in seconds. Only for moments.
+    ALTER TABLE files ADD COLUMN start_at REAL;
+    ALTER TABLE files ADD COLUMN end_at REAL;
+",
+];
 
 pub struct Db(Connection);
 
@@ -64,7 +71,9 @@ pub struct Clip {
     pub favorite: bool,
     pub folder: PathBuf,
     pub name: String,
-    /// Exported at least once.
+    /// What the user kept of it: its start and its end, in seconds.
+    pub moment: Option<(f64, f64)>,
+    /// Kept or exported at least once.
     pub edited: bool,
     /// Bytes, exports included.
     pub size: u64,
@@ -125,8 +134,10 @@ pub struct Move {
 const SELECT_CLIPS: &str = "
     SELECT c.*, f.folder, f.name, f.size AS own_size,
         (SELECT SUM(size) FROM files WHERE clip_id = c.id) AS size,
-        EXISTS (SELECT 1 FROM files WHERE clip_id = c.id AND destination IS NOT NULL) AS edited
-    FROM clips c JOIN files f ON f.clip_id = c.id AND f.destination IS NULL";
+        EXISTS (SELECT 1 FROM files WHERE clip_id = c.id AND destination IS NOT NULL) AS edited,
+        m.start_at, m.end_at
+    FROM clips c JOIN files f ON f.clip_id = c.id AND f.destination IS NULL
+    LEFT JOIN files m ON m.id = (SELECT MAX(id) FROM files WHERE clip_id = c.id AND start_at IS NOT NULL)";
 
 fn read_clip(row: &Row) -> rusqlite::Result<Clip> {
     Ok(Clip {
@@ -147,6 +158,7 @@ fn read_clip(row: &Row) -> rusqlite::Result<Clip> {
         favorite: row.get("favorite")?,
         folder: PathBuf::from(row.get::<_, String>("folder")?),
         name: row.get("name")?,
+        moment: row.get::<_, Option<f64>>("start_at")?.zip(row.get("end_at")?),
         edited: row.get("edited")?,
         size: row.get::<_, i64>("size")? as u64,
         own_size: row.get::<_, i64>("own_size")? as u64,
@@ -212,12 +224,29 @@ impl Db {
         Ok(id)
     }
 
-    pub fn add_export(&self, clip_id: i64, destination: &str, path: &Path, size: u64) -> Result<()> {
+    /// `moment`: the part of the clip that the file holds, when it is what the user kept.
+    pub fn add_export(
+        &self,
+        clip_id: i64,
+        destination: &str,
+        path: &Path,
+        size: u64,
+        moment: Option<(f64, f64)>,
+    ) -> Result<()> {
         let (folder, name) = folder_and_name(path)?;
         // The user may have deleted an older export with the same name.
         self.0.execute(
-            "INSERT OR REPLACE INTO files (clip_id, destination, folder, name, size) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![clip_id, destination, folder, name, size as i64],
+            "INSERT OR REPLACE INTO files (clip_id, destination, folder, name, size, start_at, end_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                clip_id,
+                destination,
+                folder,
+                name,
+                size as i64,
+                moment.map(|(start, _)| start),
+                moment.map(|(_, end)| end)
+            ],
         )?;
         Ok(())
     }
@@ -372,7 +401,7 @@ pub mod tests {
     fn a_clip_and_its_exports_are_one_item() {
         let mut db = memory();
         let (old, new) = (add(&mut db, "/clips/a.mp4", 1, 10), add(&mut db, "/clips/b.mp4", 2, 20));
-        db.add_export(old, "discord", Path::new("/clips/Exports/a.mp4"), 5).unwrap();
+        db.add_export(old, "moment", Path::new("/clips/Exports/a.mp4"), 5, Some((1.5, 3.0))).unwrap();
         let clips = db.clips().unwrap();
         assert_eq!(
             clips.iter().map(|c| (c.id, c.size, c.edited)).collect::<Vec<_>>(),
@@ -380,6 +409,7 @@ pub mod tests {
         );
         assert_eq!(clips[1].path(), Path::new("/clips/a.mp4"));
         assert_eq!(clips[1].media.fps, 82.5);
+        assert_eq!((clips[0].moment, clips[1].moment), (None, Some((1.5, 3.0))));
 
         assert!(db.set_favorite(new, true).unwrap());
         assert!(!db.set_favorite(99, true).unwrap());

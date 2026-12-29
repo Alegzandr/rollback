@@ -87,7 +87,8 @@ export class Player {
 
   #seek(time: number): void {
     this.#seekStart = performance.now();
-    this.#video.currentTime = time;
+    // Rounding must not show the picture before.
+    this.#video.currentTime = time + 0.0005;
   }
 
   #onSeeked = (): void => {

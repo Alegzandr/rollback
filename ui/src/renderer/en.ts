@@ -33,10 +33,11 @@ export const en = {
   size: 'Size',
   favorite: 'Favorite',
   favoriteHelp: 'Favorite: never deleted',
-  edited: 'Edited',
   missing: 'Missing',
   preview: 'Preview',
-  trim: 'Trim',
+  adjust: 'Adjust',
+  recorded: (seconds: number) => `${duration(seconds)} recorded`,
+  keptOf: (seconds: number, whole: number) => `${exact(seconds)}, out of ${duration(whole)} recorded`,
   clipName: (app: string, when: string) => `${app}, ${when}`,
   empty: (key: string) => `Press ${key} during a game to save your first clip.`,
   changeKey: 'Change the key',
@@ -69,15 +70,20 @@ export const en = {
   overLimitHelp: 'They leave little by little, each time you save.',
   cleanNow: 'Clean now',
   cleanTitle: (count: number) => `Send ${clips(count)} to the recycle bin?`,
-  cleanText: (bytes: number) => `This removes ${size(bytes)}. Clips never exported go first, never your favorites.`,
+  cleanText: (bytes: number) => `This removes ${size(bytes)}. Clips without a kept moment go first, never your favorites.`,
   clean: 'Clean',
 
   // Re-cut
   back: 'Clips',
-  hintSuggestion: 'Rollback suggests the last 30 seconds.',
-  lastSeconds: 'Back to the last 30 seconds',
+  lastSeconds: 'The last seconds',
+  whole: 'All',
+  keep: 'Keep this moment',
+  alreadyKept: 'This moment is kept',
+  kept: (bytes: number) => `Moment kept, ${size(bytes)}`,
+  keptHelp: 'The whole recording is still there.',
   hintFrame: 'Drag the frame, pull an edge to show more.',
-  export: 'Export',
+  exportTo: 'Export, if you want to',
+  export: (destination: string) => `Export for ${destination}`,
   cancel: 'Cancel',
   exporting: (progress: number) => `Exporting, ${percent(progress)}`,
   exportWaiting: 'Waiting for the export in progress.',
@@ -89,8 +95,7 @@ export const en = {
   endHere: 'End here',
   recenter: 'Recenter',
   stretch: 'Stretch to 16:9',
-  exportFor: 'Export for',
-  original: 'Original',
+  moment: 'Your clip',
   discord: 'Discord',
   youtube: 'YouTube',
   x: 'X',
@@ -98,7 +103,7 @@ export const en = {
   chooseSelection: 'Choose the selection',
   verticalFrame: 'Vertical frame, arrow keys to move it',
   verticalPreview: 'Vertical preview',
-  originalQuality: 'Original quality',
+  lossless: 'Full quality, instant',
   plan: (width: number, height: number, fps: number) =>
     `${width} x ${height}, ${fps} fps`,
   tooLong: (seconds: number) => `Too long, ${exact(seconds)} at most`,
@@ -110,13 +115,13 @@ export const en = {
   cannotPlay: 'This clip cannot be played.',
   clipMissing: 'This clip cannot be found. Its disk may be unplugged.',
 
-  // Results of exports
+  // Results
   exported: (destination: string, bytes: number) => `${destination} file ready, ${size(bytes)}`,
   exportedHelp: 'Its folder is open.',
   exportFailed: 'The export failed.',
   exportDiskFull: 'The export was not made: the disk is full.',
   exportClipMissing: 'The export was not made: the clip cannot be found.',
-  exportFailedHelp: 'The original clip is intact.',
+  exportFailedHelp: 'Your clip is intact.',
   close: 'Close',
 
   // Settings
@@ -176,7 +181,7 @@ export const en = {
   maxSpace: (bytes: number) => `Maximum space: ${gigabytes(bytes)}`,
   maxSpaceWhy: (bytes: number) => `Chosen for this disk: ${gigabytes(bytes)}. `,
   maxSpaceHelp: (count: number, seconds: number) =>
-    `About ${count} clips of ${duration(seconds)}. Past it, clips never exported leave first. Never your favorites.`,
+    `About ${count} clips of ${duration(seconds)}. Past it, clips without a kept moment leave first. Never your favorites.`,
   settingFailed: 'This setting could not be saved.',
 
   // Dates

@@ -30,7 +30,7 @@ const FIRST_TIME: Memory = {
   selected: null,
   scroll: 0,
   open: null,
-  destination: 'original',
+  destination: 'moment',
   pcVolume: 1,
   micVolume: 1,
   unstretched: [],

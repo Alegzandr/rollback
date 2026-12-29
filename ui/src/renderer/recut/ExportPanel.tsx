@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { type Destination, DESTINATIONS, type Export, type ExportPlan } from '../../shared/types.ts';
 import { rate, size } from '../format.ts';
 import { call, go, useStore } from '../store.ts';
@@ -13,28 +14,33 @@ interface Props {
   running: Export | undefined;
   /** This destination is already on its way. */
   waiting: boolean;
-  onExport: () => void;
+  /** The moment that is selected is already the one of the clip. */
+  kept: boolean;
+  onRun: () => void;
 }
 
-/** Where the clip goes, what each place makes of it, and its sound. */
-export function ExportPanel({ plans, hasMicrophone, running, waiting, onExport }: Props) {
+/** What becomes of the moment: the clip, first, then what each site needs, when the user wants it. */
+export function ExportPanel({ plans, hasMicrophone, running, waiting, kept, onRun }: Props) {
   const destination = useStore((s) => s.ui.destination);
   const pcVolume = useStore((s) => s.ui.pcVolume);
   const micVolume = useStore((s) => s.ui.micVolume);
   return (
-    <aside className="export-panel" aria-label={t.exportFor}>
+    <aside className="export-panel" aria-label={t.keep}>
       <div className="scroll">
-        <div className="destinations" role="group" aria-label={t.exportFor}>
+        <div className="destinations" role="group" aria-label={t.exportTo}>
           {DESTINATIONS.map((name) => {
             const plan = plans[name];
             return (
-              <button key={name} type="button" aria-pressed={name === destination} onClick={() => go({ destination: name })}>
+              <Fragment key={name}>
+              {name === 'discord' && <h3>{t.exportTo}</h3>}
+              <button type="button" aria-pressed={name === destination} onClick={() => go({ destination: name })}>
                 <span className="grow">
                   <span className="name">{t[name]}</span>
                   <span className={plan?.tooLong ? 'muted refused' : 'muted'}>{plan ? outcome(plan, name) : ' '}</span>
                 </span>
                 {plan && !plan.tooLong && <span className="figure">{size(plan.size)}</span>}
               </button>
+              </Fragment>
             );
           })}
         </div>
@@ -57,13 +63,14 @@ export function ExportPanel({ plans, hasMicrophone, running, waiting, onExport }
             </div>
           </div>
         )}
+        {destination === 'vertical' && !running && <p className="muted">{t.hintFrame}</p>}
         <button
           type="button"
           className="button primary wide"
-          disabled={waiting || plans[destination]?.tooLong === true}
-          onClick={onExport}
+          disabled={waiting || (kept && destination === 'moment') || plans[destination]?.tooLong === true}
+          onClick={onRun}
         >
-          {t.export}
+          {destination !== 'moment' ? t.export(t[destination]) : kept ? t.alreadyKept : t.keep}
         </button>
       </div>
     </aside>
@@ -72,6 +79,6 @@ export function ExportPanel({ plans, hasMicrophone, running, waiting, onExport }
 
 function outcome(plan: ExportPlan, destination: Destination): string {
   if (plan.tooLong) return t.tooLong(plan.maxLength ?? 0);
-  if (destination === 'original') return t.originalQuality;
+  if (destination === 'moment') return t.lossless;
   return t.plan(plan.width, plan.height, Number(rate(plan.fps).replace(',', '.')));
 }

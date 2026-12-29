@@ -164,7 +164,8 @@ impl Core {
     }
 
     pub fn wake(&self) {
-        for signal in [&self.library_signal, &self.preview_signal, &self.move_signal, &self.exports.signal] {
+        let exports = [&self.exports.signal, &self.exports.moment_signal];
+        for signal in [&self.library_signal, &self.preview_signal, &self.move_signal].into_iter().chain(exports) {
             signal.notify();
         }
     }
@@ -232,7 +233,7 @@ impl Core {
 
     pub fn preview<'a>(&'a self, clip: &Clip, media: &'a Media) -> Preview<'a> {
         let folder = self.cache.join(clip.id.to_string());
-        Preview { ffmpeg: &self.ffmpeg, clip: clip.path(), media, folder }
+        Preview { ffmpeg: &self.ffmpeg, clip: clip.path(), media, moment: clip.moment, folder }
     }
 
     /// Bytes that clips may take.
@@ -274,9 +275,9 @@ impl Core {
                     "height": clip.media.height,
                     "size": clip.size,
                     "favorite": clip.favorite,
-                    "edited": clip.edited,
+                    "moment": clip.moment,
                     "missing": !self.is_reachable(&clip.folder),
-                    "thumbnail": self.preview(clip, &clip.media).has_thumbnail(),
+                    "thumbnail": self.preview(clip, &clip.media).thumbnail(),
                 })
             })
             .collect();

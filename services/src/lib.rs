@@ -160,7 +160,8 @@ impl Services {
         let threads = vec![
             spawn("library", Box::new(move |core| library::run(core, &incoming)))?,
             spawn("previews", Box::new(library::run_previews))?,
-            spawn("exports", Box::new(exports::run))?,
+            spawn("moments", Box::new(|core| exports::run(core, true)))?,
+            spawn("exports", Box::new(|core| exports::run(core, false)))?,
             spawn("moves", Box::new(moving::run))?,
         ];
         // Never joined: it waits for the interface, and holds nothing to finish.

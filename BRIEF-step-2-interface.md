@@ -17,9 +17,11 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - **Gallery, List view**: to find older clips. List by day with length and size, large preview on the right.
 - **Finding a clip**: the timeline must be at least as practical as the list, or nobody will use it. The mouse goes through a clip from left to right, on the same scale as the re-cut screen, with the time before F8. A click opens the clip at that moment. The arrow keys go from clip to clip in every direction. Both views share a choice of month and a choice of game, which only show when there are several. Rollback opens with every game, so that the clip that was just saved is never hidden.
 - The last view chosen is remembered. "Favorites" is an entry in the menu and filters both views.
-- **Re-cut**: a single timeline, F8 on the right, more and more precise as it gets closer to F8. Suggested selection: the last 30 seconds. "Start here" and "End here" buttons and 0.1 s steps, because the timeline is not very precise far from F8.
-- **Re-cut buttons**: no Share button. "Export" (primary action) creates the file for the chosen destination, then opens its folder with the file selected. "Favorite", a star, protects the clip from cleanup, on or off. The same star is next to every clip of the gallery. In the re-cut screen, F does it too. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
-- **Destinations**: Original, Discord, YouTube, X, and "TikTok, Reels, Shorts", in a panel next to the video. Each one shows its size in pixels and its weight before the export. See "Exports".
+- **Adjusting a clip**: the length of the buffer is never the right length of a clip. Keeping the right moment is what comes naturally after a save, not an export. A single timeline, the shortcut on the right, more and more precise as it gets closer to it. The last 30 seconds are ready, and 15 s, 1 min and everything are one click away.
+- **"Keep this moment"** (primary action, or Enter): cuts the recording without a new encoding, so the quality and the weight per second are those of the game, and it takes about a second. The moment becomes the clip: the gallery shows its picture, its length and plays only that part. The whole recording stays behind it, untouched, and the moment can be changed at any time.
+- **What is shown is what is cut**: a copy can only begin at a key frame, one per second. The start only stops there, the timeline marks these points, and the first picture shown is the first one of the file, in every player. The end stops where it is put, with at most a few pictures more.
+- **Buttons**: no Share button. "Export for Discord" creates the file for the chosen destination, then opens its folder with the file selected. "Favorite", a star, protects the clip from cleanup, on or off. The same star is next to every clip of the gallery. In the re-cut screen, F does it too. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
+- **Exports are optional**: Discord, YouTube, X, and "TikTok, Reels, Shorts", under the clip itself in a panel next to the video. Each one shows its size in pixels and its weight. See "Exports".
 - **Clips narrower than 16:9** (4:3, 5:4, 16:10 desktops): the app always shows them stretched to 16:9, in playback, thumbnails and hover preview. Clips in 16:9 or wider are never stretched. The engine already records at the desktop resolution, so a game in 4:3 on a 16:9 desktop needs nothing here.
 - **Going back**: on these clips only, the re-cut screen has a "Stretch to 16:9" button, on by default. Turning it off shows the original format, which matters on native 16:10 screens such as many laptops. The choice is remembered for clips of the same size, so it is made only once. Nothing in the settings. Ignore differences under 2%, because sizes such as 1360 x 768 are 16:9 in practice.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
@@ -45,7 +47,6 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 | Timeline | Frise |
 | List | Liste |
 | Favorite | Favori |
-| Edited | Monté |
 | Export | Exporter |
 | Recenter | Recentrer |
 | Open folder | Ouvrir le dossier |
@@ -53,28 +54,29 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 | Move clips | Déplacer les clips |
 | Leave clips | Laisser les clips |
 | Missing | Introuvable |
-| Trim | Couper |
+| Adjust | Ajuster |
+| Keep this moment | Garder ce moment |
 | Start here | Début ici |
 | End here | Fin ici |
 | Stretch to 16:9 | Étirer en 16/9 |
 
 ## Exports
 
-The user picks a destination by its name, and Rollback decides everything else. Original is selected the first time, then the last choice is remembered. No account to connect and nothing sent: the user posts the file.
+The user picks a destination by its name, and Rollback decides everything else. The clip itself is always selected first. No account to connect and nothing sent: the user posts the file.
 
 | Destination | File | Longest selection |
 |---|---|---|
-| Original | Copied without re-encoding: same codec, HDR kept, two separate audio tracks at their original volume | No limit |
+| The clip itself | Copied without re-encoding: same codec, HDR kept, two separate audio tracks at their original volume | No limit |
 | Discord | Under 20 MB, up to 1080p at 60 frames per second, lowered automatically to fit | No limit |
 | YouTube | Native resolution, up to 60 frames per second, bitrate recommended by YouTube | No limit |
 | X | 720p at 60 frames per second | 2 min 20 s |
 | TikTok, Reels, Shorts | Vertical 1080 x 1920 at 60 frames per second, under 300 MB | 3 min |
 
-- Every destination except Original: H.264, SDR, both audio tracks mixed at the chosen volumes.
+- Every destination except the clip itself: H.264, SDR, both audio tracks mixed at the chosen volumes.
 - Show the format and the estimated size before exporting. If the selection is too long, say so with the limit, and do not export.
 - These limits were read on the official pages on 2026-12-28, for free accounts. They change (Discord went from 10 to 20 MB in August 2026), so keep them in a single table in the code.
-- Exports go to an `Exports` folder inside the clips folder. They count in the maximum space, and leave with the clip they come from. A clip is "edited" once it has been exported, to any destination.
-- AV1 stays first for recording, by choice. Original keeps that codec, and Premiere does not open AV1: these users have to convert the file themselves.
+- Exports go to an `Exports` folder inside the clips folder. The kept moment goes there too: one per clip, and the one before goes to the recycle bin. They all count in the maximum space, and leave with the clip they come from. A clip is "edited" once a moment was kept or exported.
+- AV1 stays first for recording, by choice. The clip itself keeps that codec, and Premiere does not open AV1: these users have to convert the file themselves.
 
 ### Vertical framing
 
@@ -144,8 +146,8 @@ RAM: add up all the Electron processes.
 - Moving the handles and the playhead does not go through React state.
 - Video decoding by the graphics card, to be checked for AV1, HEVC and H.264.
 - The two audio tracks must be heard and adjusted separately. A regular video tag only plays one, so validate the solution in a prototype before building the screen.
-- Stretched clips: the recorded file never changes. Exports follow what is shown. Original stays lossless and only writes the display format in the MP4. The other exports really scale the picture, because some players ignore that format.
-- Original copies from the keyframe before the selection, so the file can start up to one second early.
+- Stretched clips: the recorded file never changes. Exports follow what is shown. The clip itself stays lossless and only writes the display format in the MP4. The other exports really scale the picture, because some players ignore that format.
+- The clip itself is copied from a key frame, the only place where a copy can begin. Measured: 0.2 s for 30 s out of a clip of 1.1 GB, 1.2 s for the 5 minutes. It has its own queue, so an export in progress never delays it.
 - The vertical preview reuses the frame already decoded for the main picture, with no second player.
 - Video and memory released when leaving the screen.
 
@@ -202,7 +204,7 @@ For example an unplugged external disk.
 
 ### What leaves first
 
-1. Clips that were never exported, from oldest to newest.
+1. Clips without a kept moment that were never exported, from oldest to newest.
 2. Edited clips, from oldest to newest.
 3. Favorites never leave.
 

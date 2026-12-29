@@ -1060,6 +1060,14 @@ dialog .danger {
 .destinations button:focus-visible {
   outline-offset: -2px;
 }
+.destinations h3 {
+  margin: var(--s2) 0 0;
+  padding: var(--s4) 20px var(--s1);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
 .destinations .name {
   display: block;
   font-weight: 500;
@@ -1104,6 +1112,9 @@ dialog .danger {
 }
 .export {
   padding: var(--s4) 20px;
+}
+.export > p {
+  margin: 0 0 var(--s3);
 }
 .progress {
   display: flex;
