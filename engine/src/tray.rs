@@ -30,7 +30,7 @@ use windows::{
             WindowsAndMessaging::{
                 AppendMenuW, CreatePopupMenu, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW,
                 DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW, GetSystemMetrics, HICON,
-                IMAGE_ICON, LR_SHARED, LoadImageW, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC,
+                IMAGE_ICON, LR_SHARED, LoadImageW, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC,
                 PBT_APMSUSPEND, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
                 SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
                 TrackPopupMenuEx, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION,
@@ -314,44 +314,24 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM,
     LRESULT(0)
 }
 
-/// The label, and whether it answers a click.
-fn update_item(state: &update::State, french: bool) -> (String, bool) {
-    use update::State::{Checking, Downloading, Failed, NotInstalled, Ready, UpToDate};
-    let [update, checking, downloading, ready] = if french {
-        [
-            "Mettre à jour",
-            "Recherche d'une mise à jour...",
-            "Téléchargement de la mise à jour...",
-            "Passer à la version",
-        ]
-    } else {
-        ["Update", "Looking for an update...", "Downloading the update...", "Update to version"]
-    };
-    match state {
-        NotInstalled => (update.into(), false),
-        UpToDate | Failed => (update.into(), true),
-        Checking => (checking.into(), false),
-        Downloading => (downloading.into(), false),
-        Ready(version) => (format!("{ready} {version}"), true),
-    }
-}
-
 fn show_menu(window: HWND, position: WPARAM) {
     let Some((french, updater)) =
         STATE.with_borrow(|state| state.as_ref().map(|state| (state.french, state.updater.clone())))
     else {
         return;
     };
-    let [open_label, quit_label] = if french { ["Ouvrir", "Fermer"] } else { ["Open", "Quit"] };
-    let (update_label, can_update) = update_item(&updater.state(), french);
+    let [open_label, update_label, quit_label] =
+        if french { ["Ouvrir", "Mettre à jour", "Fermer"] } else { ["Open", "Update", "Quit"] };
     // Negative on a screen to the left of the primary one, or above it.
     let (x, y) = (position.0 as i16, (position.0 >> 16) as i16);
     // SAFETY: the menu is local and destroyed once. The labels are copied by Windows.
     let chosen = unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         let _ = AppendMenuW(menu, MF_STRING, OPEN, &HSTRING::from(open_label));
-        let update_flags = if can_update { MF_STRING } else { MF_STRING | MF_GRAYED };
-        let _ = AppendMenuW(menu, update_flags, UPDATE, &HSTRING::from(update_label));
+        // Rollback looks for updates and downloads them by itself.
+        if matches!(updater.state(), update::State::Ready(_)) {
+            let _ = AppendMenuW(menu, MF_STRING, UPDATE, &HSTRING::from(update_label));
+        }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, QUIT, &HSTRING::from(quit_label));
         let _ = SetMenuDefaultItem(menu, OPEN as u32, 0);

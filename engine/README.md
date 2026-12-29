@@ -44,7 +44,7 @@ Clips always show the whole desktop. A game that runs at another resolution is s
 
 ### Next to the clock
 
-The engine has no window and no console, only an icon: a double click opens the interface, a right click offers Open, Update and Quit, in French or English like Windows. Until the interface exists, Open shows the clips. Update looks for a new version at once, or applies the one already downloaded. It stays gray in a copy that was not installed. Starting Rollback twice opens the interface of the first one.
+The engine has no window and no console, only an icon: a double click opens the interface, a right click offers Open and Quit, in French or English like Windows. Until the interface exists, Open shows the clips. Update joins them only while a downloaded update waits, and applies it. Starting Rollback twice opens the interface of the first one.
 
 ### When things go wrong
 

@@ -89,7 +89,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 ### Robustness
 - Recover on its own after sleep, a resolution change, an unplugged screen or a graphics driver restart.
 - Pause the capture while the Windows session is locked.
-- Tray icon handled by the Rust engine. A double click opens the interface. A right click shows three actions: Open, Update, Quit. Quit stops everything, the engine included. Labels in English and French, following the Windows language: French if Windows is in French, English otherwise.
+- Tray icon handled by the Rust engine. A double click opens the interface. A right click shows Open and Quit, plus Update only while an update is ready to apply. Quit stops everything, the engine included. Labels in English and French, following the Windows language: French if Windows is in French, English otherwise.
 - Logs in a file, in English.
 
 ### Installation and updates
