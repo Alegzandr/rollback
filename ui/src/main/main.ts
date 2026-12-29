@@ -3,7 +3,7 @@
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import path from 'node:path';
-import type { Memory, Moment, Snapshot } from '../shared/types.ts';
+import type { Memory, Snapshot } from '../shared/types.ts';
 import { Engine } from './engine.ts';
 import { declareScheme, ORIGIN, serveFiles } from './files.ts';
 import { type Handover, offer } from './selfcut.ts';
@@ -101,14 +101,13 @@ function run(): void {
     const file = await engine.ask<string>('clip.path', { id });
     if (file) shell.showItemInFolder(file);
   });
-  ipcMain.handle('open-in-selfcut', async (_, moment: Moment) => {
-    const name = await engine.ask<string>('clip.path', { id: moment.clipId });
+  ipcMain.handle('open-in-selfcut', async (_, id: number) => {
+    const file = await engine.ask<string>('clip.path', { id });
     // One at a time: the last one asked for is the one that matters.
     handover?.close();
-    const file = name && (await engine.ask<string>('moment.copy', moment));
     if (!file) return false;
     try {
-      const next = await offer(file, path.basename(name), SELFCUT);
+      const next = await offer(file, SELFCUT);
       handover = next;
       void next.over.then(() => {
         if (handover === next) handover = null;

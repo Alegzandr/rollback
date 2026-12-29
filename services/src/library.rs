@@ -16,7 +16,7 @@ use crate::{
     cleanup::choose,
     core::{Core, PART, Refusal, lock, prepare_folder},
     db::{Clip, NewClip},
-    moments, moving,
+    moving,
     probe::probe,
 };
 
@@ -172,7 +172,6 @@ fn read_name(name: &str) -> Option<(String, i64)> {
 
 /// What a cut left unfinished.
 fn remove_parts(core: &Core) {
-    moments::remove_copies(core);
     let mut folders = vec![core.folder(), core.default_folder.clone()];
     folders.extend(core.db().files().unwrap_or_default().into_iter().map(|file| file.folder));
     let folders: HashSet<_> = folders.into_iter().collect();

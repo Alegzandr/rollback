@@ -18,9 +18,6 @@ use crate::{
     probe::{Media, probe},
 };
 
-/// The part of a clip that goes to another program, inside the folder of the previews.
-const COPY: &str = "copy.mp4";
-
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
@@ -115,28 +112,6 @@ pub fn keep(core: &Core, request: &Request) -> Result<u64> {
     core.changed();
     core.preview_signal.notify();
     Ok(size)
-}
-
-/// The moment as a file of its own, for another program. The clip does not change.
-pub fn copy(core: &Core, request: &Request) -> Result<PathBuf> {
-    let _turn = lock(&core.moments.turn);
-    let _hold = Hold::new(core, request.clip_id);
-    let clip = find(core, request)?;
-    let path = core.cache.join(COPY);
-    // The one before may still be read by the other program.
-    let _ = fs::remove_file(&path);
-    let path = free_path(&core.cache, COPY);
-    cut(core, request, &clip, &path).inspect_err(|_| drop(fs::remove_file(&path)))?;
-    Ok(path)
-}
-
-/// Copies that the last run left.
-pub fn remove_copies(core: &Core) {
-    for entry in fs::read_dir(&core.cache).into_iter().flatten().flatten() {
-        if entry.path().extension().is_some_and(|extension| extension == "mp4") {
-            let _ = fs::remove_file(entry.path());
-        }
-    }
 }
 
 fn cut(core: &Core, request: &Request, clip: &Clip, output: &Path) -> Result<u64> {

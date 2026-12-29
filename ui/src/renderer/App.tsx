@@ -1,12 +1,15 @@
 import { type ComponentType, useEffect, useLayoutEffect, useState } from 'react';
 import { Gallery } from './Gallery.tsx';
 import { Icon } from './Icon.tsx';
+import { Selfcut } from './Selfcut.tsx';
 import { SettingsScreen } from './Settings.tsx';
 import { reload, setState, useStore } from './store.ts';
 import { t } from './text.ts';
 import { TopBar } from './TopBar.tsx';
 
 const TOAST_MS = 4000;
+/** With something to click. */
+const OFFER_MS = 10_000;
 
 /** The gallery is all that the first picture needs: the rest is loaded right after. */
 const loadRecut = () => import('./recut/Recut.tsx');
@@ -68,9 +71,10 @@ function ToastArea() {
   useEffect(() => {
     // A failure stays until it is read.
     if (toast?.kind !== 'success') return;
-    const timer = setTimeout(() => setState({ toast: null }), TOAST_MS);
+    const timer = setTimeout(() => setState({ toast: null }), toast.kept === undefined ? TOAST_MS : OFFER_MS);
     return () => clearTimeout(timer);
   }, [toast]);
+  const offer = toast?.kept !== undefined && window.rollback.hasSelfcut;
   return (
     <div className="toast-area" role="status">
       {toast && (
@@ -79,6 +83,7 @@ function ToastArea() {
           <div>
             <div className="strong">{toast.title}</div>
             <div className="muted">{toast.text}</div>
+            {offer && <Selfcut id={toast.kept!} />}
           </div>
           <button type="button" className="icon-button" aria-label={t.close} onClick={() => setState({ toast: null })}>
             <Icon name="x" size={16} />

@@ -1,8 +1,9 @@
-import { type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Clip, ClipDetails, Moment } from '../../shared/types.ts';
 import { clock, decimal, duration, size } from '../format.ts';
 import { Icon } from '../Icon.tsx';
 import { toggleFavorite } from '../Star.tsx';
+import { Selfcut } from '../Selfcut.tsx';
 import { SUGGESTED_SECONDS } from '../open.ts';
 import { call, getState, go, on, Refused, setState, useStore } from '../store.ts';
 import { appName, t } from '../text.ts';
@@ -63,10 +64,9 @@ export function Recut({ id }: { id: number }) {
 interface HeaderProps {
   clip: Clip;
   onLeave: () => void;
-  children?: ReactNode;
 }
 
-function Header({ clip, onLeave, children }: HeaderProps) {
+function Header({ clip, onLeave }: HeaderProps) {
   return (
     <header>
       <button type="button" className="button ghost" onClick={onLeave}>
@@ -89,7 +89,6 @@ function Header({ clip, onLeave, children }: HeaderProps) {
         <Icon name="star" size={16} filled={clip.favorite} />
         {t.favorite}
       </button>
-      {children}
     </header>
   );
 }
@@ -315,14 +314,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     isSame([lastOf(details.keyFrames, length, seconds), length], chosen);
   return (
     <div className="recut">
-      <Header clip={clip} onLeave={onLeave}>
-        {window.rollback.hasSelfcut && (
-          <button type="button" className="button secondary" title={t.selfcutHelp} onClick={() => void openInSelfcut(moment())}>
-            <Icon name="square-arrow-out-up-right" size={16} />
-            {t.selfcut}
-          </button>
-        )}
-      </Header>
+      <Header clip={clip} onLeave={onLeave} />
       <Stage video={video} src={`/clip/${clip.id}?${clip.preview}`} shape={shape} onClick={toggle} />
       {hasMicrophone && details.ready && <audio ref={microphone} src={`/preview/${clip.preview}/microphone.m4a`} preload="auto" />}
       <section className="editor" aria-label={t.chooseSelection}>
@@ -388,9 +380,13 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
               {t.endHere}
               <kbd>O</kbd>
             </button>
-            <button type="button" className="button primary" disabled={kept} onClick={run}>
-              {kept ? t.alreadyKept : t.keep}
-            </button>
+            {kept && window.rollback.hasSelfcut ? (
+              <Selfcut id={clip.id} primary />
+            ) : (
+              <button type="button" className="button primary" disabled={kept} onClick={run}>
+                {kept ? t.alreadyKept : t.keep}
+              </button>
+            )}
           </div>
         </div>
         <div className="ticks">
@@ -423,7 +419,7 @@ const isSame = ([start, end]: [number, number], selection: Selection) =>
 async function keep(moment: Moment, outcome: string): Promise<void> {
   try {
     const bytes = await call('moment.keep', moment);
-    setState({ toast: { kind: 'success', title: t.kept(bytes), text: outcome } });
+    setState({ toast: { kind: 'success', title: t.kept(bytes), text: outcome, kept: moment.clipId } });
   } catch (error) {
     const reasons: Record<string, string> = {
       diskFull: t.keepDiskFull,
@@ -434,12 +430,4 @@ async function keep(moment: Moment, outcome: string): Promise<void> {
     const title = reasons[error instanceof Refused ? error.code : ''] ?? t.keepFailed;
     setState({ toast: { kind: 'failure', title, text: t.clipIntact } });
   }
-}
-
-async function openInSelfcut(moment: Moment): Promise<void> {
-  const opened = await window.rollback.openInSelfcut(moment);
-  const toast = opened
-    ? ({ kind: 'success', title: t.selfcutOpened, text: t.selfcutOpenedHelp } as const)
-    : ({ kind: 'failure', title: t.selfcutFailed, text: t.clipIntact } as const);
-  setState({ toast });
 }

@@ -199,7 +199,6 @@ impl Server {
             }
 
             "moment.keep" => json!(moments::keep(core, &params(input)?)?),
-            "moment.copy" => json!(moments::copy(core, &params(input)?)?),
 
             "settings.set" => {
                 let change: Change = params(input)?;

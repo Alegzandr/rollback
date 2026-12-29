@@ -439,6 +439,12 @@ option {
   bottom: var(--s4);
   z-index: 10;
 }
+.selfcut {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
 .toast {
   display: flex;
   align-items: center;
@@ -1014,6 +1020,12 @@ kbd {
   font: 500 11px/20px Oxanium, 'Segoe UI', sans-serif;
   text-align: center;
   color: var(--text-muted);
+}
+/* Room for the longest label. */
+@media (max-width: 1240px) {
+  .tools kbd {
+    display: none;
+  }
 }
 .ticks {
   position: relative;
