@@ -12,7 +12,7 @@ const bridge: Bridge = {
   remember: (memory) => ipcRenderer.send('remember', memory),
   showClip: (id) => ipcRenderer.send('show-clip', id),
   hasSelfcut: process.argv.includes('--rollback-selfcut'),
-  openInSelfcut: (moment) => ipcRenderer.invoke('open-in-selfcut', moment),
+  openInSelfcut: (id) => ipcRenderer.invoke('open-in-selfcut', id),
   showFolder: () => ipcRenderer.send('show-folder'),
   pickFolder: (current) => ipcRenderer.invoke('pick-folder', current),
   startEngine: () => ipcRenderer.send('start-engine'),

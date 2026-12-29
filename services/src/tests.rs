@@ -258,12 +258,6 @@ fn a_moment_replaces_the_recording() {
     desktop.free.store(500 * GB, Ordering::Relaxed);
     assert!(client.call("moment.keep", part(&clip, 1.0, 9.0)).is_err());
 
-    // A copy for another program leaves the clip as it is.
-    let copy = client.call("moment.copy", part(&clip, 1.0, 2.5)).unwrap();
-    let copied = probe(copy.as_str().unwrap().as_ref()).unwrap();
-    assert_eq!((copied.key_frames[0], copied.audio_tracks), (0.0, 2));
-    assert_eq!(fs::read(&path).unwrap(), recording);
-
     let size = client.call("moment.keep", part(&clip, 1.0, 2.5)).unwrap();
     let snapshot = client.snapshot();
     assert_eq!((&snapshot["clips"][0]["adjusted"], &snapshot["clips"][0]["size"]), (&json!(true), &size));

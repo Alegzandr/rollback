@@ -1,4 +1,4 @@
-// Hands a moment over to SelfCut, which edits it in the browser. Nothing leaves this PC: the page
+// Hands a clip over to SelfCut, which edits it in the browser. Nothing leaves this PC: the page
 // asks for the file on 127.0.0.1, with a ticket that only the link it was opened with holds.
 //
 // The contract, shared with docs/receive-clip.md of SelfCut:
@@ -8,9 +8,10 @@
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { rm, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 
 /** The only ones that SelfCut accepts. */
 const PORTS = [47821, 47822, 47823];
@@ -26,8 +27,8 @@ export interface Handover {
   close(): void;
 }
 
-/** Opens the door for one transfer. The file is deleted once it is over. */
-export async function offer(file: string, name: string, site: string, life = LIFE_MS): Promise<Handover> {
+/** Opens the door for one transfer. */
+export async function offer(file: string, site: string, life = LIFE_MS): Promise<Handover> {
   const ticket = randomBytes(32).toString('base64url');
   const origin = new URL(site).origin;
   const { size } = await stat(file);
@@ -35,11 +36,10 @@ export async function offer(file: string, name: string, site: string, life = LIF
   const port = await listen(server);
 
   let end = () => {};
-  const over = new Promise<void>((resolve) => (end = resolve)).then(async () => {
+  const over = new Promise<void>((resolve) => (end = resolve)).then(() => {
     clearTimeout(timer);
     server.close();
     server.closeAllConnections();
-    await rm(file, { force: true, maxRetries: 5 }).catch(() => {});
   });
   const timer = setTimeout(end, life);
 
@@ -52,7 +52,7 @@ export async function offer(file: string, name: string, site: string, life = LIF
       'Content-Length': size,
       'Content-Disposition': 'attachment',
       'Cache-Control': 'no-store',
-      'X-File-Name': encodeURIComponent(name),
+      'X-File-Name': encodeURIComponent(path.basename(file)),
     });
     const stream = createReadStream(file, { highWaterMark: 1024 * 1024 });
     stream.on('error', () => response.destroy());

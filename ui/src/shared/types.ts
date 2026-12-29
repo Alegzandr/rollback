@@ -187,8 +187,8 @@ export interface Bridge {
   showClip(id: number): void;
   /** SelfCut knows how to receive a clip. */
   hasSelfcut: boolean;
-  /** Opens the browser on a new project with this moment. `false` when it could not. */
-  openInSelfcut(moment: Moment): Promise<boolean>;
+  /** Opens the browser on a new project with this clip. `false` when it could not. */
+  openInSelfcut(id: number): Promise<boolean>;
   /** Opens the folder of the clips. */
   showFolder(): void;
   pickFolder(current: string): Promise<string | null>;

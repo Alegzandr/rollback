@@ -12,7 +12,7 @@ const folder = mkdtempSync(path.join(os.tmpdir(), 'rollback-selfcut-'));
 after(() => rmSync(folder, { recursive: true }));
 
 function clip(): string {
-  const file = path.join(folder, 'copy.mp4');
+  const file = path.join(folder, 'été 100%.mp4');
   writeFileSync(file, 'a clip');
   return file;
 }
@@ -34,7 +34,7 @@ function ask(link: string, changes: { headers?: object; method?: string; path?: 
 
 test('SelfCut gets the clip once, then the door is shut', async () => {
   const file = clip();
-  const handover = await offer(file, 'été 100%.mp4', SITE);
+  const handover = await offer(file, SITE);
   assert.ok(handover.link.startsWith(`${SITE}#receive=4782`));
   const before = await ask(handover.link, { method: 'OPTIONS', headers: { Authorization: '' } });
   assert.deepEqual([before.status, before.headers['access-control-allow-origin']], [204, ORIGIN]);
@@ -42,12 +42,12 @@ test('SelfCut gets the clip once, then the door is shut', async () => {
   assert.deepEqual([status, body, headers['content-length']], [200, 'a clip', '6']);
   assert.equal(decodeURIComponent(headers['x-file-name'] as string), 'été 100%.mp4');
   await handover.over;
-  assert.ok(!existsSync(file));
+  assert.ok(existsSync(file));
   await assert.rejects(ask(handover.link));
 });
 
 test('nobody else gets it', async () => {
-  const handover = await offer(clip(), 'clip.mp4', SITE);
+  const handover = await offer(clip(), SITE);
   const status = async (changes: Parameters<typeof ask>[1]) => (await ask(handover.link, changes)).status;
   assert.equal(await status({ headers: { Origin: 'https://other.example' } }), 403);
   assert.equal(await status({ headers: { Host: 'other.example' } }), 403);
@@ -55,7 +55,7 @@ test('nobody else gets it', async () => {
   assert.equal(await status({ path: '/' }), 404);
   assert.equal(await status({ method: 'POST' }), 405);
   // Another one can wait at the same time, on its own port.
-  const second = await offer(clip(), 'clip.mp4', SITE);
+  const second = await offer(clip(), SITE);
   assert.notEqual(second.link.split('.').at(-2), handover.link.split('.').at(-2));
   second.close();
   handover.close();
@@ -63,7 +63,7 @@ test('nobody else gets it', async () => {
 });
 
 test('a link that nobody opened expires', async () => {
-  const handover = await offer(clip(), 'clip.mp4', SITE, 20);
+  const handover = await offer(clip(), SITE, 20);
   await handover.over;
   await assert.rejects(ask(handover.link));
 });

@@ -10,6 +10,8 @@ export interface Toast {
   kind: 'success' | 'failure';
   title: string;
   text: string;
+  /** The clip that was just adjusted. */
+  kept?: number;
 }
 
 export interface State {
