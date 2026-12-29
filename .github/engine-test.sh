@@ -55,9 +55,9 @@ rate() { grep -o "at [0-9.]* frames per second" "$log" | tail -n 1 | cut -d ' ' 
 settings() { printf '%s\n' "$@" > "$data/config.toml"; }
 
 # What a failed test may have left.
-for left in Rollback powershell fullscreen_game; do taskkill //f //im $left.exe &> /dev/null || true; done
+for left in Rollback powershell fullscreen_game ffplay; do taskkill //f //im $left.exe &> /dev/null || true; done
 rm -f "$log"
-mkdir -p "$videos"
+mkdir -p "$videos" "$data"
 case "$1" in
   desktop)
     script moving-window.ps1 &
@@ -136,20 +136,20 @@ case "$1" in
     check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
     ;;
 
-  # Needs virtual-sound-card.ps1. The second clip holds the moment when the first one was confirmed.
+  # Needs virtual-sound-card.ps1. The last of the first clips holds the sounds that confirmed the others.
   sound)
-    settings 'clip_seconds = 15'
+    settings 'clip_seconds = 30'
     ffplay -v error -nodisp -f lavfi "sine=frequency=440:sample_rate=48000" < /dev/null &
     game=$!
-    $engine --run-for 70 < /dev/null &
+    $engine --run-for 80 < /dev/null &
     running=$!
     wait_for "Press F8" 1
     sleep 6
-    press_f8
-    wait_for "Saved" 1
-    sleep 6
-    press_f8
-    wait_for "Saved" 2
+    for press in 1 2 3 4 5; do
+      press_f8
+      wait_for "Saved" $press
+      sleep 3
+    done
     if ! python "$github/check-sound.py" "$(newest "")"; then
       grep -E "Sound output|Microphone|PC sound" "$log"
       grep -i wasapi "$data/logs/obs.log"
@@ -158,19 +158,19 @@ case "$1" in
 
     # Another output, where nothing plays, and a microphone that is not there.
     other="$(grep "Sound output: CABLE In 16ch" "$log" | cut -d "'" -f 2)"
-    settings 'clip_seconds = 15' "sound_device = '$other'" "microphone_device = '{0.0.1.00000000}.{gone}'"
+    settings 'clip_seconds = 30' "sound_device = '$other'" "microphone_device = '{0.0.1.00000000}.{gone}'"
     wait_for "PC sound: recording" 1
     wait_for "Microphone: the chosen device is gone" 1
     # The first press also reports what came before the change.
     sleep 1
     press_f8
-    wait_for "Saved" 3
+    wait_for "Saved" 6
     sleep 3
     press_f8
-    wait_for "Saved" 4
+    wait_for "Saved" 7
     wait_for "PC sound is silent" 1
     # And back.
-    settings 'clip_seconds = 15'
+    settings 'clip_seconds = 30'
     wait_for "PC sound: following Windows" 1
     wait "$running"
     kill "$game"
