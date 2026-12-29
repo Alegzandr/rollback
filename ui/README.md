@@ -6,7 +6,7 @@ Closing or minimizing the window ends every process. The state of the screen is 
 
 | Folder | Role |
 |---|---|
-| `src/main` | The window, the pipe, and `rollback://app/`, which serves the page, the clips and the previews |
+| `src/main` | The window, the pipe, `rollback://app/`, which serves the page, the clips and the previews, and handing a moment over to SelfCut |
 | `src/renderer` | The page. `recut/` is loaded right after the gallery |
 | `src/shared` | The types of the messages |
 | `scripts` | Packaging and budgets |
@@ -20,5 +20,7 @@ npm install && node node_modules/electron/install.js
 cd ../services && cargo run --example standalone -- /tmp/data /path/to/clips /tmp/pipe
 ROLLBACK_PIPE=/tmp/pipe npm run build && ROLLBACK_PIPE=/tmp/pipe npm start
 ```
+
+`ROLLBACK_SELFCUT=https://localhost:4321/app/` shows the button that opens a clip in SelfCut, and uses that copy of it.
 
 `npm test` checks the logic. `npm run package` makes `out/interface`, the folder that is installed as `ui`. `scripts/budgets.mjs` then drives that folder like a player would, and measures every budget of the brief.

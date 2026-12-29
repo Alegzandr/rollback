@@ -20,16 +20,12 @@ use crate::{
     Host, Options, Problem, Status,
     cleanup::{self, LOW_SPACE, Usage},
     db::{Clip, Db},
-    exports::Exports,
     ffmpeg::Ffmpeg,
-    moving,
+    moments, moving,
     preview::Preview,
     probe::Media,
     settings::{Settings, SettingsFile},
 };
-
-/// Folder of the exports, inside the one of the clips.
-pub const EXPORTS: &str = "Exports";
 
 /// Start of the name of every unfinished file.
 pub const PART: &str = ".rollback-";
@@ -81,7 +77,7 @@ pub struct Core {
     pub cache: PathBuf,
     pub ffmpeg: Ffmpeg,
     pub settings: SettingsFile,
-    pub exports: Exports,
+    pub moments: moments::State,
     pub moving: moving::State,
     pub quit: AtomicBool,
     pub library_signal: Signal,
@@ -114,7 +110,7 @@ impl Core {
             cache,
             ffmpeg: Ffmpeg::new(options.ffmpeg),
             settings: SettingsFile::new(options.data_dir.join("config.toml")),
-            exports: Exports::default(),
+            moments: moments::State::default(),
             moving: moving::State::default(),
             quit: AtomicBool::new(false),
             library_signal: Signal::default(),
@@ -164,8 +160,7 @@ impl Core {
     }
 
     pub fn wake(&self) {
-        let exports = [&self.exports.signal, &self.exports.moment_signal];
-        for signal in [&self.library_signal, &self.preview_signal, &self.move_signal].into_iter().chain(exports) {
+        for signal in [&self.library_signal, &self.preview_signal, &self.move_signal] {
             signal.notify();
         }
     }
@@ -197,9 +192,9 @@ impl Core {
         self.db().clip(id).ok().flatten()
     }
 
-    /// Being watched or exported: its files must stay where they are.
+    /// Being watched or cut: its files must stay where they are.
     pub fn is_used(&self, clip: i64) -> bool {
-        *lock(&self.viewed) == Some(clip) || self.exports.uses(clip)
+        *lock(&self.viewed) == Some(clip) || self.moments.uses(clip)
     }
 
     /// The folder of the settings.
@@ -208,7 +203,6 @@ impl Core {
     }
 
     pub fn is_reachable(&self, folder: &Path) -> bool {
-        // An export is inside a folder of clips.
         if let Some(known) = lock(&self.reachable).get(folder) {
             return *known;
         }
@@ -324,7 +318,6 @@ impl Core {
             "problem": *lock(&self.problem),
             "hiddenGame": *lock(&self.hidden_game),
             "move": progress,
-            "exports": self.exports.list(),
             "memory": memory,
         }))
     }

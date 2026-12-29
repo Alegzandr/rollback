@@ -20,8 +20,8 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - **Adjusting a clip**: the length of the buffer is never the right length of a clip. Keeping the right moment is what comes naturally after a save, not an export. A single timeline, the shortcut on the right, more and more precise as it gets closer to it. The last 30 seconds are ready, and 15 s, 1 min and everything are one click away.
 - **"Keep this moment"** (primary action, or Enter): cuts the recording without a new encoding, so the quality and the weight per second are those of the game, and it takes about a second. The moment becomes the clip, for good: it takes the place of the recording, which goes to the recycle bin. If Windows refuses, nothing changes. A power cut never loses both.
 - **What is shown is what is cut**: a copy can only begin at a key frame, one per second. The start only stops there, the timeline marks these points, and the first picture shown is the first one of the file, in every player. The end stops where it is put, with at most a few pictures more.
-- **Buttons**: no Share button. "Export for Discord" creates the file for the chosen destination, then opens its folder with the file selected. "Favorite", a star, protects the clip from cleanup, on or off. The same star is next to every clip of the gallery. In the re-cut screen, F does it too. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
-- **Exports are optional**: Discord, YouTube, X, and "TikTok, Reels, Shorts", under the clip itself in a panel next to the video. Each one shows its size in pixels and its weight. See "Exports".
+- **Buttons**: no Share button. "Favorite", a star, protects the clip from cleanup, on or off. The same star is next to every clip of the gallery. In the re-cut screen, F does it too. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
+- **"Open in SelfCut"**: Rollback only cuts. Framing, text, music and the formats of each site belong to a real editor. This button opens the browser on a new project of SelfCut with the selected moment on its timeline. See "SelfCut".
 - **Clips narrower than 16:9** (4:3, 5:4, 16:10 desktops): the app always shows them stretched to 16:9, in playback, thumbnails and hover preview. Clips in 16:9 or wider are never stretched. The engine already records at the desktop resolution, so a game in 4:3 on a 16:9 desktop needs nothing here.
 - **Going back**: on these clips only, the re-cut screen has a "Stretch to 16:9" button, on by default. Turning it off shows the original format, which matters on native 16:10 screens such as many laptops. The choice is remembered for clips of the same size, so it is made only once. Nothing in the settings. Ignore differences under 2%, because sizes such as 1360 x 768 are 16:9 in practice.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
@@ -47,8 +47,6 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 | Timeline | Frise |
 | List | Liste |
 | Favorite | Favori |
-| Export | Exporter |
-| Recenter | Recentrer |
 | Open folder | Ouvrir le dossier |
 | Clips folder | Dossier des clips |
 | Move clips | Déplacer les clips |
@@ -59,34 +57,18 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 | Start here | Début ici |
 | End here | Fin ici |
 | Stretch to 16:9 | Étirer en 16/9 |
+| Open in SelfCut | Ouvrir dans SelfCut |
 
-## Exports
+## SelfCut
 
-The user picks a destination by its name, and Rollback decides everything else. The clip itself is always selected first. No account to connect and nothing sent: the user posts the file.
+[SelfCut](https://selfcut.alegzandr.com) is a video editor that runs in the browser, where nothing is uploaded. It replaces the exports for Discord, YouTube, X and TikTok that Rollback had before its first release.
 
-| Destination | File | Longest selection |
-|---|---|---|
-| The clip itself | Copied without re-encoding: same codec, HDR kept, two separate audio tracks at their original volume | No limit |
-| Discord | Under 20 MB, up to 1080p at 60 frames per second, lowered automatically to fit | No limit |
-| YouTube | Native resolution, up to 60 frames per second, bitrate recommended by YouTube | No limit |
-| X | 720p at 60 frames per second | 2 min 20 s |
-| TikTok, Reels, Shorts | Vertical 1080 x 1920 at 60 frames per second, under 300 MB | 3 min |
-
-- Every destination except the clip itself: H.264, SDR, both audio tracks mixed at the chosen volumes.
-- Show the format and the estimated size before exporting. If the selection is too long, say so with the limit, and do not export.
-- These limits were read on the official pages on 2026-12-28, for free accounts. They change (Discord went from 10 to 20 MB in August 2026), so keep them in a single table in the code.
-- Exports go to an `Exports` folder inside the clips folder. They count in the maximum space, and leave with the clip they come from. A clip is "edited" once a moment was kept or exported.
-- AV1 stays first for recording, by choice. The clip itself keeps that codec, and Premiere does not open AV1: these users have to convert the file themselves.
-
-### Vertical framing
-
-- Only shown for "TikTok, Reels, Shorts". A 9:16 frame on the picture, with a live preview of the result next to it.
-- Centered by default, at full height, because the action is around the crosshair in most games. Most clips need no adjustment.
-- Drag the frame to move it. Pull an edge inward to zoom in, or outward to show more of the game: the picture then stays whole in width, over a blurred copy of itself. This is how to keep the HUD or the kill feed.
-- Arrow keys move the frame. "Recenter" appears once it has moved.
-- The frame stays in place for the whole clip. The last framing is remembered for the same captured resolution.
-- The original clip is never modified.
-- No second zone for the HUD: it would need another frame and a layout to set for each game. To be reconsidered if widening the frame is not enough in real use.
+- The selected moment is copied without a new encoding to a temporary file. The clip does not change.
+- Rollback opens `https://selfcut.alegzandr.com/app/#receive=PORT.TICKET` in the browser of the user. The page then asks `GET http://127.0.0.1:PORT/v1/clip` with `Authorization: Bearer TICKET`, and gets the bytes and the name of the file.
+- This is the only network port that Rollback ever opens. It listens on this PC only, on 47821, 47822 or 47823, for a single complete transfer or five minutes. It answers no other origin than SelfCut, and nobody without the ticket. The temporary file is deleted right after.
+- If the window closes before the browser took the file, its process stays hidden until the transfer is over.
+- The button only shows once SelfCut can receive a clip.
+- AV1 stays first for recording, by choice. Premiere does not open AV1: these users have to convert the file themselves.
 
 ## Rule number one
 
@@ -94,7 +76,7 @@ The user picks a destination by its name, and Rollback decides everything else. 
 
 - Closing or minimizing the window quits the application at once. Only the tray icon of the engine remains: a double click opens the interface, a right click offers Open, Update and Close.
 - When it is reopened, the user gets back the same view, the same clip, the same selection and the same position.
-- A running export carries on, because it runs in the Rust engine.
+- A moment being kept is finished anyway, because the engine cuts it.
 - Window visible but inactive, for example on a second screen during a game: playback paused, no animation, no rendering.
 - No launch at Windows startup. Only the engine starts.
 
@@ -118,7 +100,7 @@ RAM: add up all the Electron processes.
 
 ## Who does what
 
-**The Rust engine does all the heavy work**: thumbnails, waveform, database reads, trimming, export, HDR to SDR conversion, cleanup.
+**The Rust engine does all the heavy work**: thumbnails, waveform, database reads, trimming, HDR to SDR conversion of the previews, cleanup.
 
 **The interface displays and sends orders.** It never runs FFmpeg and never reads the database directly.
 
@@ -127,7 +109,7 @@ RAM: add up all the Electron processes.
 ### Processes
 - One window, one renderer process.
 - Context isolation and sandbox enabled, no Node in the page.
-- Communication with the engine through a local named pipe. No open network port.
+- Communication with the engine through a local named pipe. No open network port, except for SelfCut.
 
 ### Startup
 - A single bundle for the gallery, with the re-cut screen loaded right after.
@@ -146,9 +128,8 @@ RAM: add up all the Electron processes.
 - Moving the handles and the playhead does not go through React state.
 - Video decoding by the graphics card, to be checked for AV1, HEVC and H.264.
 - The two audio tracks must be heard and adjusted separately. A regular video tag only plays one, so validate the solution in a prototype before building the screen.
-- Stretched clips: the recorded file never changes. Exports follow what is shown. The clip itself stays lossless and only writes the display format in the MP4. The other exports really scale the picture, because some players ignore that format.
-- The clip itself is copied from a key frame, the only place where a copy can begin. Measured: 0.2 s for 30 s out of a clip of 1.1 GB, 1.2 s for the 5 minutes. It has its own queue, so an export in progress never delays it.
-- The vertical preview reuses the frame already decoded for the main picture, with no second player.
+- Stretched clips: the recorded file never changes. A moment that is kept stays lossless, and only writes the display format in the MP4.
+- A moment is copied from a key frame, the only place where a copy can begin. Measured: 0.2 s for 30 s out of a clip of 1.1 GB, 1.2 s for the 5 minutes.
 - Video and memory released when leaving the screen.
 
 ### Dependencies
@@ -171,11 +152,11 @@ RAM: add up all the Electron processes.
 
 - The engine does the work, so it goes on with the window closed. The settings show the progress and a "Stop" button.
 - Before starting, check that the new disk can hold every clip and still keep the 5 GB reserve. Otherwise only offer to leave them, and say how much space is missing.
-- Move one clip at a time, with its exports. Clips stay in the gallery, playable, during the whole move.
+- Move one clip at a time. Clips stay in the gallery, playable, during the whole move.
 - On the same disk, rename the files. On another disk: copy under a temporary name, compare the copy with the original, update the library, and only then delete the original. This is the only case where Rollback deletes a file without the recycle bin, because a checked copy exists.
 - Never overwrite a file: if the name is taken, add a number.
 - After a stop, a crash, a power cut or an unplugged disk, every clip exists in full in at least one of the two folders. At the next start, remove incomplete copies and resume. "Stop" is final: moved clips stay in the new folder, the others stay in the old one.
-- Paused while a full-screen application is in front, so that a game never shares the disk with a move. A clip that is being played, exported or cleaned waits for its turn.
+- Paused while a full-screen application is in front, so that a game never shares the disk with a move. A clip that is being played, cut or cleaned waits for its turn.
 - A clip counts only once in the limit during the move. If a file cannot be moved, leave it in place, go on with the others, and say so at the end.
 
 ### Clips on several disks
@@ -190,7 +171,7 @@ For example an unplugged external disk.
 
 - Never lose a clip: save it in the default folder, with the usual confirmation sound. If that fails too, play the failure sound.
 - The gallery shows a banner with the missing folder, where clips go in the meantime, and a button to change the folder. Nothing on screen during a game.
-- Clips from the missing disk stay in the gallery, dimmed and marked "Missing". They cannot be played or exported, do not count in the limit, and are never cleaned or removed from the library.
+- Clips from the missing disk stay in the gallery, dimmed and marked "Missing". They cannot be played or adjusted, do not count in the limit, and are never cleaned or removed from the library.
 - As soon as the folder is back, use it again without asking. Clips saved in the meantime stay where they are.
 
 ## Automatic cleanup
@@ -199,13 +180,13 @@ For example an unplugged external disk.
 - Default: 10% of the disk that holds the clips, between 25 GB and 200 GB. A 1 TB disk gives 100 GB, about 90 clips of 5 minutes. The floor keeps around twenty clips on a small disk, and the ceiling avoids filling a large one with clips nobody will watch again.
 - The user can change this limit, up to the size of the disk, with an estimate of the number of clips.
 - If the disk is already nearly full at first launch, lower this default so that 20 GB stay free.
-- The limit counts every clip in the library, exports included, whatever the folder or disk. A clip and its exports are one item: they are counted, protected and removed together.
+- The limit counts every clip in the library, whatever the folder or disk.
 - No cleanup during a game.
 
 ### What leaves first
 
-1. Clips without a kept moment that were never exported, from oldest to newest.
-2. Edited clips, from oldest to newest.
+1. Clips without a kept moment, from oldest to newest.
+2. Adjusted clips, from oldest to newest.
 3. Favorites never leave.
 
 - The most recent clips that are not favorites are left alone, up to 10% of the limit. Otherwise, once favorites and edited clips fill the limit, each new clip would leave as soon as it is saved.
@@ -222,7 +203,7 @@ For example an unplugged external disk.
 
 ### When the disk is full
 
-- Always keep 5 GB free. Before each save, check that the free space reported by Windows, minus the size of the clip, stays above this reserve. The same check applies to exports.
+- Always keep 5 GB free. Before each save, check that the free space reported by Windows, minus the size of the clip, stays above this reserve. The same check applies to moments.
 - Below it, the clip is not saved: failure sound, and a banner in the gallery with the reason. The buffer keeps running, and saving works again by itself as soon as there is room.
 - A clip in the recycle bin still takes up disk space until the bin is emptied. Never count it as freed space, and never send more clips there because the disk itself is low: it would free nothing.
 - If less than 20 GB are free, show a warning in the gallery that suggests emptying the recycle bin, before saving stops.

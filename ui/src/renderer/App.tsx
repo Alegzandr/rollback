@@ -1,9 +1,8 @@
 import { type ComponentType, useEffect, useLayoutEffect, useState } from 'react';
-import type { Export } from '../shared/types.ts';
 import { Gallery } from './Gallery.tsx';
 import { Icon } from './Icon.tsx';
 import { SettingsScreen } from './Settings.tsx';
-import { reload, setState, useStore, watchExports } from './store.ts';
+import { reload, setState, useStore } from './store.ts';
 import { t } from './text.ts';
 import { TopBar } from './TopBar.tsx';
 
@@ -26,8 +25,6 @@ export function App() {
     void loadRecut().then((module) => setRecut(() => module.Recut));
     return () => cancelAnimationFrame(frame);
   }, [ready, lost]);
-
-  useEffect(() => (ready ? watchExports(announce) : undefined), [ready]);
 
   if (ready && open !== null) {
     return (
@@ -64,23 +61,6 @@ function NoEngine() {
       </main>
     </div>
   );
-}
-
-function announce(item: Export): void {
-  if (item.state === 'done' && item.destination === 'moment') {
-    setState({ toast: { kind: 'success', title: t.kept(item.size), text: t.keptHelp } });
-  } else if (item.state === 'done') {
-    window.rollback.showExport(item.id);
-    const title = t.exported(t[item.destination], item.size);
-    setState({ toast: { kind: 'success', title, text: t.exportedHelp } });
-  } else if (item.state === 'failed') {
-    const reasons: Record<string, string> = { diskFull: t.exportDiskFull,
-      clipMissing: t.exportClipMissing,
-      recycleFailed: t.recycleFailed,
-    };
-    const title = reasons[item.code ?? ''] ?? (item.destination === 'moment' ? t.keepFailed : t.exportFailed);
-    setState({ toast: { kind: 'failure', title, text: t.exportFailedHelp } });
-  }
 }
 
 function ToastArea() {

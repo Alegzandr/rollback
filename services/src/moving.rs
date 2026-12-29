@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use crate::{
     cleanup::RESERVE,
-    core::{Core, EXPORTS, PART, free_path, lock},
+    core::{Core, PART, free_path, lock},
     db::{Clip, Db, Move},
 };
 
@@ -75,15 +75,12 @@ fn count_clips(moves: &[Move]) -> usize {
     moves.iter().map(|step| step.file.clip_id).collect::<HashSet<_>>().len()
 }
 
-/// Asks for these clips to go to `folder`, exports included.
+/// Asks for these clips to go to `folder`.
 pub fn plan(core: &Core, clips: &[Clip], folder: &Path) -> Result<()> {
-    let mut moves = Vec::new();
-    for clip in clips {
-        for file in core.db().files_of(clip.id)? {
-            let to = if file.destination.is_some() { folder.join(EXPORTS) } else { folder.to_owned() };
-            moves.push((file.id, to));
-        }
-    }
+    let moved: HashSet<_> = clips.iter().map(|clip| clip.id).collect();
+    let files = core.db().files()?;
+    let moves: Vec<_> =
+        files.iter().filter(|file| moved.contains(&file.clip_id)).map(|file| (file.id, folder.to_owned())).collect();
     *lock(&core.moving.0) = Counts { clips: clips.len(), ..Counts::default() };
     core.db().plan_moves(&moves)?;
     core.move_signal.notify();

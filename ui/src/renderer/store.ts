@@ -2,7 +2,7 @@
 // pick what they need from it.
 
 import { useSyncExternalStore } from 'react';
-import type { Calls, Events, Export, Memory, Snapshot } from '../shared/types.ts';
+import type { Calls, Events, Memory, Snapshot } from '../shared/types.ts';
 
 const bridge = window.rollback;
 
@@ -30,11 +30,7 @@ const FIRST_TIME: Memory = {
   selected: null,
   scroll: 0,
   open: null,
-  destination: 'moment',
-  pcVolume: 1,
-  micVolume: 1,
   unstretched: [],
-  frames: {},
 };
 
 let state: State = { snapshot: null, connected: false, lost: false, ui: FIRST_TIME, toast: null };
@@ -135,24 +131,6 @@ on('status', (status) => {
   // Once per second: only the settings and a warning show it.
   if (state.snapshot) setState({ snapshot: { ...state.snapshot, status } });
 });
-on('exports', (exports) => {
-  if (state.snapshot) setState({ snapshot: { ...state.snapshot, exports } });
-});
-
-/** Tells once about each export that ends while the window is there. */
-export function watchExports(onEnd: (item: Export) => void): () => void {
-  const running = new Set<number>();
-  for (const item of state.snapshot?.exports ?? []) if (isActive(item)) running.add(item.id);
-  return on('exports', (exports) => {
-    for (const item of exports) {
-      if (isActive(item)) running.add(item.id);
-      else if (running.delete(item.id)) onEnd(item);
-    }
-  });
-}
-
-export const isActive = (item: Export) => item.state === 'waiting' || item.state === 'running';
-
 window.addEventListener('focus', () => {
   if (state.connected) void call('refresh').catch(() => {});
 });

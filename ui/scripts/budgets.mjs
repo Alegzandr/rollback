@@ -9,7 +9,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -235,25 +235,26 @@ async function scenario(engine) {
   budget('Total RAM, re-cut in progress', usage().memory, 'MB', 450);
   await page.keyboard.press(' ');
 
-  // An export goes on once the window is closed.
-  await page.getByRole('button', { name: 'Discord' }).click();
-  await page.getByRole('button', { name: 'Export for Discord' }).click();
-  await until('The export', () => page.evaluate(() => /Exporting/.test(document.body.innerText)), 5000);
   const ending = await app.close();
   budget('Closing the window, until its last process ends', ending, 'ms', 1000);
   await sleep(500);
   budget('Processes, window closed', usage().count, '', 0);
-  const exported = path.join(clips, 'Exports');
-  const done = await until('The exported file', () => existsSync(exported) && readdirSync(exported).find((name) => name.endsWith('_discord.mp4')), 120_000);
-  assert.ok(statSync(path.join(exported, done)).size < 20 * 1024 ** 2, 'Too large for Discord');
 
   // The same screen comes back, with the same selection.
   app = await open('.recut video');
   page = app.page;
   assert.equal(await page.locator('.recut .key-figure').first().innerText(), selected);
 
+  // The moment replaces the recording, which is still open in the page a moment before.
+  const recording = path.join(clips, readdirSync(clips).filter((name) => name.endsWith('_cs2.mp4')).toSorted().at(-1));
+  const whole = statSync(recording).size;
+  const asked = Date.now();
+  await page.getByRole('button', { name: 'Keep this moment' }).click();
+  await page.getByText('Moment kept').waitFor({ timeout: 20_000 });
+  budget('Keeping a moment', Date.now() - asked, 'ms', 2000);
+  assert.ok(statSync(recording).size < whole / 2, 'The recording was not replaced');
+
   // The clip that was just saved is there without asking.
-  await page.keyboard.press('Escape');
   const fresh = path.join(clips, `${stamp(Date.now())}_osu!.mp4`);
   linkSync(path.join(folder, 'short.mp4'), fresh);
   engine.stdin.write(`save ${fresh}\n`);

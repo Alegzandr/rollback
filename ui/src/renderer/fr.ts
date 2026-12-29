@@ -1,7 +1,7 @@
 // Every text of the interface in French.
 
 import type { Texts } from './en.ts';
-import { duration, exact, gigabytes, percent, size } from './format.ts';
+import { duration, gigabytes, size } from './format.ts';
 
 const clips = (count: number) => (count < 2 ? `${count} clip` : `${count} clips`);
 
@@ -79,46 +79,27 @@ export const fr: Texts = {
   kept: (bytes) => `Moment gardé, ${size(bytes)}`,
   keptHelp: 'Le reste est dans la corbeille.',
   keepFailed: 'Le moment n’a pas pu être gardé.',
+  keepDiskFull: 'Le moment n’est pas gardé : le disque est plein.',
+  clipBusy: 'Ce clip est en cours de déplacement. Réessaie dans un instant.',
+  clipIntact: 'Ton clip est intact.',
+  selfcut: 'Ouvrir dans SelfCut',
+  selfcutHelp: 'SelfCut, l’éditeur vidéo dans ton navigateur. Rien n’est envoyé sur internet.',
+  selfcutOpened: 'Ton moment arrive dans SelfCut',
+  selfcutOpenedHelp: 'Autorise l’accès si ton navigateur le demande.',
+  selfcutFailed: 'SelfCut n’a pas pu s’ouvrir.',
   end: 'Fin',
-  hintFrame: 'Glisse le cadre, tire un bord pour élargir.',
-  exportTo: 'Exporter, si tu veux',
-  export: (destination) => `Exporter pour ${destination}`,
   cancel: 'Annuler',
-  exporting: (progress) => `Export en cours, ${percent(progress)}`,
-  exportWaiting: 'En attente de l’export en cours.',
   stepBack: 'Reculer de 0,1 s',
   stepForward: 'Avancer de 0,1 s',
   play: 'Lire la sélection',
   pause: 'Pause',
   startHere: 'Début ici',
   endHere: 'Fin ici',
-  recenter: 'Recentrer',
   stretch: 'Étirer en 16/9',
-  moment: 'Ton clip',
-  discord: 'Discord',
-  youtube: 'YouTube',
-  x: 'X',
-  vertical: 'TikTok, Reels, Shorts',
   chooseSelection: 'Choisir le passage',
-  verticalFrame: 'Cadre vertical, flèches pour le déplacer',
-  verticalPreview: 'Aperçu vertical',
-  lossless: 'Qualité d’origine, instantané',
-  plan: (width, height, fps) => `${width} x ${height}, ${fps} i/s`,
-  tooLong: (seconds) => `Trop long, ${exact(seconds)} maximum`,
-  pc: 'PC',
-  microphone: 'Micro',
-  mute: (track) => `Couper le son : ${track}`,
-  unmute: (track) => `Remettre le son : ${track}`,
-  muted: 'Coupé',
   cannotPlay: 'Ce clip ne peut pas être lu.',
   clipMissing: 'Ce clip est introuvable. Son disque est peut-être débranché.',
 
-  exported: (destination, bytes) => `Fichier ${destination} prêt, ${size(bytes)}`,
-  exportedHelp: 'Le dossier est ouvert.',
-  exportFailed: 'L’export a échoué.',
-  exportDiskFull: 'L’export n’est pas fait : le disque est plein.',
-  exportClipMissing: 'L’export n’est pas fait : le clip est introuvable.',
-  exportFailedHelp: 'Ton clip est intact.',
   close: 'Fermer',
 
   engine: 'Moteur',

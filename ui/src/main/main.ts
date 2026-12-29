@@ -3,9 +3,10 @@
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import path from 'node:path';
-import type { Export, Memory, Snapshot } from '../shared/types.ts';
+import type { Memory, Moment, Snapshot } from '../shared/types.ts';
 import { Engine } from './engine.ts';
 import { declareScheme, ORIGIN, serveFiles } from './files.ts';
+import { type Handover, offer } from './selfcut.ts';
 
 /** Long enough for a slow PC to draw the gallery, short enough to never look stuck. */
 const SHOW_ANYWAY_MS = 1500;
@@ -13,6 +14,11 @@ const SHOW_ANYWAY_MS = 1500;
 const ENGINE_MS = 400;
 /** Changes of the page, such as a moving selection, are sent together. */
 const REMEMBER_MS = 1000;
+
+/** Off until the site can receive a clip. The variable is for tests with another copy of it. */
+const SELFCUT_READY = false;
+const SELFCUT = process.env.ROLLBACK_SELFCUT ?? 'https://selfcut.alegzandr.com/app/';
+const hasSelfcut = SELFCUT_READY || process.env.ROLLBACK_SELFCUT !== undefined;
 
 /** Same height as the bar at the top of the page. */
 const TOP_BAR = 56;
@@ -33,6 +39,8 @@ let window: BrowserWindow | null = null;
 let memory: Memory | null = null;
 let rememberTimer: NodeJS.Timeout | null = null;
 let leaving = false;
+/** The clip that SelfCut is about to take. */
+let handover: Handover | null = null;
 
 declareScheme();
 // Chromium warms up a second page in advance, for browsers. There will never be one here.
@@ -68,11 +76,16 @@ function run(): void {
     leaving = true;
     window?.hide();
     await Promise.race([flush(), new Promise((resolve) => setTimeout(resolve, 500))]);
+    // The browser still has to take its clip.
+    await handover?.over;
+    // Opened again in the meantime.
+    if (!leaving) return;
     await engine.close();
     app.exit();
   };
 
   app.on('second-instance', () => {
+    leaving = false;
     window?.show();
     window?.focus();
   });
@@ -88,10 +101,24 @@ function run(): void {
     const file = await engine.ask<string>('clip.path', { id });
     if (file) shell.showItemInFolder(file);
   });
-  ipcMain.on('show-export', async (_, id: number) => {
-    const snapshot = await engine.ask<Snapshot>('snapshot');
-    const done = snapshot?.exports.find((item: Export) => item.id === id);
-    if (done?.path) shell.showItemInFolder(done.path);
+  ipcMain.handle('open-in-selfcut', async (_, moment: Moment) => {
+    const name = await engine.ask<string>('clip.path', { id: moment.clipId });
+    // One at a time: the last one asked for is the one that matters.
+    handover?.close();
+    const file = name && (await engine.ask<string>('moment.copy', moment));
+    if (!file) return false;
+    try {
+      const next = await offer(file, path.basename(name), SELFCUT);
+      handover = next;
+      void next.over.then(() => {
+        if (handover === next) handover = null;
+      });
+      await shell.openExternal(next.link);
+      return true;
+    } catch {
+      handover?.close();
+      return false;
+    }
   });
   ipcMain.on('show-folder', async () => {
     const snapshot = await engine.ask<Snapshot>('snapshot');
@@ -139,7 +166,7 @@ function run(): void {
         contextIsolation: true,
         nodeIntegration: false,
         spellcheck: false,
-        additionalArguments: [`--rollback-language=${french ? 'fr' : 'en'}`, `--rollback-locale=${locale}`],
+        additionalArguments: [`--rollback-language=${french ? 'fr' : 'en'}`, `--rollback-locale=${locale}`, ...(hasSelfcut ? ['--rollback-selfcut'] : [])],
       },
     });
     const show = () => {

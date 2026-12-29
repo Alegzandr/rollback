@@ -23,8 +23,6 @@ export interface Sounds {
   /** One byte per step, for each track. */
   tracks: Uint8Array[];
   perSecond: number;
-  /** From 0 to 1. */
-  volumes: number[];
 }
 
 export interface Selection {
@@ -188,9 +186,7 @@ export class Strip {
       const height = WAVES[index]!;
       const middle = top + height / 2;
       top += height;
-      const volume = sounds.volumes[index] ?? 1;
       pen.fillStyle = index === 0 ? this.#colors.text : this.#colors.muted;
-      pen.globalAlpha = volume === 0 ? 0.15 : 0.25 + volume * 0.75;
       for (let x = 0; x < width; x += BAR_STEP) {
         // Several steps share a bar far from the end: the loudest one shows.
         const from = Math.floor(this.#curve.time(x / width) * sounds.perSecond);
@@ -202,7 +198,6 @@ export class Strip {
         pen.fillRect(x, middle - half, BAR, 2 * half);
       }
     });
-    pen.globalAlpha = 1;
   }
 }
 

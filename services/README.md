@@ -1,6 +1,6 @@
 # Services
 
-What the interface asks of the engine, apart from recording: the library of clips, their previews, the exports, the cleanup, moving the clips to another folder and the settings. A library that `Rollback.exe` embeds, so that nothing runs once the window is closed except the engine.
+What the interface asks of the engine, apart from recording: the library of clips, their previews, the moments that are kept, the cleanup, moving the clips to another folder and the settings. A library that `Rollback.exe` embeds, so that nothing runs once the window is closed except the engine.
 
 | File | Role |
 |---|---|
@@ -9,7 +9,7 @@ What the interface asks of the engine, apart from recording: the library of clip
 | `core.rs` | The state shared by everything, and the snapshot sent to the interface |
 | `library.rs`, `db.rs`, `probe.rs` | The clips on the disk, the SQLite database, and reading MP4 files |
 | `preview.rs` | Thumbnail, strip of pictures, waveforms and the microphone track |
-| `export.rs`, `exports.rs`, `ffmpeg.rs` | What each destination needs, the queue, and running FFmpeg |
+| `moments.rs`, `ffmpeg.rs` | Cutting a clip without a new encoding, and running FFmpeg |
 | `cleanup.rs`, `moving.rs` | Which clips leave, and moving a folder safely |
 | `settings.rs` | Edits `config.toml` and keeps its comments |
 

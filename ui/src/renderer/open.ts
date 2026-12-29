@@ -14,5 +14,5 @@ export function openClip(clip: Clip, moment?: number): void {
   // A moment inside the suggestion only moves the playhead.
   const start = Math.min(position, suggestion);
   const end = start + length;
-  go({ open: { id: clip.id, start, end, position }, selected: clip.id, destination: 'moment' });
+  go({ open: { id: clip.id, start, end, position }, selected: clip.id });
 }
