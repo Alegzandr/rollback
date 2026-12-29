@@ -107,11 +107,8 @@ impl Host for Windows {
 
     fn sound_devices(&self) -> Result<SoundDevices> {
         let list = |kind| -> Result<Vec<SoundDevice>> {
-            let device = |device: audio::Device| SoundDevice {
-                id: device.id,
-                name: device.name,
-                is_default: device.is_default,
-            };
+            let device =
+                |device: audio::Device| SoundDevice { id: device.id, name: device.name, is_default: device.is_default };
             Ok(audio::devices(kind)?.into_iter().map(device).collect())
         };
         Ok(SoundDevices { outputs: list(Kind::Output)?, microphones: list(Kind::Microphone)? })
