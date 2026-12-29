@@ -19,9 +19,8 @@ use tokio::{
 use crate::{
     core::{Core, Refusal},
     db::Clip,
-    export, exports,
     library::{self, Task},
-    moving,
+    moments, moving,
     preview::{CURVE, STRIP_PICTURES, WAVES_PER_SECOND},
     probe::probe,
     settings::Change,
@@ -89,7 +88,7 @@ impl Server {
         self.core.view(None);
     }
 
-    async fn talk(&self, client: impl AsyncRead + AsyncWrite) -> Result<()> {
+    async fn talk(self: &Arc<Self>, client: impl AsyncRead + AsyncWrite) -> Result<()> {
         let mut events = self.core.subscribe();
         let _ = self.tasks.send(Task::Refresh);
         self.core.library_signal.notify();
@@ -97,6 +96,7 @@ impl Server {
         let (reader, mut writer) = tokio::io::split(client);
         let mut reader = BufReader::new(reader.take(MAX_LINE));
         let mut line = String::new();
+        let (finished, mut answers) = tokio::sync::mpsc::unbounded_channel();
         loop {
             let mut answer = tokio::select! {
                 // The bytes already read stay in `line` when an event comes first.
@@ -105,10 +105,17 @@ impl Server {
                         return Ok(());
                     }
                     reader.get_mut().set_limit(MAX_LINE);
-                    let message = serde_json::from_str(&line).context("not a message")?;
+                    let message: Message = serde_json::from_str(&line).context("not a message")?;
                     line.clear();
+                    // Reads and writes a whole clip: the other calls do not wait for it.
+                    if message.method.starts_with("moment.") {
+                        let (server, finished) = (Arc::clone(self), finished.clone());
+                        tokio::task::spawn_blocking(move || finished.send(server.answer(message).to_string()));
+                        continue;
+                    }
                     self.answer(message).to_string()
                 }
+                Some(answer) = answers.recv() => answer,
                 event = events.recv() => match event {
                     Ok(event) => event,
                     Err(RecvError::Lagged(_)) => json!({ "event": "changed", "data": null }).to_string(),
@@ -191,17 +198,7 @@ impl Server {
                 Value::Null
             }
 
-            "export.plan" => {
-                let request: export::Request = params(input)?;
-                let clip = find(request.clip_id)?;
-                json!(export::plan(&request, &clip.media, clip.own_size))
-            }
-            "export.start" => json!(exports::start(core, params(input)?)?),
-            "export.cancel" => {
-                core.exports.cancel(params(input)?);
-                core.send("exports", &json!(core.exports.list()));
-                Value::Null
-            }
+            "moment.keep" => json!(moments::keep(core, &params(input)?)?),
 
             "settings.set" => {
                 let change: Change = params(input)?;

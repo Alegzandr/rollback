@@ -1,6 +1,6 @@
 // Every text of the interface in English. fr.ts has the same keys: a missing one fails the build.
 
-import { duration, exact, gigabytes, percent, size } from './format.ts';
+import { duration, gigabytes, size } from './format.ts';
 
 const clips = (count: number) => (count === 1 ? '1 clip' : `${count} clips`);
 
@@ -33,10 +33,10 @@ export const en = {
   size: 'Size',
   favorite: 'Favorite',
   favoriteHelp: 'Favorite: never deleted',
-  edited: 'Edited',
   missing: 'Missing',
   preview: 'Preview',
-  trim: 'Trim',
+  adjust: 'Adjust',
+  recorded: (seconds: number) => `${duration(seconds)} recorded`,
   clipName: (app: string, when: string) => `${app}, ${when}`,
   empty: (key: string) => `Press ${key} during a game to save your first clip.`,
   changeKey: 'Change the key',
@@ -69,54 +69,40 @@ export const en = {
   overLimitHelp: 'They leave little by little, each time you save.',
   cleanNow: 'Clean now',
   cleanTitle: (count: number) => `Send ${clips(count)} to the recycle bin?`,
-  cleanText: (bytes: number) => `This removes ${size(bytes)}. Clips never exported go first, never your favorites.`,
+  cleanText: (bytes: number) => `This removes ${size(bytes)}. Clips without a kept moment go first, never your favorites.`,
   clean: 'Clean',
 
   // Re-cut
   back: 'Clips',
-  hintSuggestion: 'Rollback suggests the last 30 seconds.',
-  lastSeconds: 'Back to the last 30 seconds',
-  hintFrame: 'Drag the frame, pull an edge to show more.',
-  export: 'Export',
+  lastSeconds: 'The last seconds',
+  whole: 'All',
+  keep: 'Keep this moment',
+  alreadyKept: 'Move the start or the end to adjust again.',
+  kept: (bytes: number) => `Moment kept, ${size(bytes)}`,
+  keptHelp: 'The rest is in the recycle bin.',
+  keepFailed: 'The moment could not be kept.',
+  keepDiskFull: 'The moment was not kept: the disk is full.',
+  clipBusy: 'This clip is being moved. Try again in a moment.',
+  clipIntact: 'Your clip is intact.',
+  selfcut: 'For TikTok, YouTube…',
+  selfcutHelp: 'In SelfCut, vertical if you like.',
+  selfcutKeepFirst: 'Keep this moment first.',
+  selfcutOpened: 'Your clip is on its way to SelfCut',
+  selfcutOpenedHelp: 'Allow the access if your browser asks.',
+  selfcutFailed: 'SelfCut could not be opened.',
+  end: 'End',
   cancel: 'Cancel',
-  exporting: (progress: number) => `Exporting, ${percent(progress)}`,
-  exportWaiting: 'Waiting for the export in progress.',
   stepBack: 'Back 0.1 s',
   stepForward: 'Forward 0.1 s',
   play: 'Play the selection',
   pause: 'Pause',
   startHere: 'Start here',
   endHere: 'End here',
-  recenter: 'Recenter',
   stretch: 'Stretch to 16:9',
-  exportFor: 'Export for',
-  original: 'Original',
-  discord: 'Discord',
-  youtube: 'YouTube',
-  x: 'X',
-  vertical: 'TikTok, Reels, Shorts',
   chooseSelection: 'Choose the selection',
-  verticalFrame: 'Vertical frame, arrow keys to move it',
-  verticalPreview: 'Vertical preview',
-  originalQuality: 'Original quality',
-  plan: (width: number, height: number, fps: number) =>
-    `${width} x ${height}, ${fps} fps`,
-  tooLong: (seconds: number) => `Too long, ${exact(seconds)} at most`,
-  pc: 'PC',
-  microphone: 'Microphone',
-  mute: (track: string) => `Mute: ${track}`,
-  unmute: (track: string) => `Unmute: ${track}`,
-  muted: 'Muted',
   cannotPlay: 'This clip cannot be played.',
   clipMissing: 'This clip cannot be found. Its disk may be unplugged.',
 
-  // Results of exports
-  exported: (destination: string, bytes: number) => `${destination} file ready, ${size(bytes)}`,
-  exportedHelp: 'Its folder is open.',
-  exportFailed: 'The export failed.',
-  exportDiskFull: 'The export was not made: the disk is full.',
-  exportClipMissing: 'The export was not made: the clip cannot be found.',
-  exportFailedHelp: 'The original clip is intact.',
   close: 'Close',
 
   // Settings
@@ -176,7 +162,7 @@ export const en = {
   maxSpace: (bytes: number) => `Maximum space: ${gigabytes(bytes)}`,
   maxSpaceWhy: (bytes: number) => `Chosen for this disk: ${gigabytes(bytes)}. `,
   maxSpaceHelp: (count: number, seconds: number) =>
-    `About ${count} clips of ${duration(seconds)}. Past it, clips never exported leave first. Never your favorites.`,
+    `About ${count} clips of ${duration(seconds)}. Past it, clips without a kept moment leave first. Never your favorites.`,
   settingFailed: 'This setting could not be saved.',
 
   // Dates

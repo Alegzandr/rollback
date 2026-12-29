@@ -71,7 +71,7 @@ pub fn choose(clips: &[Clip], limit: u64, budget: Option<u64>) -> Vec<&Clip> {
         })
         .map(|(_, clip)| clip)
         .collect();
-    candidates.sort_by_key(|clip| (clip.edited, clip.taken_at, clip.id));
+    candidates.sort_by_key(|clip| (clip.adjusted, clip.taken_at, clip.id));
 
     let mut freed = 0;
     let mut chosen = Vec::new();
@@ -93,7 +93,7 @@ mod tests {
     use super::*;
     use crate::probe::Media;
 
-    /// `kind`: "" for a plain clip, "e" for an edited one, "f" for a favorite.
+    /// `kind`: "" for a plain clip, "a" for an adjusted one, "f" for a favorite.
     fn clips(list: &[(u64, &str)]) -> Vec<Clip> {
         let count = list.len() as i64;
         let make = |(index, (size, kind)): (usize, &(u64, &str))| Clip {
@@ -104,9 +104,8 @@ mod tests {
             favorite: *kind == "f",
             folder: PathBuf::new(),
             name: String::new(),
-            edited: *kind == "e",
+            adjusted: *kind == "a",
             size: *size,
-            own_size: *size,
         };
         list.iter().enumerate().map(make).collect()
     }
@@ -121,9 +120,9 @@ mod tests {
     }
 
     #[test]
-    fn plain_clips_leave_first_then_edited_ones() {
+    fn plain_clips_leave_first_then_adjusted_ones() {
         // From the most recent, 5, to the oldest, 1.
-        let clips = clips(&[(10, ""), (30, ""), (30, "e"), (30, "f"), (30, "")]);
+        let clips = clips(&[(10, ""), (30, ""), (30, "a"), (30, "f"), (30, "")]);
         assert_eq!(ids(&clips, 100, None), [1]);
         assert_eq!(ids(&clips, 80, None), [1, 4]);
         assert_eq!(ids(&clips, 60, None), [1, 4, 3]);
@@ -131,8 +130,8 @@ mod tests {
 
     #[test]
     fn recent_clips_and_favorites_stay() {
-        let clips = clips(&[(5, ""), (5, ""), (5, ""), (80, "f"), (20, "e")]);
-        // The first two make 10% of the limit. The edited clip is the only other one left.
+        let clips = clips(&[(5, ""), (5, ""), (5, ""), (80, "f"), (20, "a")]);
+        // The first two make 10% of the limit. The adjusted clip is the only other one left.
         assert_eq!(ids(&clips, 100, None), [3, 1]);
         // The last clip stays, even when it is larger than that.
         assert_eq!(ids(&self::clips(&[(60, ""), (60, "f")]), 100, None), [0; 0]);

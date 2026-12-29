@@ -35,10 +35,10 @@ export function Thumbnail({ clip, focused = false, large = false, browsable = fa
   useEffect(() => {
     setStart(null);
     if (clip.missing || (place === null && !focused)) return;
-    const from = place === null ? Math.max(0, clip.duration - PREVIEW_SECONDS) : curve.time(place);
+    const from = time ?? (clip.adjusted ? 0 : Math.max(0, clip.duration - PREVIEW_SECONDS));
     const timer = setTimeout(() => setStart(from), REST_MS);
     return () => clearTimeout(timer);
-  }, [place, focused, clip.missing, clip.duration, curve]);
+  }, [time, focused, clip.missing, clip.adjusted, clip.duration]);
 
   const move = (event: MouseEvent<HTMLElement>) => {
     if (event.timeStamp - entered.current < HOVER_MS) return;
@@ -62,7 +62,7 @@ export function Thumbnail({ clip, focused = false, large = false, browsable = fa
       <span className="thumbnail-picture">
         {clip.thumbnail && (
           <img
-            src={`/preview/${clip.id}/${large ? 'poster' : 'thumbnail'}.jpg`}
+            src={`/preview/${clip.preview}/${large ? 'poster' : 'thumbnail'}.jpg`}
             alt=""
             draggable={false}
             decoding="async"
@@ -72,7 +72,7 @@ export function Thumbnail({ clip, focused = false, large = false, browsable = fa
           <span
             className="moment"
             style={{
-              backgroundImage: `url(/preview/${clip.id}/strip.jpg)`,
+              backgroundImage: `url(/preview/${clip.preview}/strip.jpg)`,
               backgroundSize: `${STRIP_PICTURES * 100}% 100%`,
               backgroundPositionX: `${(picture / (STRIP_PICTURES - 1)) * 100}%`,
             }}
@@ -83,7 +83,7 @@ export function Thumbnail({ clip, focused = false, large = false, browsable = fa
       {time !== null && place !== null && (
         <>
           <span className="moment-line" style={{ left: `${place * 100}%` }} />
-          <span className="moment-time">-{exact(clip.duration - time)}</span>
+          <span className="moment-time">{clip.adjusted ? exact(time) : `-${exact(clip.duration - time)}`}</span>
         </>
       )}
     </span>
@@ -109,7 +109,7 @@ function Preview({ clip, start }: { clip: Clip; start: number }) {
   return (
     <video
       ref={ref}
-      src={`/clip/${clip.id}`}
+      src={`/clip/${clip.id}?${clip.preview}`}
       muted
       onPlaying={() => setShown(true)}
       onEnded={(event) => {

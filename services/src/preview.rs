@@ -11,13 +11,12 @@ use std::{
 use anyhow::{Context, Result};
 
 use crate::{
-    export::{finish, is_narrow},
     ffmpeg::{Ffmpeg, text},
     probe::Media,
 };
 
 pub const THUMBNAIL: &str = "thumbnail.jpg";
-/// The same moment, for the clips that the interface shows large.
+/// The same picture, for the clips that the interface shows large.
 pub const POSTER: &str = "poster.jpg";
 pub const STRIP: &str = "strip.jpg";
 /// One byte per track and per step, from 0 to 255. The tracks follow each other.
@@ -35,6 +34,15 @@ const WAVE_RATE: usize = 8_000;
 fn time_at(position: f64, duration: f64) -> f64 {
     let curve = (1.0 + duration / CURVE).ln();
     duration - CURVE * (((1.0 - position) * curve).exp() - 1.0)
+}
+
+/// HDR to SDR, in a picture that already has its final size.
+const TO_SDR: &str = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,\
+                      zscale=t=bt709:m=bt709:r=tv";
+
+/// The filters that every picture goes through.
+fn finish(media: &Media) -> String {
+    if media.hdr { format!("{TO_SDR},format=yuv420p") } else { "format=yuv420p".into() }
 }
 
 fn seconds(value: f64) -> String {
@@ -72,7 +80,7 @@ impl Preview<'_> {
         fs::create_dir_all(&self.folder)?;
         // What made the player press the shortcut happened a few seconds before.
         let time = seconds((self.media.duration - 8.0).max(self.media.duration / 2.0));
-        let [poster, small] = if is_narrow(self.media) { ["1280:720", "480:270"] } else { ["-2:720", "-2:270"] };
+        let [poster, small] = if self.media.is_narrow() { ["1280:720", "480:270"] } else { ["-2:720", "-2:270"] };
         let filter = format!(
             "[0:v:0]scale={poster}:flags=bicubic,setsar=1,{},split[poster][copy];[copy]scale={small}:flags=area[small]",
             finish(self.media)
@@ -122,7 +130,7 @@ impl Preview<'_> {
             // The key frame before is close enough, and only one picture has to be decoded.
             args.extend(["-noaccurate_seek", "-ss", time, "-t", "0.5", "-threads", "1", "-i", clip]);
             // On a wide picture, only the center is kept.
-            let shape = if is_narrow(self.media) { "scale=228:128" } else { "scale=-2:128,crop='min(iw,228)':128" };
+            let shape = if self.media.is_narrow() { "scale=228:128" } else { "scale=-2:128,crop='min(iw,228)':128" };
             filter += &format!(
                 "[{i}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,{shape},scale=228:128,setsar=1,{}[p{i}];",
                 finish(self.media)

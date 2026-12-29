@@ -10,54 +10,24 @@ export interface Clip {
   duration: number;
   width: number;
   height: number;
-  /** Bytes, exports included. */
+  /** Bytes. */
   size: number;
   favorite: boolean;
-  edited: boolean;
+  /** What is left is the moment that the user kept. */
+  adjusted: boolean;
   /** Its disk is not there. */
   missing: boolean;
   thumbnail: boolean;
+  /** The folder of its previews. */
+  preview: string;
 }
 
-export const DESTINATIONS = ['original', 'discord', 'youtube', 'x', 'vertical'] as const;
-export type Destination = (typeof DESTINATIONS)[number];
-
-export interface Frame {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface ExportRequest {
+/** The part of a clip that the user selected. */
+export interface Moment {
   clipId: number;
-  destination: Destination;
   start: number;
   end: number;
-  pcVolume: number;
-  micVolume: number;
   stretch: boolean;
-  frame: Frame | null;
-}
-
-export interface ExportPlan {
-  width: number;
-  height: number;
-  fps: number;
-  size: number;
-  maxLength: number | null;
-  tooLong: boolean;
-}
-
-export interface Export {
-  id: number;
-  clipId: number;
-  destination: Destination;
-  state: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled';
-  progress: number;
-  path: string | null;
-  size: number;
-  code: string | null;
 }
 
 export interface Status {
@@ -115,7 +85,6 @@ export interface Snapshot {
   /** The game that hid from the last clip. */
   hiddenGame: string | null;
   move: { clips: number; done: number; failed: number; over: boolean; stopped: boolean } | null;
-  exports: Export[];
   memory: Partial<Memory> | null;
 }
 
@@ -171,13 +140,8 @@ export interface Memory {
   scroll: number;
   /** The clip open in the re-cut screen. */
   open: { id: number; start: number; end: number; position: number } | null;
-  destination: Destination;
-  pcVolume: number;
-  micVolume: number;
   /** Sizes of clips, such as "1920x1200", that the user does not want stretched. */
   unstretched: string[];
-  /** The last vertical framing for each size of clip. */
-  frames: Record<string, Frame>;
 }
 
 /** Every call the page can make to the engine: parameters, then result. */
@@ -188,9 +152,8 @@ export interface Calls {
   'clip.open': [{ id: number }, ClipDetails];
   'clip.close': [undefined, null];
   'clip.favorite': [{ id: number; favorite: boolean }, null];
-  'export.plan': [ExportRequest, ExportPlan];
-  'export.start': [ExportRequest, number];
-  'export.cancel': [number, null];
+  /** Replaces the recording. Returns the size of the clip. */
+  'moment.keep': [Moment, number];
   'settings.set': [SettingChange, null];
   'sound.devices': [undefined, SoundDevices];
   'folder.change': [{ path: string; moveClips?: boolean }, FolderQuestion | null];
@@ -201,7 +164,6 @@ export interface Calls {
 
 export interface Events {
   changed: null;
-  exports: Export[];
   status: Status;
   /** The pictures and the waves of this clip exist. */
   preview: number;
@@ -221,9 +183,12 @@ export interface Bridge {
   /** The gallery is drawn: the window can be shown. */
   ready(): void;
   remember(memory: Memory): void;
-  /** Shows a clip, or the file of a finished export, in Windows Explorer. */
+  /** Shows a clip in Windows Explorer. */
   showClip(id: number): void;
-  showExport(id: number): void;
+  /** SelfCut knows how to receive a clip. */
+  hasSelfcut: boolean;
+  /** Opens the browser on a new project with this clip. `false` when it could not. */
+  openInSelfcut(id: number): Promise<boolean>;
   /** Opens the folder of the clips. */
   showFolder(): void;
   pickFolder(current: string): Promise<string | null>;

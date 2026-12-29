@@ -7,9 +7,12 @@ export const SUGGESTED_SECONDS = 30;
 /** `moment`: seconds, when the user found one in the gallery. */
 export function openClip(clip: Clip, moment?: number): void {
   if (clip.missing) return;
-  const suggestion = Math.max(0, clip.duration - SUGGESTED_SECONDS);
+  // A clip that was already adjusted is as long as it should be.
+  const length = clip.adjusted ? clip.duration : Math.min(clip.duration, SUGGESTED_SECONDS);
+  const suggestion = clip.duration - length;
   const position = moment ?? suggestion;
   // A moment inside the suggestion only moves the playhead.
   const start = Math.min(position, suggestion);
-  go({ open: { id: clip.id, start, end: start + Math.min(clip.duration, SUGGESTED_SECONDS), position }, selected: clip.id });
+  const end = start + length;
+  go({ open: { id: clip.id, start, end, position }, selected: clip.id });
 }

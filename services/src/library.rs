@@ -14,7 +14,7 @@ use chrono::{Local, NaiveDateTime, TimeZone};
 use crate::{
     Problem, Saved,
     cleanup::choose,
-    core::{Core, EXPORTS, PART, Refusal, lock, prepare_folder},
+    core::{Core, PART, Refusal, lock, prepare_folder},
     db::{Clip, NewClip},
     moving,
     probe::probe,
@@ -81,7 +81,7 @@ fn add(core: &Core, saved: &Saved) -> Result<()> {
     }
     let db = core.db();
     let budget: u64 = db.recall(BUDGET)?.unwrap_or(0);
-    db.remember(BUDGET, &(budget + 2 * clip.own_size))?;
+    db.remember(BUDGET, &(budget + 2 * clip.size))?;
     drop(db);
     core.changed();
     core.preview_signal.notify();
@@ -100,27 +100,21 @@ fn refresh(core: &Core) -> Result<()> {
     let mut changed = core.check_folders();
     let _files = lock(&core.files);
     let files = core.db().files()?;
-    let mut gone = HashSet::new();
     for file in files {
-        let clips_folder = if file.destination.is_some() { file.folder.parent() } else { Some(file.folder.as_path()) };
-        if !clips_folder.is_some_and(|folder| core.is_reachable(folder)) || file.path().exists() {
+        if !core.is_reachable(&file.folder) || file.path().exists() {
             continue;
         }
         // Asked again: the disk may have just left.
-        if !clips_folder.is_some_and(Path::is_dir) {
+        if !file.folder.is_dir() {
             continue;
         }
         changed = true;
         log::info!("{} is gone", file.path().display());
-        if file.destination.is_none() {
-            core.db().remove_clip(file.clip_id)?;
-            gone.insert(file.clip_id);
-        } else if !gone.contains(&file.clip_id) {
-            core.db().remove_file(file.id)?;
+        let clip = core.db().clip(file.clip_id)?;
+        core.db().remove_clip(file.clip_id)?;
+        if let Some(clip) = clip {
+            let _ = fs::remove_dir_all(core.cache.join(clip.preview()));
         }
-    }
-    for clip in gone {
-        let _ = fs::remove_dir_all(core.cache.join(clip.to_string()));
     }
     if changed {
         core.changed();
@@ -180,7 +174,7 @@ fn read_name(name: &str) -> Option<(String, i64)> {
 fn remove_parts(core: &Core) {
     let mut folders = vec![core.folder(), core.default_folder.clone()];
     folders.extend(core.db().files().unwrap_or_default().into_iter().map(|file| file.folder));
-    let folders: HashSet<_> = folders.into_iter().flat_map(|folder| [folder.join(EXPORTS), folder]).collect();
+    let folders: HashSet<_> = folders.into_iter().collect();
     for entry in folders.iter().filter_map(|folder| fs::read_dir(folder).ok()).flatten().flatten() {
         if entry.file_name().to_string_lossy().starts_with(PART) {
             let _ = fs::remove_file(entry.path());
@@ -218,19 +212,14 @@ pub fn clean(core: &Core, budget: Option<u64>) -> Result<()> {
     Ok(())
 }
 
-/// The clip and its exports leave together. The clip goes first: without it, the exports stay in
-/// the library until the next time.
 fn recycle(core: &Core, clip: &Clip) -> Result<()> {
     let _files = lock(&core.files);
-    for file in core.db().files_of(clip.id)? {
-        let path = file.path();
-        if path.exists() {
-            core.host.recycle(&path)?;
-        }
+    if clip.path().exists() {
+        core.host.recycle(&clip.path())?;
     }
     core.db().remove_clip(clip.id)?;
-    let _ = fs::remove_dir_all(core.cache.join(clip.id.to_string()));
-    log::info!("{} went to the recycle bin, with its exports", clip.path().display());
+    let _ = fs::remove_dir_all(core.cache.join(clip.preview()));
+    log::info!("{} went to the recycle bin", clip.path().display());
     Ok(())
 }
 
@@ -292,7 +281,7 @@ pub fn run_previews(core: &Core) {
     // Not tried again before a restart.
     let mut failed = HashSet::new();
     while !core.quitting() {
-        let is_ready = |clip: &Clip| failed.contains(&clip.id) || core.preview(clip, &clip.media).is_complete();
+        let is_ready = |clip: &Clip| failed.contains(&clip.preview()) || core.preview(clip, &clip.media).is_complete();
         // The clip that the user is looking at comes first, and does not wait for the end of a game.
         let viewed = core.viewed_clip().filter(|clip| !is_ready(clip));
         let next = viewed.or_else(|| {
@@ -310,7 +299,7 @@ pub fn run_previews(core: &Core) {
         let had_thumbnail = preview.has_thumbnail();
         if let Err(error) = if had_thumbnail { preview.make_rest() } else { preview.make_thumbnail() } {
             log::warn!("No preview for {}: {error:#}", clip.path().display());
-            failed.insert(clip.id);
+            failed.insert(clip.preview());
         }
         if had_thumbnail {
             core.send("preview", &serde_json::json!(clip.id));

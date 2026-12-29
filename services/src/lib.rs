@@ -1,5 +1,5 @@
 //! Everything the interface of Rollback needs, apart from recording: the library, the previews,
-//! the exports, the cleanup, the move of clips, and the pipe through which it asks for them.
+//! the moments that are kept, the cleanup, the move of clips, and the pipe through which it asks for them.
 //!
 //! Knows nothing of OBS and little of Windows: the engine gives the rest through [`Host`]. It can
 //! then be tested on any system.
@@ -7,10 +7,9 @@
 mod cleanup;
 mod core;
 mod db;
-mod export;
-mod exports;
 mod ffmpeg;
 mod library;
+mod moments;
 mod moving;
 mod preview;
 mod probe;
@@ -139,7 +138,7 @@ pub fn pipe_name(user: &str) -> String {
     format!(r"\\.\pipe\rollback-{user}")
 }
 
-/// Stops everything when dropped. Unfinished work resumes at the next start, except exports.
+/// Stops everything when dropped. Unfinished work resumes at the next start.
 pub struct Services {
     core: Arc<Core>,
     tasks: Sender<Task>,
@@ -160,7 +159,6 @@ impl Services {
         let threads = vec![
             spawn("library", Box::new(move |core| library::run(core, &incoming)))?,
             spawn("previews", Box::new(library::run_previews))?,
-            spawn("exports", Box::new(exports::run))?,
             spawn("moves", Box::new(moving::run))?,
         ];
         // Never joined: it waits for the interface, and holds nothing to finish.
@@ -190,9 +188,9 @@ impl Services {
         self.core.set_status(status);
     }
 
-    /// An export or a move is going on: not a good time to restart.
+    /// A cut or a move is going on: not a good time to restart.
     pub fn is_busy(&self) -> bool {
-        self.core.exports.is_busy() || !self.core.db().moves().unwrap_or_default().is_empty()
+        self.core.moments.is_busy() || !self.core.db().moves().unwrap_or_default().is_empty()
     }
 
     fn send(&self, task: Task) {
@@ -204,10 +202,10 @@ impl Services {
 impl Drop for Services {
     fn drop(&mut self) {
         self.core.quit.store(true, Ordering::Relaxed);
-        self.core.exports.cancel_all();
         self.core.wake();
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
+        self.core.moments.wait();
     }
 }

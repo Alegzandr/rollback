@@ -1,13 +1,15 @@
 import { type ComponentType, useEffect, useLayoutEffect, useState } from 'react';
-import type { Export } from '../shared/types.ts';
 import { Gallery } from './Gallery.tsx';
 import { Icon } from './Icon.tsx';
+import { Selfcut } from './Selfcut.tsx';
 import { SettingsScreen } from './Settings.tsx';
-import { reload, setState, useStore, watchExports } from './store.ts';
+import { reload, setState, useStore } from './store.ts';
 import { t } from './text.ts';
 import { TopBar } from './TopBar.tsx';
 
 const TOAST_MS = 4000;
+/** With something to click. */
+const OFFER_MS = 10_000;
 
 /** The gallery is all that the first picture needs: the rest is loaded right after. */
 const loadRecut = () => import('./recut/Recut.tsx');
@@ -26,8 +28,6 @@ export function App() {
     void loadRecut().then((module) => setRecut(() => module.Recut));
     return () => cancelAnimationFrame(frame);
   }, [ready, lost]);
-
-  useEffect(() => (ready ? watchExports(announce) : undefined), [ready]);
 
   if (ready && open !== null) {
     return (
@@ -66,26 +66,15 @@ function NoEngine() {
   );
 }
 
-function announce(item: Export): void {
-  if (item.state === 'done') {
-    window.rollback.showExport(item.id);
-    const title = t.exported(t[item.destination], item.size);
-    setState({ toast: { kind: 'success', title, text: t.exportedHelp } });
-  } else if (item.state === 'failed') {
-    const reasons: Record<string, string> = { diskFull: t.exportDiskFull, clipMissing: t.exportClipMissing };
-    const title = reasons[item.code ?? ''] ?? t.exportFailed;
-    setState({ toast: { kind: 'failure', title, text: t.exportFailedHelp } });
-  }
-}
-
 function ToastArea() {
   const toast = useStore((s) => s.toast);
   useEffect(() => {
     // A failure stays until it is read.
     if (toast?.kind !== 'success') return;
-    const timer = setTimeout(() => setState({ toast: null }), TOAST_MS);
+    const timer = setTimeout(() => setState({ toast: null }), toast.kept === undefined ? TOAST_MS : OFFER_MS);
     return () => clearTimeout(timer);
   }, [toast]);
+  const offer = toast?.kept !== undefined && window.rollback.hasSelfcut;
   return (
     <div className="toast-area" role="status">
       {toast && (
@@ -94,6 +83,7 @@ function ToastArea() {
           <div>
             <div className="strong">{toast.title}</div>
             <div className="muted">{toast.text}</div>
+            {offer && <Selfcut id={toast.kept!} />}
           </div>
           <button type="button" className="icon-button" aria-label={t.close} onClick={() => setState({ toast: null })}>
             <Icon name="x" size={16} />
