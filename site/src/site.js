@@ -73,8 +73,9 @@
     const glide = (now) => {
       // Something else moves the page, such as a key or the scrollbar: it wins.
       if (!last || Math.abs(scrollY - at) > 2) return (last = 0);
-      at += (goal - at) * (1 - Math.exp(-Math.min(50, now - last) / EASE_MS));
-      last = now;
+      // The time of a frame can be before the wheel that asked for it: never a step back.
+      at += (goal - at) * (1 - Math.exp(-Math.max(0, Math.min(50, now - last)) / EASE_MS));
+      last = Math.max(last, now);
       const done = Math.abs(goal - at) < 0.5;
       scrollTo({ top: done ? goal : at, behavior: 'instant' });
       if (done) last = 0;
@@ -93,19 +94,28 @@
     }, { passive: false });
   }
 
-  // What is still below comes in when it is reached, once. Without this script, everything is there.
+  // What is below comes in when it is reached, and again after the page went back above it. On the way
+  // up, everything is in its place. Without this script too.
   if (!still) {
+    const LINE = 0.82;
+    // Everything above the screen counts as reached, however fast the page jumps over it.
+    const ABOVE = '100000px';
     const arrive = new IntersectionObserver((entries) => {
-      for (const { isIntersecting, target } of entries) {
-        if (!isIntersecting) continue;
-        arrive.unobserve(target);
-        target.classList.replace('waiting', 'seen');
-      }
-    }, { rootMargin: '0px 0px -22% 0px' });
-    for (const part of document.querySelectorAll('.mix, .film, .choices, .halves, .show dl, .get')) {
-      if (part.closest('.hero') || part.getBoundingClientRect().top < innerHeight) continue;
+      for (const { isIntersecting, target } of entries) if (isIntersecting) target.classList.replace('waiting', 'seen');
+    }, { rootMargin: `${ABOVE} 0px ${Math.round((LINE - 1) * 100)}% 0px` });
+    const wait = (part) => {
+      part.classList.remove('seen');
       part.classList.add('waiting');
+    };
+    const leave = new IntersectionObserver((entries) => {
+      for (const { isIntersecting, target, boundingClientRect } of entries) {
+        if (!isIntersecting && boundingClientRect.top >= innerHeight) wait(target);
+      }
+    }, { rootMargin: `${ABOVE} 0px 0px 0px` });
+    for (const part of document.querySelectorAll('.mix, .show h2, .show .film, .show dl, .choices h2, .choices dl > div, .halves, .get')) {
+      if (part.getBoundingClientRect().top > innerHeight * LINE) wait(part);
       arrive.observe(part);
+      leave.observe(part);
     }
   }
 }
