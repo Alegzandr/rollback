@@ -9,17 +9,20 @@ use toml_edit::{DocumentMut, Item, value};
 
 use crate::cleanup::GB;
 
-/// `None`: Rollback chooses.
+/// The same values as in the engine, for what the file does not say.
+const HEIGHT: u32 = 1080;
+const FPS: f64 = 60.0;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub shortcut: String,
     pub clip_seconds: u32,
-    /// Height of the clips.
+    /// Height of the clips. `None`: the one of the screen.
     pub resolution: Option<u32>,
-    pub fps: Option<f64>,
+    pub fps: f64,
     pub folder: Option<PathBuf>,
-    /// Bytes.
+    /// Bytes. `None`: Rollback chooses.
     pub max_space: Option<u64>,
     /// Identifiers of Windows.
     pub sound_device: Option<String>,
@@ -33,7 +36,7 @@ pub enum Change {
     Shortcut(String),
     ClipSeconds(u32),
     Resolution(Option<u32>),
-    Fps(Option<f64>),
+    Fps(f64),
     /// Bytes.
     MaxSpace(Option<u64>),
     SoundDevice(Option<String>),
@@ -77,8 +80,11 @@ impl SettingsFile {
         Settings {
             shortcut: text("shortcut").unwrap_or("F8").to_owned(),
             clip_seconds: whole("clip_seconds").unwrap_or(300),
-            resolution: whole("resolution"),
-            fps: number("fps"),
+            resolution: match text("resolution") {
+                Some(word) if word.eq_ignore_ascii_case("native") => None,
+                _ => Some(whole("resolution").unwrap_or(HEIGHT)),
+            },
+            fps: number("fps").unwrap_or(FPS),
             folder: text("folder").map(PathBuf::from),
             max_space: number("max_space").map(|size| (size * GB as f64) as u64),
             sound_device: text("sound_device").map(str::to_owned),
@@ -93,8 +99,8 @@ impl SettingsFile {
             Change::Shortcut(shortcut) => ("shortcut", value(shortcut)),
             Change::ClipSeconds(length) => ("clip_seconds", value(i64::from(*length))),
             Change::Resolution(height) => ("resolution", height.map_or(value("native"), |h| value(i64::from(h)))),
-            Change::Fps(Some(fps)) if fps.fract() == 0.0 => ("fps", value(*fps as i64)),
-            Change::Fps(fps) => ("fps", fps.map_or(value("auto"), value)),
+            Change::Fps(fps) if fps.fract() == 0.0 => ("fps", value(*fps as i64)),
+            Change::Fps(fps) => ("fps", value(*fps)),
             Change::MaxSpace(size) => ("max_space", size.map_or(value("auto"), |s| value((s / GB).max(1) as i64))),
             // Empty: follow Windows.
             Change::SoundDevice(id) => ("sound_device", value(id.as_deref().unwrap_or_default())),
@@ -140,7 +146,7 @@ mod tests {
         let write = |change| file.write(&change, |_| Ok(())).unwrap();
         write(Change::ClipSeconds(60));
         write(Change::Shortcut("Ctrl+F9".into()));
-        write(Change::Fps(Some(82.5)));
+        write(Change::Fps(82.5));
         write(Change::MaxSpace(Some(100 * GB)));
         write(Change::Folder(Some(r"D:\Clips".into())));
         write(Change::SoundDevice(Some("{0.0.0}.{a}".into())));
@@ -150,18 +156,19 @@ mod tests {
         let expected = Settings {
             shortcut: "Ctrl+F9".into(),
             clip_seconds: 60,
-            resolution: None,
-            fps: Some(82.5),
+            resolution: Some(1080),
+            fps: 82.5,
             folder: Some(r"D:\Clips".into()),
             max_space: Some(100 * GB),
             sound_device: Some("{0.0.0}.{a}".into()),
             microphone_device: None,
         };
         assert_eq!(file.read(), expected);
-        write(Change::Fps(None));
+        write(Change::Fps(60.0));
+        write(Change::Resolution(None));
         write(Change::MaxSpace(None));
         write(Change::Folder(None));
-        assert_eq!(file.read(), Settings { fps: None, max_space: None, folder: None, ..expected });
+        assert_eq!(file.read(), Settings { fps: 60.0, resolution: None, max_space: None, folder: None, ..expected });
     }
 
     #[test]
@@ -169,6 +176,7 @@ mod tests {
         let folder = Folder::new("settings");
         let file = SettingsFile::new(folder.join("config.toml"));
         assert_eq!((file.read().clip_seconds, file.read().shortcut), (300, "F8".into()));
+        assert_eq!((file.read().resolution, file.read().fps), (Some(1080), 60.0));
         assert!(file.write(&Change::Shortcut("F99".into()), |_| bail!("unknown key")).is_err());
         assert!(!folder.join("config.toml").exists());
     }

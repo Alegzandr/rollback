@@ -38,9 +38,11 @@ export const en = {
   adjust: 'Adjust',
   recorded: (seconds: number) => `${duration(seconds)} recorded`,
   clipName: (app: string, when: string) => `${app}, ${when}`,
-  empty: (key: string) => `Press ${key} during a game to save your first clip.`,
+  noClips: 'No clips yet',
+  noClipsHelp: ['Press ', (seconds: number) => ` during a game to keep the last ${duration(seconds)}.`] as [string, (seconds: number) => string],
   changeKey: 'Change the key',
-  noFavorites: 'Star a clip to keep it forever. It will show up here.',
+  noFavorites: 'No favorites yet',
+  noFavoritesHelp: 'Click the star of a clip: the cleanup will never delete it.',
   allClips: 'See all clips',
   noEngine: 'The Rollback engine does not answer. The clips already saved are safe.',
   startEngine: 'Restart the engine',
@@ -106,20 +108,22 @@ export const en = {
   close: 'Close',
 
   // Settings
-  engine: 'Engine',
-  bufferFor: (seconds: number) => `Buffer for ${duration(seconds)}`,
-  interfacePlaying: 'Interface while you play',
-  closed: 'Closed',
-  saving: 'Saving',
+  recording: 'Recording',
+  clipLength: 'Clip length',
+  clipLengthHelp: (memory: number) => `${size(memory)} of memory while you play`,
+  storage: 'Storage',
+  clipsFolder: 'Clips folder',
+  folderAndSpace: (path: string, free: number) => `${path}, ${gigabytes(free)} free`,
+  maxSpace: 'Maximum space',
+  maxSpaceHelp: (count: number) => `About ${clips(count)}. Your favorites never leave.`,
+  startup: 'Startup',
+  startWithWindows: 'Start with Windows',
+  startWithWindowsHelp: 'Without opening a window: only the icon next to the clock',
+  footprint: (memory: number) => `Rollback uses ${size(memory)} of memory on top of the clips. With its window closed, the interface takes nothing.`,
+  deviceAuto: (name: string | undefined) => (name ? `Same as Windows (${name})` : 'Same as Windows'),
   shortcut: 'Shortcut',
-  shortcutHelp: 'A key or a combination.',
   pressKey: 'Press a key',
   shortcutRefused: 'This key cannot be used. Pick another one.',
-  clipLength: (seconds: number) => `Clip length: ${duration(seconds)}`,
-  clipLengthHelp: (memory: number, clip: number, max: number) =>
-    `${size(memory)} of memory while you play, ${size(clip)} per clip. Longest on this PC: ${duration(max)}.`,
-  clipsFolder: (path: string) => `Clips folder: ${path}`,
-  freeSpace: (free: number) => `${gigabytes(free)} free on this disk.`,
   folderNotWritable: 'Rollback cannot write in this folder. The previous one is kept.',
   change: 'Change',
   stop: 'Stop',
@@ -134,42 +138,19 @@ export const en = {
   moveNoRoom: (bytes: number, to: string) => `${size(bytes)} are missing in ${to} to move them.`,
   moveClips: 'Move clips',
   leaveClips: 'Leave clips',
-  picture: 'Picture',
   frameRate: 'Frames per second',
-  frameRateAuto: (fps: string) => `Auto (${fps})`,
-  frameRateWhy: (fps: string, hz: string, part: number) =>
-    part === 1
-      ? `Chosen: ${fps}, like your screen.`
-      : part === 2
-        ? `Chosen: ${fps}, half of your ${hz} Hz screen.`
-        : `Chosen: ${fps}, a ${ordinal(part)} of your ${hz} Hz screen.`,
-  frameRateOwn: 'Your choice. More is smoother and takes more memory.',
   resolution: 'Resolution',
-  resolutionNative: (width: number, height: number) => `Native (${width} x ${height})`,
-  resolutionWhy: (width: number, height: number) => `Chosen: ${width} x ${height}, the one of your screen.`,
-  resolutionOwn: 'Your choice. Lower takes less memory.',
+  resolutionNative: (width: number, height: number) => `The screen’s (${width} x ${height})`,
   sound: 'Sound',
   soundDevice: 'Sound to record',
   microphoneDevice: 'Microphone',
-  deviceAuto: (name: string | undefined) => (name ? `Auto (${name})` : 'Auto'),
-  deviceWhy: 'Follows Windows, even if you change it while you play.',
-  deviceOwn: 'Your choice. If you unplug it, Rollback follows Windows until it is back.',
   deviceUnplugged: (name: string | undefined) =>
     name ? `Your choice is unplugged. Meanwhile, Rollback records ${name}.` : 'Your choice is unplugged.',
   deviceMissing: 'Unplugged device',
   deviceNone: 'Nothing is plugged in.',
-  cleanup: 'Cleanup',
-  maxSpace: (bytes: number) => `Maximum space: ${gigabytes(bytes)}`,
-  maxSpaceWhy: (bytes: number) => `Chosen for this disk: ${gigabytes(bytes)}. `,
-  maxSpaceHelp: (count: number, seconds: number) =>
-    `About ${count} clips of ${duration(seconds)}. Past it, clips without a kept moment leave first. Never your favorites.`,
   settingFailed: 'This setting could not be saved.',
 
   // Dates
 };
-
-function ordinal(part: number): string {
-  return { 3: 'third', 4: 'quarter', 5: 'fifth', 6: 'sixth' }[part] ?? `1/${part}`;
-}
 
 export type Texts = typeof en;

@@ -10,6 +10,7 @@
   --canvas: #F7F8FA;
   --surface: #FFF;
   --surface-muted: #F3F4F6;
+  --hover: #E9EBEF;
   --border: #E6E8EC;
   --border-strong: #D3D7DE;
   --text: #14161A;
@@ -38,6 +39,7 @@
     --canvas: #0E0F12;
     --surface: #16181D;
     --surface-muted: #1D2026;
+    --hover: #282C35;
     --border: #272A31;
     --border-strong: #353942;
     --text: #ECEEF1;
@@ -206,11 +208,15 @@ svg {
 .entry[aria-current] {
   color: var(--text);
 }
+.entry:hover::after,
 .entry[aria-current]::after {
   content: '';
   position: absolute;
   inset: auto var(--s4) 0;
   height: 3px;
+  background: var(--border-strong);
+}
+.entry[aria-current]::after {
   background: var(--accent);
 }
 .entry:focus-visible {
@@ -245,6 +251,7 @@ svg {
   background: var(--text-muted);
 }
 .space:hover {
+  background: var(--hover);
   color: var(--text);
 }
 .space.full .figure {
@@ -318,19 +325,13 @@ svg {
   background: transparent;
 }
 .secondary:not(:disabled):hover,
-.ghost:not(:disabled):hover {
-  background: var(--surface-muted);
+.ghost:not(:disabled):hover,
+select:hover {
+  background: var(--hover);
 }
 .button[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-soft);
-}
-.small {
-  height: 28px;
-  color: var(--text-muted);
-}
-.wide {
-  width: 100%;
 }
 .square {
   width: 36px;
@@ -347,7 +348,7 @@ svg {
   background: transparent;
 }
 .icon-button:hover {
-  background: var(--surface-muted);
+  background: var(--hover);
 }
 .segments {
   display: flex;
@@ -371,7 +372,13 @@ svg {
   color: var(--text-muted);
 }
 .segments button:hover {
+  background: var(--hover);
   color: var(--text);
+}
+/* Already there: a click would do nothing. */
+.segments button[aria-pressed='true'],
+.entry[aria-current] {
+  cursor: default;
 }
 .segments button[aria-pressed='true'] {
   background: var(--surface-muted);
@@ -398,6 +405,14 @@ input[type='range']::-webkit-slider-thumb {
   border-radius: 50%;
   background: var(--text);
   appearance: none;
+  transition: box-shadow 120ms ease-out;
+}
+input[type='range']:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--text) 16%, transparent);
+}
+input[type='range'],
+select {
+  cursor: pointer;
 }
 select {
   width: 100%;
@@ -424,6 +439,17 @@ option {
   align-items: center;
   justify-content: center;
   gap: var(--s4);
+}
+.message > svg {
+  color: var(--text-subtle);
+}
+.message h2 + p {
+  margin-top: calc(-1 * var(--s2));
+}
+.message kbd {
+  display: inline-block;
+  margin: 0 2px;
+  color: var(--text);
 }
 .message p {
   max-width: 44ch;
@@ -506,12 +532,6 @@ dialog .danger {
 }
 .dialog-buttons > :first-child {
   margin-right: auto;
-}
-.empty {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s5);
 }
 
 /* Clips, in both views */
@@ -622,7 +642,7 @@ dialog .danger {
   transition: opacity 120ms ease-out;
 }
 .small-star:hover {
-  background: var(--surface-muted);
+  background: var(--hover);
   color: var(--text);
 }
 .small-star[aria-pressed='true'] {
@@ -860,7 +880,7 @@ dialog .danger {
   text-align: left;
 }
 .line .columns:hover {
-  background: var(--surface);
+  background: var(--hover);
 }
 .line .columns[aria-pressed='true'] {
   background: var(--surface-muted);
@@ -891,34 +911,23 @@ dialog .danger {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
-/* As wide as the header, with the scroll bar in the margin. */
+/* One column, narrow enough for the eye to go from a name to its value. */
 .content > .settings {
   margin: 0;
-  padding: 0 22px var(--s6) var(--s6);
+  padding: 20px 0 var(--s6);
   overflow-y: scroll;
+  scrollbar-gutter: stable both-edges;
 }
 .settings > * {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  padding: var(--s3) 0;
-  border-top: 1px solid var(--border);
+  width: min(760px, 100% - 2 * var(--s5));
+  margin: 0 auto;
 }
-.settings section > h2 {
-  padding: var(--s3) 0;
-}
-.settings > .figures {
-  grid-template-columns: 240px repeat(2, minmax(0, 1fr));
-  padding: 0 0 var(--s5);
-  border: 0;
-}
-.figures .key-figure {
-  margin-top: var(--s1);
-}
-.label {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: var(--medium);
+.settings h2 {
+  margin: var(--s5) 0 var(--s2);
   color: var(--text-muted);
+}
+.settings > p {
+  margin-top: var(--s5);
 }
 .key-figure {
   font-size: 24px;
@@ -927,22 +936,84 @@ dialog .danger {
   white-space: nowrap;
 }
 .setting {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: var(--s6);
+  display: flex;
   align-items: center;
-  padding: var(--s3) 0;
+  gap: var(--s5);
+  min-height: 64px;
+  padding: var(--s3) var(--s4);
+}
+.setting + .setting {
+  border-top: 1px solid var(--border);
 }
 .setting label,
 .setting .name {
   display: block;
-  font-weight: var(--medium);
+  font: var(--medium) 15px/22px Oxanium, 'Segoe UI', sans-serif;
 }
-.setting .gauge {
-  max-width: 480px;
+.setting .help {
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
 }
 .setting .failed {
   color: var(--danger);
+}
+.setting > :last-child:not(.switch) {
+  flex: none;
+  width: 304px;
+}
+.setting .button,
+.setting select {
+  background: var(--surface-muted);
+}
+.setting .button:hover,
+.setting select:hover {
+  background: var(--hover);
+}
+.slider {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+}
+.slider input {
+  flex: 1;
+  min-width: 0;
+}
+.slider output {
+  width: 56px;
+  font: var(--medium) 15px/22px Oxanium, 'Segoe UI', sans-serif;
+  text-align: right;
+  white-space: nowrap;
+}
+.switch {
+  flex: none;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--border-strong);
+  cursor: pointer;
+  appearance: none;
+  transition: background-color 120ms ease-out;
+}
+.switch::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: light-dark(var(--surface), var(--text));
+  transition: transform 120ms ease-out;
+}
+.switch:checked {
+  background: var(--accent);
+}
+.switch:checked::before {
+  background: var(--on-accent);
+  transform: translateX(20px);
+}
+.switch:not(:disabled):hover {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 16%, transparent);
 }
 
 /* Re-cut */
@@ -1022,7 +1093,7 @@ dialog .danger {
   background: var(--surface-muted);
 }
 .icon-button.play:hover {
-  background: var(--border);
+  background: var(--hover);
 }
 kbd {
   min-width: 20px;

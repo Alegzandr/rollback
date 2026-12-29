@@ -113,6 +113,14 @@ impl Host for Windows {
         };
         Ok(SoundDevices { outputs: list(Kind::Output)?, microphones: list(Kind::Microphone)? })
     }
+
+    fn starts_with_windows(&self) -> bool {
+        system::starts_with_windows()
+    }
+
+    fn start_with_windows(&self, start: bool) -> Result<()> {
+        system::start_with_windows(start)
+    }
 }
 
 /// Where the disk of a path is mounted, such as `C:\`. The path may not exist.

@@ -24,8 +24,8 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - **"For TikTok, YouTube…"**: Rollback only cuts. Going vertical, or to the format of a site, is up to the user and belongs to a real editor. This button opens the browser on a new project of SelfCut with the clip on its timeline. It only shows once the clip was adjusted: right after "Keep this moment", then on that clip in the list and at the top of the re-cut screen. There, it waits while the selection differs from what is kept, since the file is what is sent. A clip that was adjusted can always be adjusted again. See "SelfCut".
 - **Clips narrower than 16:9** (4:3, 5:4, 16:10 desktops): the app always shows them stretched to 16:9, in playback, thumbnails and hover preview. Clips in 16:9 or wider are never stretched. The engine already records at the desktop resolution, so a game in 4:3 on a 16:9 desktop needs nothing here.
 - **Going back**: on these clips only, the re-cut screen has a "Stretch to 16:9" button, on by default. Turning it off shows the original format, which matters on native 16:10 screens such as many laptops. The choice is remembered for clips of the same size, so it is made only once. Nothing in the settings. Ignore differences under 2%, because sizes such as 1360 x 768 are 16:9 in practice.
-- **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
-- **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, clips folder, frame rate, resolution, maximum space, sound to record and microphone. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
+- **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says so, and which key saves a clip.
+- **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, clips folder, frame rate, resolution, maximum space, sound to record, microphone and start with Windows. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
 - **Menu**: Clips, Favorites, Settings and the space used, in the title bar, to leave the full width to the clips. The re-cut screen replaces it with the name of the clip.
 - **States**: empty, loading, error and success are covered on every screen.
 - **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Oxanium font, bundled. Dark or light theme, following Windows, with no setting.
@@ -77,7 +77,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - When it is reopened, the user gets back the same view, the same clip, the same selection and the same position.
 - A moment being kept is finished anyway, because the engine cuts it.
 - Window visible but inactive, for example on a second screen during a game: playback paused, no animation, no rendering.
-- No launch at Windows startup. Only the engine starts.
+- No launch of the interface at Windows startup. Only the engine starts, with its tray icon. "Start with Windows" in the settings is on after the first installation. It is the switch of the Windows task manager, so both always agree, and an update never turns it on again.
 
 ## Budgets
 

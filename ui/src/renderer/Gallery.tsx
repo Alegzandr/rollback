@@ -74,16 +74,18 @@ export function Gallery() {
           <Icon name="folder-open" size={16} />
           {t.openFolder}
         </button>
-        <div className="segments" role="group" aria-label={t.view}>
-          <Segment view="timeline" icon="gallery-horizontal-end" label={t.timeline} active={view === 'timeline'} />
-          <Segment view="list" icon="layout-list" label={t.list} active={view === 'list'} />
-        </div>
+        {clips.length > 0 && (
+          <div className="segments" role="group" aria-label={t.view}>
+            <Segment view="timeline" icon="gallery-horizontal-end" label={t.timeline} active={view === 'timeline'} />
+            <Segment view="list" icon="layout-list" label={t.list} active={view === 'list'} />
+          </div>
+        )}
       </header>
       <Banner />
       {!loaded ? (
         <Loading />
       ) : clips.length === 0 ? (
-        <Empty favorites={favorites} />
+        <Empty favorites={favorites} anyClip={all.length > 0} />
       ) : view === 'timeline' ? (
         <Timeline key={`${favorites} ${game}`} days={days} onDay={setSeen} jump={jump} />
       ) : (
@@ -121,21 +123,32 @@ function Segment(props: { view: 'timeline' | 'list'; icon: IconName; label: stri
   );
 }
 
-function Empty({ favorites }: { favorites: boolean }) {
-  const shortcut = useStore((s) => s.snapshot?.settings.shortcut ?? 'F8');
-  return (
-    <main>
-      <Blank />
-      <div className="empty">
-        <h2>{favorites ? t.noFavorites : t.empty(shortcut)}</h2>
-        <button
-          type="button"
-          className={favorites ? 'button primary' : 'button secondary'}
-          onClick={() => go(favorites ? { favorites: false } : { screen: 'settings' })}
-        >
-          {favorites ? t.allClips : t.changeKey}
+function Empty({ favorites, anyClip }: { favorites: boolean; anyClip: boolean }) {
+  const { shortcut, clipSeconds } = useStore((s) => s.snapshot!.settings);
+  if (favorites && anyClip) {
+    return (
+      <main className="message">
+        <Icon name="star" size={32} />
+        <h2>{t.noFavorites}</h2>
+        <p className="muted">{t.noFavoritesHelp}</p>
+        <button type="button" className="button primary" onClick={() => go({ favorites: false })}>
+          {t.allClips}
         </button>
-      </div>
+      </main>
+    );
+  }
+  return (
+    <main className="message">
+      <Icon name={favorites ? 'star' : 'film'} size={32} />
+      <h2>{favorites ? t.noFavorites : t.noClips}</h2>
+      <p className="muted">
+        {t.noClipsHelp[0]}
+        <kbd>{shortcut.replaceAll('+', ' + ')}</kbd>
+        {t.noClipsHelp[1](clipSeconds)}
+      </p>
+      <button type="button" className="button secondary" onClick={() => go({ screen: 'settings', scroll: 0 })}>
+        {t.changeKey}
+      </button>
     </main>
   );
 }

@@ -210,6 +210,11 @@ impl Server {
                 Value::Null
             }
             "sound.devices" => json!(core.host.sound_devices()?),
+            "startup.get" => json!(core.host.starts_with_windows()),
+            "startup.set" => {
+                core.host.start_with_windows(params(input)?)?;
+                json!(core.host.starts_with_windows())
+            }
             "folder.change" => {
                 #[derive(Deserialize)]
                 #[serde(rename_all = "camelCase")]

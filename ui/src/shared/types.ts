@@ -40,7 +40,6 @@ export interface Status {
   screenHeight: number;
   screenHz: number;
   fps: number;
-  autoFps: number;
   codec: string;
   shortcut: boolean;
   paused: boolean;
@@ -50,7 +49,7 @@ export interface Settings {
   shortcut: string;
   clipSeconds: number;
   resolution: number | null;
-  fps: number | null;
+  fps: number;
   folder: string | null;
   maxSpace: number | null;
   /** Identifiers of Windows. */
@@ -156,6 +155,9 @@ export interface Calls {
   'moment.keep': [Moment, number];
   'settings.set': [SettingChange, null];
   'sound.devices': [undefined, SoundDevices];
+  /** Whether the engine starts with Windows. */
+  'startup.get': [undefined, boolean];
+  'startup.set': [boolean, boolean];
   'folder.change': [{ path: string; moveClips?: boolean }, FolderQuestion | null];
   'move.stop': [undefined, null];
   'move.acknowledge': [undefined, null];

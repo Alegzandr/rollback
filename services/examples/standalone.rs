@@ -9,6 +9,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -18,6 +19,7 @@ const GB: u64 = 1024 * 1024 * 1024;
 
 struct Desk {
     bin: PathBuf,
+    startup: AtomicBool,
 }
 
 impl Host for Desk {
@@ -50,6 +52,15 @@ impl Host for Desk {
             microphones: vec![device("c", "Microphone (Arctis 7)", true), device("d", "Microphone (Webcam)", false)],
         })
     }
+
+    fn starts_with_windows(&self) -> bool {
+        self.startup.load(Ordering::Relaxed)
+    }
+
+    fn start_with_windows(&self, start: bool) -> Result<()> {
+        self.startup.store(start, Ordering::Relaxed);
+        Ok(())
+    }
 }
 
 struct Log;
@@ -77,7 +88,7 @@ fn main() -> Result<()> {
     fs::create_dir_all(&bin)?;
     let ffmpeg = std::env::var_os("ROLLBACK_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from);
     let options = Options { data_dir, default_folder: clips.into(), ffmpeg, pipe: pipe.clone() };
-    let services = Services::start(options, Desk { bin })?;
+    let services = Services::start(options, Desk { bin, startup: true.into() })?;
 
     let mut status = Status {
         measured: true,
@@ -90,10 +101,10 @@ fn main() -> Result<()> {
         screen_width: 2560,
         screen_height: 1440,
         screen_hz: 240.0,
-        width: 2560,
-        height: 1440,
-        fps: 120.0,
-        auto_fps: 120.0,
+        width: 1920,
+        height: 1080,
+        fps: 60.0,
+        auto_fps: 60.0,
         codec: "av1".into(),
         shortcut: true,
         paused: false,
