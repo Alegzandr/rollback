@@ -73,7 +73,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 
 **Window closed or minimized: no Electron process.**
 
-- Closing or minimizing the window quits the application at once. Only the tray icon of the engine remains: a double click opens the interface, a right click offers Open, Update and Close.
+- Closing or minimizing the window quits the application at once. Only the tray icon of the engine remains: a double click opens the interface, a right click offers Open and Close, plus Update only while an update is ready to apply.
 - When it is reopened, the user gets back the same view, the same clip, the same selection and the same position.
 - A moment being kept is finished anyway, because the engine cuts it.
 - Window visible but inactive, for example on a second screen during a game: playback paused, no animation, no rendering.

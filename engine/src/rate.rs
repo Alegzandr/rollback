@@ -1,9 +1,6 @@
-//! Frame rates, and the automatic choice.
+//! Frame rates.
 
 use std::fmt;
-
-/// Smoother than most players and sites show, for a reasonable size.
-const AUTO_MAX: u32 = 120;
 
 /// What a CPU may encode next to a game. Screens at 75 Hz keep their rate.
 pub const CPU_MAX: f64 = 75.0;
@@ -11,7 +8,7 @@ pub const CPU_MAX: f64 = 75.0;
 /// Below this, a clip is not worth lowering further.
 const MIN: f64 = 30.0;
 
-/// Frames per second, as a fraction: a third of 280 Hz is not a whole number.
+/// Frames per second, as a fraction: a third of 100 is not a whole number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rate {
     pub frames: u32,
@@ -19,15 +16,9 @@ pub struct Rate {
 }
 
 impl Rate {
-    /// Every nth picture of the screen, so that motion stays regular: the most that does not
-    /// exceed 120, or the rate asked for. Each step of `lowered` goes to the next divisor.
-    pub fn choose(asked: Option<u32>, refresh_hz: u32, lowered: u32) -> Self {
-        let screen = nominal(refresh_hz.max(1));
-        let (frames, divisor) = match asked {
-            Some(asked) => (asked.min(screen), 1),
-            None => (screen, screen.div_ceil(AUTO_MAX)),
-        };
-        Self { frames, seconds: divisor + lowered }.simplified()
+    /// The rate asked for, or the screen's if it is lower. Each step of `lowered` divides it more.
+    pub fn choose(asked: u32, refresh_hz: u32, lowered: u32) -> Self {
+        Self { frames: asked.min(nominal(refresh_hz.max(1))), seconds: 1 + lowered }.simplified()
     }
 
     pub fn per_second(self) -> f64 {
@@ -63,31 +54,20 @@ pub fn nominal(refresh_hz: u32) -> u32 {
 mod tests {
     use super::*;
 
-    fn auto(refresh_hz: u32) -> String {
-        Rate::choose(None, refresh_hz, 0).to_string()
-    }
-
-    #[test]
-    fn the_automatic_rate_divides_the_screen() {
-        for (refresh_hz, expected) in
-            [(60, "60"), (59, "60"), (75, "75"), (120, "120"), (144, "72"), (143, "72"), (240, "120"), (480, "120")]
-        {
-            assert_eq!(auto(refresh_hz), expected, "{refresh_hz} Hz");
-        }
-        assert_eq!((auto(165), auto(280)), ("82.5".into(), "93.33".into()));
-    }
-
     #[test]
     fn the_rate_asked_for_stops_at_the_screen() {
-        let asked = |fps, refresh_hz| Rate::choose(Some(fps), refresh_hz, 0).to_string();
-        assert_eq!((asked(120, 144), asked(240, 144)), ("120".into(), "144".into()));
+        for (asked, refresh_hz, expected) in
+            [(60, 480, "60"), (60, 144, "60"), (60, 59, "60"), (60, 50, "50"), (120, 144, "120"), (240, 143, "144")]
+        {
+            assert_eq!(Rate::choose(asked, refresh_hz, 0).to_string(), expected, "{asked} at {refresh_hz} Hz");
+        }
     }
 
     #[test]
     fn a_slow_encoder_gets_fewer_frames() {
-        assert_eq!(Rate::choose(None, 480, 1).to_string(), "96");
-        assert_eq!(Rate::choose(Some(120), 480, 1).to_string(), "60");
-        assert!(Rate::choose(None, 60, 0).can_be_lowered());
-        assert!(!Rate::choose(None, 60, 1).can_be_lowered());
+        assert_eq!(Rate::choose(120, 480, 1).to_string(), "60");
+        assert_eq!(Rate::choose(100, 480, 2).to_string(), "33.33");
+        assert!(Rate::choose(60, 60, 0).can_be_lowered());
+        assert!(!Rate::choose(60, 60, 1).can_be_lowered());
     }
 }
