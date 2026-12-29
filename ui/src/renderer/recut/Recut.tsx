@@ -64,9 +64,11 @@ export function Recut({ id }: { id: number }) {
 interface HeaderProps {
   clip: Clip;
   onLeave: () => void;
+  /** What is selected is not what the file holds. */
+  changed?: boolean;
 }
 
-function Header({ clip, onLeave }: HeaderProps) {
+function Header({ clip, onLeave, changed = false }: HeaderProps) {
   return (
     <header>
       <button type="button" className="button ghost" onClick={onLeave}>
@@ -79,6 +81,7 @@ function Header({ clip, onLeave }: HeaderProps) {
         <Icon name="folder-open" size={16} />
         {t.openFolder}
       </button>
+      {clip.adjusted && <Selfcut id={clip.id} short blocked={changed ? t.selfcutKeepFirst : undefined} />}
       <button
         type="button"
         className="button secondary"
@@ -314,7 +317,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     isSame([lastOf(details.keyFrames, length, seconds), length], chosen);
   return (
     <div className="recut">
-      <Header clip={clip} onLeave={onLeave} />
+      <Header clip={clip} onLeave={onLeave} changed={!kept} />
       <Stage video={video} src={`/clip/${clip.id}?${clip.preview}`} shape={shape} onClick={toggle} />
       {hasMicrophone && details.ready && <audio ref={microphone} src={`/preview/${clip.preview}/microphone.m4a`} preload="auto" />}
       <section className="editor" aria-label={t.chooseSelection}>
@@ -380,13 +383,9 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
               {t.endHere}
               <kbd>O</kbd>
             </button>
-            {kept && window.rollback.hasSelfcut ? (
-              <Selfcut id={clip.id} primary />
-            ) : (
-              <button type="button" className="button primary" disabled={kept} onClick={run}>
-                {kept ? t.alreadyKept : t.keep}
-              </button>
-            )}
+            <button type="button" className="button primary" disabled={kept} onClick={run}>
+              {kept ? t.alreadyKept : t.keep}
+            </button>
           </div>
         </div>
         <div className="ticks">
