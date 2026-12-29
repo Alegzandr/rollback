@@ -13,15 +13,16 @@ export interface Clip {
   /** Bytes, exports included. */
   size: number;
   favorite: boolean;
-  /** What the user kept of it: its start and its end, in seconds. */
-  moment: [number, number] | null;
+  /** What is left is the moment that the user kept. */
+  adjusted: boolean;
   /** Its disk is not there. */
   missing: boolean;
-  /** The file of its picture. `poster` instead of `thumbnail` gives the large one. */
-  thumbnail: string | null;
+  thumbnail: boolean;
+  /** The folder of its previews. */
+  preview: string;
 }
 
-/** `moment` is what the user keeps, cut without a new encoding. The others are exports. */
+/** `moment` replaces the clip, cut without a new encoding. The others are exports. */
 export const DESTINATIONS = ['moment', 'discord', 'youtube', 'x', 'vertical'] as const;
 export type Destination = (typeof DESTINATIONS)[number];
 

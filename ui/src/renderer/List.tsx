@@ -132,8 +132,8 @@ function ClipLine({ clip, top, selected }: { clip: Clip; top: number; selected: 
           {clip.missing && <span className="muted">{t.missing}</span>}
         </span>
         <span className="number">{clock(clip.takenAt)}</span>
-        <span className={clip.moment ? 'number strong' : 'number'}>
-          {clip.moment ? exact(clip.moment[1] - clip.moment[0]) : duration(clip.duration)}
+        <span className={clip.adjusted ? 'number strong' : 'number'}>
+          {clip.adjusted ? exact(clip.duration) : duration(clip.duration)}
         </span>
         <span className="number">{size(clip.size)}</span>
       </button>

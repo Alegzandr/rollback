@@ -232,8 +232,8 @@ impl Core {
     }
 
     pub fn preview<'a>(&'a self, clip: &Clip, media: &'a Media) -> Preview<'a> {
-        let folder = self.cache.join(clip.id.to_string());
-        Preview { ffmpeg: &self.ffmpeg, clip: clip.path(), media, moment: clip.moment, folder }
+        let folder = self.cache.join(clip.preview());
+        Preview { ffmpeg: &self.ffmpeg, clip: clip.path(), media, folder }
     }
 
     /// Bytes that clips may take.
@@ -275,9 +275,10 @@ impl Core {
                     "height": clip.media.height,
                     "size": clip.size,
                     "favorite": clip.favorite,
-                    "moment": clip.moment,
+                    "adjusted": clip.adjusted,
+                    "preview": clip.preview(),
                     "missing": !self.is_reachable(&clip.folder),
-                    "thumbnail": self.preview(clip, &clip.media).thumbnail(),
+                    "thumbnail": self.preview(clip, &clip.media).has_thumbnail(),
                 })
             })
             .collect();

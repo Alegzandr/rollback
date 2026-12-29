@@ -74,8 +74,11 @@ function announce(item: Export): void {
     const title = t.exported(t[item.destination], item.size);
     setState({ toast: { kind: 'success', title, text: t.exportedHelp } });
   } else if (item.state === 'failed') {
-    const reasons: Record<string, string> = { diskFull: t.exportDiskFull, clipMissing: t.exportClipMissing };
-    const title = reasons[item.code ?? ''] ?? t.exportFailed;
+    const reasons: Record<string, string> = { diskFull: t.exportDiskFull,
+      clipMissing: t.exportClipMissing,
+      recycleFailed: t.recycleFailed,
+    };
+    const title = reasons[item.code ?? ''] ?? (item.destination === 'moment' ? t.keepFailed : t.exportFailed);
     setState({ toast: { kind: 'failure', title, text: t.exportFailedHelp } });
   }
 }

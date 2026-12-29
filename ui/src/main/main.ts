@@ -85,7 +85,7 @@ function run(): void {
   });
   ipcMain.on('start-engine', () => engine.start());
   ipcMain.on('show-clip', async (_, id: number) => {
-    const file = await engine.ask<string>('clip.file', { id });
+    const file = await engine.ask<string>('clip.path', { id });
     if (file) shell.showItemInFolder(file);
   });
   ipcMain.on('show-export', async (_, id: number) => {

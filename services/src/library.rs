@@ -229,7 +229,7 @@ fn recycle(core: &Core, clip: &Clip) -> Result<()> {
         }
     }
     core.db().remove_clip(clip.id)?;
-    let _ = fs::remove_dir_all(core.cache.join(clip.id.to_string()));
+    let _ = fs::remove_dir_all(core.cache.join(clip.preview()));
     log::info!("{} went to the recycle bin, with its exports", clip.path().display());
     Ok(())
 }
@@ -292,7 +292,7 @@ pub fn run_previews(core: &Core) {
     // Not tried again before a restart.
     let mut failed = HashSet::new();
     while !core.quitting() {
-        let is_ready = |clip: &Clip| failed.contains(&clip.id) || core.preview(clip, &clip.media).is_complete();
+        let is_ready = |clip: &Clip| failed.contains(&clip.preview()) || core.preview(clip, &clip.media).is_complete();
         // The clip that the user is looking at comes first, and does not wait for the end of a game.
         let viewed = core.viewed_clip().filter(|clip| !is_ready(clip));
         let next = viewed.or_else(|| {
@@ -310,7 +310,7 @@ pub fn run_previews(core: &Core) {
         let had_thumbnail = preview.has_thumbnail();
         if let Err(error) = if had_thumbnail { preview.make_rest() } else { preview.make_thumbnail() } {
             log::warn!("No preview for {}: {error:#}", clip.path().display());
-            failed.insert(clip.id);
+            failed.insert(clip.preview());
         }
         if had_thumbnail {
             core.send("preview", &serde_json::json!(clip.id));
