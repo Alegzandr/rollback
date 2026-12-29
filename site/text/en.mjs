@@ -35,7 +35,7 @@ export default {
   ],
 
   adjust: {
-    title: 'Five minutes is too long. Keep the right moment.',
+    title: 'Five minutes is too long.|Keep the right moment.',
     text: 'The key press is on the right, the action just before it. Drag the start, drag the end, and that’s your clip.',
     image: 'The editor of Rollback: the video, and below it a timeline with the last 30 seconds selected',
     points: [
@@ -46,13 +46,13 @@ export default {
   },
 
   gallery: {
-    title: '“It was yesterday, around\u00a09.” That’s enough to find it.',
+    title: '“It was yesterday, around\u00a09.”|That’s enough to find it.',
     text: 'Every clip sits at its time, one row per day. Move the mouse over it to go through it, click to open it right there.',
     image: 'The gallery of Rollback: today’s clips in large, then one row per day with every clip at its time',
   },
 
   choices: {
-    title: 'Nothing to set up. The right choices are made.',
+    title: 'Nothing to set up.|The right choices are made.',
     text: 'Install it and play. If a choice does not suit you, everything fits on one screen.',
     rows: [
       ['Picture', '1080p at 60 frames per second', 'Sharp and smooth, without filling your disk. Go up to the resolution and refresh rate of your screen if you like.'],
@@ -63,7 +63,7 @@ export default {
   },
 
   quiet: {
-    title: 'While you play, you forget it’s there.',
+    title: 'While you play,|you forget it’s there.',
     points: [
       ['Nothing on screen', 'No overlay, no notification. Just a sound once your clip is saved.'],
       ['Nothing on your disk', 'Everything stays in memory until you press the key.'],
@@ -73,7 +73,7 @@ export default {
   },
 
   safe: {
-    title: 'Your clips are yours.',
+    title: 'Your clips are yours,|and no one else’s.',
     points: [
       ['They stay on your PC', 'No account, no upload, no analytics. Rollback only goes online for its updates.'],
       ['It deletes nothing for good', 'What leaves goes to the Windows recycle bin, where you can get it back.'],
@@ -84,9 +84,9 @@ export default {
   },
 
   get: {
-    title: 'Install it before your next game.',
+    title: 'Install it before|your next game.',
     button: 'Download Rollback',
-    small: 'Windows 11, 64-bit.',
+    small: 'Windows 11, 64-bit',
     or: 'Or in PowerShell',
     copy: 'Copy',
     copied: 'Copied',

@@ -25,9 +25,9 @@ function compare(a, b, path) {
 }
 compare(en, fr, 'text');
 
-/** French puts a space before these signs, which must not start a line. */
+/** French puts a space before these signs, which must not start a line. Nor must a unit. */
 const spaced = (value) => {
-  if (typeof value === 'string') return value.replace(/ ([?!:»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
+  if (typeof value === 'string') return value.replace(/ ([?!:»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (?=(h|s|Go|dernières|heures|images|minutes?|secondes)\b)/g, '$1\u00a0').replace(/GPL 3/g, 'GPL\u00a03');
   if (Array.isArray(value)) return value.map(spaced);
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, spaced(inner)]));
 };
@@ -38,6 +38,9 @@ const LANGUAGES = [
 ];
 
 const attribute = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+
+/** A title, broken where the text says so. */
+const lines = (text) => text.split('|').map((line) => `<span>${line}</span>`).join(' ');
 
 const command = (t) => `<div class="command"><code>${COMMAND}</code><button type="button" class="copy" data-copied="${t.get.copied}">${t.get.copy}</button></div>`;
 
@@ -134,8 +137,8 @@ ${film(root, t, 'hero', t.hero.video, false)}
 ${t.mix.map((part) => `<div><h2>${part.title}</h2><p>${part.text}</p></div>`).join('\n')}
 </section>
 
-<section class="wide show">
-<h2>${t.adjust.title}</h2>
+<section class="wide show flip">
+<h2>${lines(t.adjust.title)}</h2>
 <p>${t.adjust.text}</p>
 ${film(root, t, 'editor', t.adjust.image)}
 ${points(t.adjust.points)}
@@ -143,26 +146,26 @@ ${points(t.adjust.points)}
 
 <section class="white">
 <div class="wide show">
-<h2>${t.gallery.title}</h2>
+<h2>${lines(t.gallery.title)}</h2>
 <p>${t.gallery.text}</p>
 ${film(root, t, 'gallery', t.gallery.image)}
 </div>
 </section>
 
 <section class="wide choices">
-<h2>${t.choices.title}</h2>
+<h2>${lines(t.choices.title)}</h2>
 <p>${t.choices.text}</p>
 <dl>${t.choices.rows.map(([name, value, why]) => `<div><dt>${name}</dt><dd><strong>${value}</strong><span>${why}</span></dd></div>`).join('')}</dl>
 </section>
 
 <section class="halves">
-<div><h2>${t.quiet.title}</h2>${points(t.quiet.points)}</div>
-<div><h2>${t.safe.title}</h2>${points(t.safe.points)}<a href="${home}docs/#anti-cheat">${t.safe.link}</a></div>
+<div><h2>${lines(t.quiet.title)}</h2>${points(t.quiet.points)}</div>
+<div><h2>${lines(t.safe.title)}</h2>${points(t.safe.points)}<a href="${home}docs/#anti-cheat">${t.safe.link}</a></div>
 </section>
 
 <section class="get" id="download">
 <div class="wide">
-<div class="last"><h2>${t.get.title}</h2><img src="${root}media/chevrons-black.svg" alt="" width="40" height="40" loading="lazy"></div>
+<div class="last"><h2>${lines(t.get.title)}</h2><img src="${root}media/chevrons-black.svg" alt="" width="40" height="40" loading="lazy"></div>
 <div class="ways">
 <p><a class="button dark" href="${DOWNLOAD}">${t.get.button}</a><small>${t.get.small}</small></p>
 <div><span>${t.get.or}</span>${command(t)}</div>
