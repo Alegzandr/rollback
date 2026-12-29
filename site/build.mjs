@@ -117,11 +117,15 @@ const landing = (t, root, home) => `
 </div>
 </div>
 <div class="reel" data-saved="${attribute(t.hero.saved)}" data-touch="${attribute(t.hero.inviteTouch)}">
-${[1, 2, 3, 4].map((n) => `<div class="slice" style="background-image:url(${root}media/slice-${n}.webp)"></div>`).join('\n')}
-<div class="live">
-<video src="${root}media/game.mp4" poster="${root}media/game.webp" muted loop autoplay playsinline aria-label="${attribute(t.hero.video)}"></video>
-<canvas width="480" height="270" aria-hidden="true"></canvas>
-</div>
+${[1, 2, 3, 4].map((n) => `<div class="slice"><div style="background-image:url(${root}media/slice-${n}.webp)"></div></div>`).join('\n')}
+<div class="live"><div>
+<video poster="${root}media/game.webp" muted loop autoplay playsinline aria-label="${attribute(t.hero.video)}">
+<source src="${root}media/game-small.mp4" type="video/mp4" media="(max-width: 700px)">
+<source src="${root}media/game.webm" type='video/webm; codecs="av01.0.09M.08"'>
+<source src="${root}media/game.mp4" type="video/mp4">
+</video>
+<canvas width="640" height="360" aria-hidden="true"></canvas>
+</div></div>
 </div>
 <div class="wide buffer">
 <span>${t.hero.before}</span>

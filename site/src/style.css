@@ -18,8 +18,19 @@
   --text: #ECEEF1;
   --muted: #A0A6B1;
   --gutter: clamp(20px, 4vw, 48px);
+  --wide: clamp(1336px, 60vw, 1720px);
   /* How far the chevrons reach into each other. */
   --point: clamp(12px, 2.4vw, 36px);
+}
+/* Whole pixels, so the gradients of a chevron meet without a seam. */
+@supports (width: round(1.5px, 1px)) { :root { --point: round(clamp(12px, 2.4vw, 36px), 1px); } }
+/* The pointed left side of the logo, in the color of --fill. Drawn with gradients, whose edge stays
+ * smooth and still when the page scrolls. With clip-path, graphics cards make it crawl. */
+.slice, .live, .slice > div, .live > div, .mix > div, .halves > div {
+  --chevron:
+    linear-gradient(to bottom right, transparent calc(50% - .5px), var(--fill) calc(50% + .5px)) 0 0 / var(--point) calc(50% + .5px) no-repeat,
+    linear-gradient(to top right, transparent calc(50% - .5px), var(--fill) calc(50% + .5px)) 0 100% / var(--point) calc(50% + .5px) no-repeat,
+    linear-gradient(var(--fill), var(--fill)) var(--point) 0 / 100% 100% no-repeat;
 }
 * { box-sizing: border-box; min-width: 0; }
 html { scroll-padding-top: 32px; }
@@ -35,12 +46,15 @@ h1, h2, h3, p, dl, dd, ul { margin: 0; }
 h1, h2 { font-weight: 560; line-height: 1.06; letter-spacing: -.015em; text-wrap: balance; }
 h2 { font-size: clamp(30px, 4vw, 52px); max-width: 20em; }
 p { text-wrap: pretty; }
+/* What bands add on each side to line up with .wide. Not in vw, which counts the scrollbar. */
+main { container-type: inline-size; }
+main > section { --side: max(0px, (100cqw - var(--wide)) / 2); }
 img, video, canvas { display: block; max-width: 100%; }
 a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .white :focus-visible, .get :focus-visible, .halves > :last-child :focus-visible { outline-color: var(--ink); }
-.wide { width: 100%; max-width: 1336px; margin-inline: auto; padding-inline: var(--gutter); }
+.wide { width: 100%; max-width: var(--wide); margin-inline: auto; padding-inline: var(--gutter); }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 12px; top: 12px; z-index: 9; background: var(--accent); color: var(--ink); padding: 10px 14px; }
 
@@ -63,29 +77,28 @@ a:hover { text-decoration-thickness: 2px; }
 
 /* The first screen: what the app does, working. */
 .hero { padding-top: clamp(20px, 4vh, 48px); }
-.pitch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 32px clamp(32px, 6vw, 96px); align-items: end; }
-.hero h1 { font-size: clamp(42px, 7vw, 100px); font-weight: 580; line-height: .98; letter-spacing: -.03em; }
+.pitch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 32px clamp(24px, 3vw, 48px); align-items: end; }
+.hero h1 { font-size: clamp(42px, 7vw, clamp(100px, 4.6vw, 128px)); font-weight: 580; line-height: .98; letter-spacing: -.03em; }
 .hero h1 span { display: block; }
 .pitch p { font-size: 19px; line-height: 1.45; margin-bottom: 22px; }
 .pitch small { display: block; margin-top: 12px; color: var(--muted); font-size: 15px; }
 
-.reel { --height: clamp(220px, 44vh, 520px); display: flex; height: var(--height); margin-top: clamp(28px, 5vh, 52px); overflow: hidden; }
-.slice, .live {
-  height: 100%; margin-left: calc(6px - var(--point)); background: var(--raised) center / cover;
-  clip-path: polygon(var(--point) 0, 100% 0, calc(100% - var(--point)) 50%, 100% 100%, var(--point) 100%, 0 50%);
-}
+.reel { --height: clamp(220px, min(44vh, 31vw), 760px); display: flex; height: var(--height); margin-top: clamp(28px, 5vh, 52px); overflow: hidden; }
+/* Each picture lies over the one before and only cuts its own left side, 6px after a dark edge. */
+.slice, .live { --fill: var(--canvas); position: relative; height: 100%; margin-left: calc(-1 * var(--point)); background: var(--chevron); }
 .slice { flex: 1 1 0; }
-.slice:first-child { margin-left: calc(-1 * var(--point)); }
+.slice:first-child { margin-left: calc(-1 * var(--point) - 6px); }
+.slice > div, .live > div {
+  --fill: #000; position: absolute; inset: 0 0 0 6px; background: var(--raised) center / cover;
+  -webkit-mask: var(--chevron); mask: var(--chevron);
+}
 .slice.new { animation: arrive .5s cubic-bezier(.2, .8, .2, 1); }
 .slice.old { flex-grow: .0001; transition: flex-grow .5s cubic-bezier(.2, .8, .2, 1); }
-@keyframes arrive { from { flex-grow: 3.4; filter: brightness(2.2); } }
-.live { position: relative; flex: 0 0 auto; width: calc(var(--height) * 16 / 9); max-width: 74vw;
-  clip-path: polygon(var(--point) 0, 100% 0, 100% 100%, var(--point) 100%, 0 50%); }
+@keyframes arrive { from { flex-grow: 2.6; filter: brightness(2.2); } }
+.live { flex: 0 0 auto; width: calc(var(--height) * 16 / 9 + 6px); max-width: 74vw; }
 .live video, .live canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .live canvas { visibility: hidden; }
 .rewinding .live canvas { visibility: visible; }
-@media (min-width: 1100px) { .live { flex-grow: 1; } .slice { flex-grow: .5; } .slice.new { animation-name: arrive-wide; } }
-@keyframes arrive-wide { from { flex-grow: 2; filter: brightness(2.2); } }
 
 .buffer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px 20px; align-items: center; padding-block: 24px clamp(48px, 8vh, 88px); color: var(--muted); font-size: 15px; font-weight: 490; }
 .track { position: relative; height: 18px; }
@@ -106,17 +119,17 @@ a:hover { text-decoration-thickness: 2px; }
 .invite { grid-column: 1 / -1; text-align: right; color: var(--text); font-size: 17px; padding-top: 12px; }
 
 /* The two halves of the promise, then what is new, fitting like the logo. */
-.mix { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; }
-.mix > div { padding: clamp(40px, 6vw, 88px) calc(var(--gutter) + var(--point)) clamp(44px, 6vw, 92px); margin-right: calc(-1 * var(--point)); }
-.mix > :nth-child(1) { background: var(--raised); padding-left: max(var(--gutter), calc((100vw - 1336px) / 2 + var(--gutter))); }
-.mix > :nth-child(2) { background: #fff; color: var(--ink); }
-.mix > :nth-child(3) { background: var(--accent); color: var(--ink); margin-right: 0; padding-right: var(--gutter); }
-.mix > :nth-child(n+2) { clip-path: polygon(var(--point) 0, 100% 0, 100% 100%, var(--point) 100%, 0 50%); }
+.mix { display: grid; --third: calc((100cqw - 2 * var(--side)) / 3); grid-template-columns: calc(var(--side) + var(--third)) var(--third) minmax(0, 1fr); overflow: hidden; }
+.mix > div { padding: clamp(40px, 6vw, 88px) calc(var(--point) + clamp(24px, 3cqw, 56px)) clamp(44px, 6vw, 92px); margin-right: calc(-1 * var(--point)); }
+.mix > :nth-child(1) { background: var(--raised); padding-left: calc(var(--side) + var(--gutter)); }
+.mix > :nth-child(2) { --fill: #fff; color: var(--ink); }
+.mix > :nth-child(3) { --fill: var(--accent); color: var(--ink); margin-right: 0; padding-right: calc(var(--side) + var(--gutter)); }
+.mix > :nth-child(n+2) { background: var(--chevron); }
 .mix h2 { font-size: clamp(27px, 2.9vw, 42px); margin-bottom: 16px; }
 .mix p { max-width: 27em; }
 
 .show { padding-block: clamp(64px, 10vw, 136px); }
-.show > p, .choices > p { margin-top: 18px; font-size: 19px; max-width: 34em; color: var(--muted); }
+.show > p, .choices > p { margin-top: 18px; font-size: 19px; max-width: 34em; color: var(--muted); text-wrap: balance; }
 .shot { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); margin-top: clamp(28px, 4vw, 52px); background: var(--surface); }
 .white { background: #fff; color: var(--ink); }
 .white .show > p { color: var(--ink-muted); }
@@ -135,9 +148,8 @@ dt { font-weight: 560; font-size: 20px; line-height: 1.25; }
 
 .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .halves > div { padding-block: clamp(56px, 8vw, 112px); }
-.halves > :first-child { background: var(--raised); padding-left: max(var(--gutter), calc((100vw - 1336px) / 2 + var(--gutter))); padding-right: calc(var(--gutter) + var(--point)); margin-right: calc(-1 * var(--point)); }
-.halves > :last-child { background: #fff; color: var(--ink); padding-left: calc(var(--gutter) + var(--point)); padding-right: max(var(--gutter), calc((100vw - 1336px) / 2 + var(--gutter)));
-  clip-path: polygon(var(--point) 0, 100% 0, 100% 100%, var(--point) 100%, 0 50%); }
+.halves > :first-child { background: var(--raised); padding-left: calc(var(--side) + var(--gutter)); padding-right: calc(var(--gutter) + var(--point)); margin-right: calc(-1 * var(--point)); }
+.halves > :last-child { --fill: #fff; background: var(--chevron); color: var(--ink); padding-left: calc(var(--gutter) + var(--point)); padding-right: calc(var(--side) + var(--gutter)); }
 .halves h2 { font-size: clamp(28px, 3.2vw, 44px); }
 .halves dl { display: grid; gap: 26px; margin-top: 36px; }
 .halves > :last-child dd { color: var(--ink-muted); }
@@ -197,7 +209,11 @@ details p { padding: 0 0 20px 20px; color: var(--muted); max-width: 42em; }
   .mix, .halves, .show dl, .ways { grid-template-columns: minmax(0, 1fr); }
   .mix > div, .halves > div { margin-right: 0 !important; padding-inline: var(--gutter) !important; }
   /* One above the other, the chevrons point down. */
-  .mix > :nth-child(n+2), .halves > :last-child { margin-top: -20px; padding-top: 72px; clip-path: polygon(0 0, 50% 20px, 100% 0, 100% 100%, 0 100%); }
+  .mix > :nth-child(n+2), .halves > :last-child { margin-top: -20px; padding-top: 72px;
+    --chevron:
+      linear-gradient(to bottom left, transparent calc(50% - .5px), var(--fill) calc(50% + .5px)) 0 0 / calc(50% + .5px) 20px no-repeat,
+      linear-gradient(to bottom right, transparent calc(50% - .5px), var(--fill) calc(50% + .5px)) 100% 0 / calc(50% + .5px) 20px no-repeat,
+      linear-gradient(var(--fill), var(--fill)) 0 20px / 100% 100% no-repeat; }
   .mix > div:not(:last-child) { padding-bottom: 60px; }
   .choices dl > div, .choices dd { grid-template-columns: minmax(0, 1fr); }
   .choices dt { padding-top: 0; }

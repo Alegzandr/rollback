@@ -51,8 +51,8 @@
     const frames = [];
     const hold = () => {
       if (video.paused || video.readyState < 2 || hero.classList.contains('rewinding') || document.hidden) return;
-      const frame = frames.length === KEPT ? frames.shift() : Object.assign(document.createElement('canvas'), { width: 480, height: 270 });
-      frame.getContext('2d').drawImage(video, 0, 0, 480, 270);
+      const frame = frames.length === KEPT ? frames.shift() : Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
+      frame.getContext('2d').drawImage(video, 0, 0, 640, 360);
       frames.push(frame);
     };
     setInterval(hold, EVERY);
@@ -91,25 +91,32 @@
         const progress = Math.min(1, (now - began) / LASTS);
         const eased = progress < 0.5 ? 2 * progress * progress : 1 - 2 * (1 - progress) ** 2;
         const frame = frames[Math.round((1 - eased) * (frames.length - 1))];
-        const force = Math.sin(progress * Math.PI) * 46;
-        for (let y = 0; y < 270; ) {
-          const height = Math.min(270 - y, 5 + Math.random() * 34);
+        const force = Math.sin(progress * Math.PI) * 62;
+        for (let y = 0; y < 360; ) {
+          const height = Math.min(360 - y, 7 + Math.random() * 45);
           const shift = Math.random() < 0.45 ? -Math.random() * force : 0;
-          context.drawImage(frame, 0, y, 480, height, shift, y, 480, height);
-          if (shift) context.drawImage(frame, 0, y, 480, height, shift + 480, y, 480, height);
+          context.drawImage(frame, 0, y, 640, height, shift, y, 640, height);
+          if (shift) context.drawImage(frame, 0, y, 640, height, shift + 640, y, 640, height);
           y += height;
         }
         if (progress < 1) requestAnimationFrame(draw);
-        else done(frame);
+        else done();
       };
       requestAnimationFrame(draw);
+    };
+
+    /** The picture of the key press, as sharp as the video. */
+    const photograph = () => {
+      const photo = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
+      photo.getContext('2d').drawImage(video, 0, 0);
+      return photo;
     };
 
     const land = (picture) => {
       const slice = document.createElement('div');
       slice.className = 'slice new';
-      if (picture) slice.style.backgroundImage = `url(${picture.toDataURL('image/jpeg', 0.85)})`;
-      else slice.style.backgroundImage = `url(${video.poster})`;
+      const inside = slice.appendChild(document.createElement('div'));
+      inside.style.backgroundImage = `url(${picture ? picture.toDataURL('image/jpeg', 0.9) : video.poster})`;
       reel.querySelector('.live').before(slice);
       const oldest = reel.querySelector('.slice:not(.old)');
       oldest.classList.add('old');
@@ -123,9 +130,10 @@
       if (hero.classList.contains('saved')) return;
       chime();
       hero.classList.add('saved');
-      if (still || frames.length < 8) return land(frames.at(0));
+      const photo = video.readyState < 2 ? null : photograph();
+      if (still || frames.length < 8) return land(photo);
       hero.classList.add('rewinding');
-      rewind(land);
+      rewind(() => land(photo));
     };
     key.addEventListener('click', save);
     addEventListener('keydown', (event) => {
