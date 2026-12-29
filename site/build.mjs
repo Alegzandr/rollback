@@ -44,6 +44,20 @@ const command = (t) => `<div class="command"><code>${COMMAND}</code><button type
 const shot = (root, t, name, alt, [width, height] = [1280, 820], lazy = true) =>
   `<img class="shot" src="${root}media/${name}-${t.lang}.webp" alt="${attribute(alt)}" width="${width}" height="${height}"${lazy ? ' loading="lazy"' : ''}>`;
 
+/** The app at work, recorded in the real interface. The still picture stands in for it until it plays. */
+const film = (root, t, name, alt, lazy = true) => `<div class="film">
+<video poster="${root}media/${name}-${t.lang}.webp" width="1280" height="820" muted loop playsinline preload="${lazy ? 'none' : 'auto'}" aria-label="${attribute(alt)}">
+<source src="${root}media/${name}-${t.lang}-small.mp4" type="video/mp4" media="(max-width: 700px)">
+<source src="${root}media/${name}-${t.lang}.webm" type='video/webm; codecs="av01.0.09M.08"'>
+<source src="${root}media/${name}-${t.lang}.mp4" type="video/mp4">
+</video>
+<button type="button" class="pause" data-play="${t.hero.play}" data-pause="${t.hero.pause}" aria-label="${t.hero.play}"></button>
+</div>`;
+
+/** The left side of the logo with its speed cuts, solid on its right. */
+const edge =
+  '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M100 0 73.5 13.6 52 15.2 86 15.8 63.7 18.1 0 50 39 69.6 60 71 25.4 71.6 47 73.5 54.5 77.3 70 78.3 58.3 79.3 73.5 86.7 93 87.8 77 88.6 100 100h2V0z"/></svg>';
+
 function page({ t, folder }, kind, body) {
   const inner = kind === 'docs' ? 'docs/' : '';
   const root = '../'.repeat((folder + inner).split('/').length - 1) || './';
@@ -76,7 +90,7 @@ ${LANGUAGES.map((language) => `<link rel="alternate" hreflang="${language.t.lang
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0E0F12">
 <link rel="icon" href="${root}media/icon.svg" type="image/svg+xml">
-<link rel="preload" href="${root}oxanium-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${root}mona-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}style.css">
 </head>
 <body class="${kind}">
@@ -108,31 +122,15 @@ const points = (list) => `<dl>${list.map(([name, text]) => `<div><dt>${name}</dt
 
 const landing = (t, root, home) => `
 <section class="hero">
+<div class="field" aria-hidden="true">${edge}</div>
 <div class="wide pitch">
+<div class="words">
 <h1>${t.hero.title.map((line) => `<span>${line}</span>`).join(' ')}</h1>
-<div>
 <p>${t.hero.text}</p>
 <a class="button" href="${DOWNLOAD}">${t.hero.button}</a>
 <small>${t.hero.small}</small>
 </div>
-</div>
-<div class="reel" data-saved="${attribute(t.hero.saved)}" data-touch="${attribute(t.hero.inviteTouch)}">
-${[1, 2, 3, 4].map((n) => `<div class="slice"><div style="background-image:url(${root}media/slice-${n}.webp)"></div></div>`).join('\n')}
-<div class="live"><div>
-<video poster="${root}media/game.webp" muted loop autoplay playsinline aria-label="${attribute(t.hero.video)}">
-<source src="${root}media/game-small.mp4" type="video/mp4" media="(max-width: 700px)">
-<source src="${root}media/game.webm" type='video/webm; codecs="av01.0.09M.08"'>
-<source src="${root}media/game.mp4" type="video/mp4">
-</video>
-<canvas width="640" height="360" aria-hidden="true"></canvas>
-</div></div>
-</div>
-<div class="wide buffer">
-<span>${t.hero.before}</span>
-<div class="track" aria-hidden="true"><i></i><b></b></div>
-<span>${t.hero.now}</span>
-<button type="button" class="key" aria-label="${t.hero.key}, F8">F8</button>
-<p class="invite" role="status">${t.hero.invite}</p>
+${film(root, t, 'hero', t.hero.video, false)}
 </div>
 </section>
 
@@ -143,7 +141,7 @@ ${t.mix.map((part) => `<div><h2>${part.title}</h2><p>${part.text}</p></div>`).jo
 <section class="wide show">
 <h2>${t.adjust.title}</h2>
 <p>${t.adjust.text}</p>
-${shot(root, t, 'editor', t.adjust.image)}
+${film(root, t, 'editor', t.adjust.image)}
 ${points(t.adjust.points)}
 </section>
 
@@ -151,7 +149,7 @@ ${points(t.adjust.points)}
 <div class="wide show">
 <h2>${t.gallery.title}</h2>
 <p>${t.gallery.text}</p>
-${shot(root, t, 'gallery', t.gallery.image)}
+${film(root, t, 'gallery', t.gallery.image)}
 </div>
 </section>
 
@@ -167,6 +165,7 @@ ${shot(root, t, 'gallery', t.gallery.image)}
 </section>
 
 <section class="get" id="download">
+<div class="field" aria-hidden="true">${edge}</div>
 <div class="wide">
 <h2>${t.get.title}</h2>
 <div class="ways">

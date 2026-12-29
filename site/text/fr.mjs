@@ -14,13 +14,9 @@ export default {
     text: 'Il garde en mémoire les 5 dernières minutes de ta partie. Appuie sur F8 et elles deviennent un clip.',
     button: 'Télécharger pour Windows',
     small: 'Windows 11, gratuit et open source',
-    now: 'Maintenant',
-    before: 'Il y a 5 min',
-    key: 'Sauvegarder un clip',
-    invite: 'Essaie : appuie sur F8 maintenant.',
-    inviteTouch: 'Essaie : appuie sur la touche.',
-    saved: 'C’est tout. Ton clip est déjà dans la galerie.',
-    video: 'Une partie de jeu, filmée en continu',
+    video: 'Rollback en action : une partie se joue, F8 est pressée, le clip arrive dans la galerie, puis seul le bon moment est gardé.',
+    pause: 'Pause',
+    play: 'Lecture',
   },
 
   mix: [
@@ -99,7 +95,7 @@ export default {
   },
 
   footer: {
-    credits: 'Images de jeu, raccourcies et recadrées : Overwatch 2 par <a href="https://archive.org/details/youtube-gfBTw9TXL9k">Woo Wee</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) et <a href="https://archive.org/details/2026-12-02_-_Overwatch">Feureau</a> (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL 3.0</a>), Dota 2 par <a href="https://archive.org/details/viper-grandmaster">gharren</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>).',
+    credits: 'Images de jeu, raccourcies et recadrées : Overwatch 2 par <a href="https://archive.org/details/2026-12-02_-_Overwatch">Feureau</a> (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL 3.0</a>) et Dota 2 par <a href="https://archive.org/details/viper-grandmaster">gharren</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>).',
     legal:
       'Rollback est un projet indépendant, sous licence GPL 3. Il n’est ni édité ni approuvé par NVIDIA ou par le projet OBS. NVIDIA et ShadowPlay sont des marques de NVIDIA Corporation. Overwatch est une marque de Blizzard Entertainment et Dota une marque de Valve, qui ne sont pas liés à Rollback.',
   },
