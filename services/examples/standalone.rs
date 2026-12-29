@@ -104,7 +104,6 @@ fn main() -> Result<()> {
         width: 1920,
         height: 1080,
         fps: 60.0,
-        auto_fps: 60.0,
         codec: "av1".into(),
         shortcut: true,
         paused: false,
