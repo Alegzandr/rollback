@@ -253,17 +253,20 @@ struct Feed {
     assets: VelopackAssetFeed,
 }
 
+pub fn get(address: &str, timeout: Duration) -> Result<ureq::Body, ureq::Error> {
+    // The certificates of Windows, which an antivirus or a company may add to.
+    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier);
+    let agent = ureq::Agent::config_builder().tls_config(tls.build()).timeout_global(Some(timeout)).build();
+    Ok(ureq::Agent::from(agent).get(address).call()?.into_body())
+}
+
 struct Releases {
     base: String,
 }
 
 impl Releases {
     fn get(&self, name: &str, timeout: Duration) -> Result<ureq::Body, Error> {
-        // The certificates of Windows, which an antivirus or a company may add to.
-        let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier);
-        let agent = ureq::Agent::config_builder().tls_config(tls.build()).timeout_global(Some(timeout)).build();
-        let response = ureq::Agent::from(agent).get(format!("{}{name}", self.base)).call();
-        Ok(response.map_err(io::Error::other)?.into_body())
+        Ok(get(&format!("{}{name}", self.base), timeout).map_err(io::Error::other)?)
     }
 }
 

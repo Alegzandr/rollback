@@ -180,7 +180,7 @@ export default {
 <p>Rollback always leaves 5 GB free on the disk. Below that, it stops saving. Remember to empty the recycle bin, as it counts as used space.</p>`],
       ['anti-cheat', 'Anti-cheats', `
 <p>Rollback never reads or changes the memory of a game. In a window, in borderless and in most kinds of fullscreen, it films the screen from the outside and loads nothing into the game.</p>
-<p><strong>There is one exception.</strong> A game in true exclusive fullscreen is invisible to screen captures. Rollback then loads the capture module of OBS Studio into it, signed by OBS and unchanged. It does not do so for CS2, CS:GO, Destiny 2, Marathon or Roblox, which refuse it.</p>
+<p><strong>There is one exception.</strong> A game in true exclusive fullscreen is invisible to screen captures. Rollback then loads the capture module of OBS Studio into it, signed by OBS and unchanged. It does not do so for the games known to refuse it, such as CS2, Destiny 2 or Roblox. <a href="/no-game-capture.txt">Their list</a> is on this site, and Rollback reads it when it starts, then every 6 hours.</p>
 <p>No maker of an anti-cheat guarantees in writing that it accepts Rollback, and we do not promise it for them. To keep everything out of your game, play in borderless or in a window.</p>`],
       ['updates', 'Updates and uninstall', `
 <p>Rollback looks for a new version when it starts, then every 6 hours. It installs it when it starts or once you stopped using the PC, never over a fullscreen program. You can also do it at once with a right click on the icon.</p>
