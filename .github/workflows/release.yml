@@ -1,6 +1,7 @@
 name: release
 
-# A `v*` tag builds Rollback and publishes the GitHub release that installed copies update to.
+# "Run workflow" on main, with "Publish" ticked, builds Rollback, tags the commit and publishes
+# the GitHub release that installed copies update to. A `v*` tag does the same.
 # Anything else is a dry run: the same files are made, then installed and updated for real on
 # the runner, and nothing is published. See packaging/README.md.
 on:
@@ -11,14 +12,19 @@ on:
   pull_request:
     paths: ["engine/Cargo.*", "engine/src/update.rs", "ui/package*.json", "ui/scripts/package.mjs", "packaging/**", "install.ps1", ".github/workflows/release.yml"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the version of engine/Cargo.toml for everyone
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  # Never in the middle of a publication.
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  # One publication at a time, which no push to main can cancel.
+  group: release-${{ (inputs.publish || github.ref_type == 'tag') && 'publish' || github.ref }}
+  cancel-in-progress: ${{ !(inputs.publish || github.ref_type == 'tag') }}
 
 defaults:
   run:
@@ -27,6 +33,7 @@ defaults:
 env:
   DOTNET_NOLOGO: 1
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  PUBLISH: ${{ inputs.publish || github.ref_type == 'tag' }}
 
 # Actions are pinned to a commit: a tag can be moved to other code, and what they touch is
 # installed on people's PCs without a question.
@@ -54,12 +61,18 @@ jobs:
               exit 1
             fi
             git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::tag a commit of main"; exit 1; }
+          elif [ "$PUBLISH" = true ]; then
+            if [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::only main is published"; exit 1; fi
+            if [ -n "$(git tag -l "v$version")" ]; then
+              echo "::error::v$version already exists, set the next version in engine/Cargo.toml"
+              exit 1
+            fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "velopack=$velopack" >> "$GITHUB_OUTPUT"
       # A release takes nothing that an earlier run left.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: github.ref_type != 'tag'
+        if: env.PUBLISH != 'true'
         with:
           workspaces: engine
       - name: Tools
@@ -97,7 +110,7 @@ jobs:
           read -r name hash < <(jq -r '.Assets[] | select(.Type == "Full") | "\(.FileName) \(.SHA256)"' previous.json | tr -d '\r')
           # A dry run packages a version that may be out already.
           if [ "$name" = "RollbackApp-${{ steps.version.outputs.version }}-win-x64-full.nupkg" ]; then
-            test "$GITHUB_REF_TYPE" != tag || { echo "::error::this version is already published"; exit 1; }
+            test "$PUBLISH" != true || { echo "::error::this version is already published"; exit 1; }
             exit
           fi
           curl -fsSL -o "$name" "$latest/$name"
@@ -107,7 +120,7 @@ jobs:
       - name: Pack
         run: packaging/pack.sh stage "${{ steps.version.outputs.version }}" release ${{ steps.previous.outputs.package }}
 
-      # Not for a tag: main has been through this already.
+      # Not for a tag, which is put on a commit of main that has been through this already.
       - name: Install it, let it update itself, remove it
         if: github.ref_type != 'tag'
         working-directory: engine
@@ -147,7 +160,7 @@ jobs:
   # The only job that can write, and it runs no code of the repository.
   publish:
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: inputs.publish || github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -174,7 +187,15 @@ jobs:
           subject-checksums: release/SHA256SUMS
       - name: Publish
         run: |
-          tag=$GITHUB_REF_NAME
+          tag=v$VERSION
+          # A tag made with this token starts no other run. It is there already when a run that
+          # failed is started again.
+          if ! tagged=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2> /dev/null); then
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
+          elif [ "$GITHUB_REF_TYPE" != tag ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$tag is already on another commit"
+            exit 1
+          fi
           # Left by a run that failed.
           if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2> /dev/null)" = true ]; then
             gh release delete "$tag" --yes
