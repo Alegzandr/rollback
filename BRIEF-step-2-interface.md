@@ -89,6 +89,7 @@ To be measured on the installed version, not in development. A budget that is ex
 | Electron processes, window closed | 0 |
 | Launch to visible gallery | Under 1 s |
 | Opening the last clip, ready to trim | Under 1.5 s |
+| Keeping a moment | Under 2 s |
 | Total RAM, gallery open | Under 250 MB |
 | Total RAM, re-cut in progress | Under 450 MB |
 | CPU, window open and idle | Under 0.5% |
