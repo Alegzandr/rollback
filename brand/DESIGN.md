@@ -62,16 +62,16 @@ No hardcoded color, size, radius or spacing in components.
 Accent: yellow, only as a fill, a bar or an outline. Light theme: never as text, key figures stay in `--text`.
 
 ## Type
-Oxanium, single family, bundled with the app (SIL Open Font License). Fallback: Segoe UI. Numbers: `tabular-nums`.
+Mona Sans, single family, bundled with the app (SIL Open Font License). Plain and wide on purpose: the ROLLBACK lettering is the only drawn one, the text never imitates it. Fallback: Segoe UI. Numbers: `tabular-nums`.
 
 Four weights, a little lighter in dark theme, where light text looks bolder than it is:
 
 | Weight | Light | Dark | For |
 | --- | --- | --- | --- |
-| regular | 420 | 400 | text, help |
-| medium | 520 | 490 | controls, navigation, names, times, labels |
-| title | 570 | 540 | titles and key figures: size already sets them apart |
-| strong | 620 | 590 | the primary button, an alert |
+| regular | 400 | 380 | text, help |
+| medium | 520 | 500 | controls, navigation, names, times, labels |
+| title | 620 | 600 | titles and key figures: size already sets them apart |
+| strong | 680 | 660 | the primary button, an alert |
 
 An active or selected item keeps its weight: color, background and accent bar say it. Nothing moves when it changes.
 
@@ -112,7 +112,7 @@ Every screen handles all four:
 - Error: plain language, no technical code, retry button.
 - Success: toast bottom right, 4s.
 
-Transitions: 120-150ms ease-out, color and opacity only.
+Transitions: 120-150ms ease-out, color and opacity only. One exception: the reel of the gallery slides in from the right, 32px in 320ms, the way the chevrons of the logo go.
 
 ## Content
 - Short domain labels. Button = verb. Page title = noun of what is shown.

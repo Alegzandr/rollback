@@ -28,7 +28,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, clips folder, frame rate, resolution, maximum space, sound to record, microphone and start with Windows. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
 - **Menu**: Clips, Favorites, Settings and the space used, in the title bar, to leave the full width to the clips. The re-cut screen replaces it with the name of the clip.
 - **States**: empty, loading, error and success are covered on every screen.
-- **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Oxanium font, bundled. Dark or light theme, following Windows, with no setting.
+- **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Mona Sans font, bundled. Dark or light theme, following Windows, with no setting.
 - **Logo**: SVG files in `brand/logo/`. The ROLLBACK name is a drawing, never typed in a font. The app shows the full version, with its speed cuts. The version without them is only for icons below 48 px, such as the tray.
 
 ## Languages
