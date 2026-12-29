@@ -1,4 +1,5 @@
-//! The queue of exports. They go on when the interface closes.
+//! The queue of exports. They go on when the interface closes. Moments have their own: cutting one
+//! takes a second, and must not wait for an encoder.
 
 use std::{
     collections::VecDeque,
@@ -19,6 +20,7 @@ use crate::{
     cleanup::RESERVE,
     core::{Core, EXPORTS, PART, Refusal, free_path, lock},
     export::{Destination, Request, arguments, plan},
+    ffmpeg::Encoder,
 };
 
 /// Finished exports that the interface can still ask about.
@@ -66,6 +68,7 @@ pub struct Export {
 pub struct Exports {
     list: Mutex<(u64, VecDeque<Export>)>,
     pub signal: crate::core::Signal,
+    pub moment_signal: crate::core::Signal,
 }
 
 impl Exports {
@@ -119,9 +122,12 @@ impl Exports {
         ids.into_iter().for_each(|id| self.cancel(id));
     }
 
-    fn next(&self) -> Option<Export> {
+    fn next(&self, moments: bool) -> Option<Export> {
         let mut list = lock(&self.list);
-        let export = list.1.iter_mut().find(|export| export.state == State::Waiting)?;
+        let export = list
+            .1
+            .iter_mut()
+            .find(|export| export.state == State::Waiting && (export.destination == Destination::Moment) == moments)?;
         export.state = State::Running;
         Some(export.clone())
     }
@@ -139,14 +145,16 @@ pub fn start(core: &Core, request: Request) -> Result<u64> {
     }
     let id = core.exports.add(request);
     core.exports.signal.notify();
+    core.exports.moment_signal.notify();
     core.send("exports", &json!(core.exports.list()));
     Ok(id)
 }
 
-pub fn run(core: &Core) {
+pub fn run(core: &Core, moments: bool) {
+    let signal = if moments { &core.exports.moment_signal } else { &core.exports.signal };
     while !core.quitting() {
-        let Some(export) = core.exports.next() else {
-            core.exports.signal.wait(Duration::from_secs(60));
+        let Some(export) = core.exports.next(moments) else {
+            signal.wait(Duration::from_secs(60));
             continue;
         };
         core.send("exports", &json!(core.exports.list()));
@@ -166,6 +174,7 @@ pub fn run(core: &Core) {
             }
         });
         core.changed();
+        core.preview_signal.notify();
         // What waited for this clip.
         core.move_signal.notify();
     }
@@ -181,6 +190,7 @@ fn update(core: &Core, id: u64, change: impl FnOnce(&mut Export)) {
 /// `None`: cancelled.
 fn make(core: &Core, export: &Export) -> Result<Option<(PathBuf, u64)>> {
     let request = &export.request;
+    let is_moment = request.destination == Destination::Moment;
     let clip = core.db().clip(request.clip_id)?.ok_or(Refusal("clipMissing"))?;
     ensure!(clip.path().exists(), Refusal("clipMissing"));
     let folder = clip.folder.join(EXPORTS);
@@ -193,8 +203,10 @@ fn make(core: &Core, export: &Export) -> Result<Option<(PathBuf, u64)>> {
     let part = Part(folder.join(format!("{PART}export-{}.mp4", export.id)));
     let length = request.end - request.start;
     let mut size = 0;
+    // Finding which encoder works takes a while, and a copy needs none.
+    let encoder = if is_moment { Encoder::Cpu } else { core.ffmpeg.encoder() };
     for _ in 0..TRIES {
-        let args = arguments(request, &clip.media, &plan, core.ffmpeg.encoder(), &clip.path(), &part.0)?;
+        let args = arguments(request, &clip.media, &plan, encoder, &clip.path(), &part.0)?;
         let mut sent = Instant::now();
         let finished = core.ffmpeg.write(&args, &export.cancel, |time| {
             if sent.elapsed() >= Duration::from_millis(200) {
@@ -216,11 +228,33 @@ fn make(core: &Core, export: &Export) -> Result<Option<(PathBuf, u64)>> {
     File::options().write(true).open(&part.0)?.sync_all()?;
 
     let stem = clip.name.trim_end_matches(".mp4");
-    let path = free_path(&folder, &format!("{stem}_{}.mp4", request.destination.name()));
     let _files = lock(&core.files);
+    if is_moment {
+        forget_moments(core, clip.id);
+    }
+    let path = free_path(&folder, &format!("{stem}_{}.mp4", request.destination.name()));
     fs::rename(&part.0, &path)?;
-    core.db().add_export(clip.id, request.destination.name(), &path, size)?;
+    core.db().add_export(
+        clip.id,
+        request.destination.name(),
+        &path,
+        size,
+        is_moment.then_some((request.start, request.end)),
+    )?;
     Ok(Some((path, size)))
+}
+
+/// A clip has one moment: the one before goes to the recycle bin. If it is open somewhere, it stays
+/// in the library with the clip, and the new one counts.
+fn forget_moments(core: &Core, clip: i64) {
+    let files = core.db().files_of(clip).unwrap_or_default();
+    for file in files.iter().filter(|file| file.destination.as_deref() == Some(Destination::Moment.name())) {
+        let path = file.path();
+        let recycled = if path.exists() { core.host.recycle(&path) } else { Ok(()) };
+        if let Err(error) = recycled.and_then(|()| core.db().remove_file(file.id)) {
+            log::warn!("{} stays: {error:#}", path.display());
+        }
+    }
 }
 
 /// Deleted if it is still there at the end.

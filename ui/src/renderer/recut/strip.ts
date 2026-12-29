@@ -15,6 +15,9 @@ const EDGE = 4;
 const OVER = 8;
 export const HEIGHT = OVER + EDGE + PICTURES + WAVES_HEIGHT + EDGE;
 export const HANDLE = 14;
+/** The marks where a clip can begin. */
+const CUT = 8;
+const CUT_GAP = 6;
 
 export interface Sounds {
   /** One byte per step, for each track. */
@@ -34,6 +37,7 @@ export class Strip {
   readonly #canvas: HTMLCanvasElement;
   readonly #back = document.createElement('canvas');
   readonly #curve: Curve;
+  readonly #cuts: number[];
   #selection: Selection;
   #pictures: HTMLImageElement | null = null;
   #pictureCount = 1;
@@ -42,9 +46,10 @@ export class Strip {
   #frame = 0;
   #stale = true;
 
-  constructor(canvas: HTMLCanvasElement, curve: Curve, selection: Selection) {
+  constructor(canvas: HTMLCanvasElement, curve: Curve, cuts: number[], selection: Selection) {
     this.#canvas = canvas;
     this.#curve = curve;
+    this.#cuts = cuts;
     this.#selection = selection;
     this.#colors = colors();
   }
@@ -147,7 +152,20 @@ export class Strip {
     pen.fillStyle = this.#colors.canvas;
     pen.fillRect(0, 0, width, HEIGHT);
     if (this.#pictures) this.#drawPictures(pen, this.#pictures, width);
+    this.#drawCuts(pen, width);
     if (this.#sounds) this.#drawWaves(pen, this.#sounds, width);
+  }
+
+  /** Where a clip can begin, as long as there is room to tell one from the next. */
+  #drawCuts(pen: CanvasRenderingContext2D, width: number): void {
+    let last = width;
+    pen.fillStyle = '#fff';
+    for (const cut of this.#cuts.toReversed()) {
+      const x = Math.round(this.#curve.position(cut) * width);
+      if (cut > 0 && last - x < CUT_GAP && last !== width) break;
+      pen.fillRect(x, OVER + EDGE + PICTURES - CUT, 1, CUT);
+      last = x;
+    }
   }
 
   /** Each picture fills its part of the strip, cut on the sides or on top as needed. */

@@ -16,9 +16,10 @@ use crate::{
     probe::Media,
 };
 
-pub const THUMBNAIL: &str = "thumbnail.jpg";
-/// The same moment, for the clips that the interface shows large.
-pub const POSTER: &str = "poster.jpg";
+/// The picture of a clip, small, and the same one for the clips that the interface shows large.
+/// Once the user kept a moment, the names say which one: the page never shows an old picture.
+const THUMBNAIL: &str = "thumbnail";
+const POSTER: &str = "poster";
 pub const STRIP: &str = "strip.jpg";
 /// One byte per track and per step, from 0 to 255. The tracks follow each other.
 pub const WAVES: &str = "waves.bin";
@@ -53,13 +54,26 @@ pub struct Preview<'a> {
     pub ffmpeg: &'a Ffmpeg,
     pub clip: PathBuf,
     pub media: &'a Media,
+    pub moment: Option<(f64, f64)>,
     /// Where the files go.
     pub folder: PathBuf,
 }
 
 impl Preview<'_> {
     pub fn has_thumbnail(&self) -> bool {
-        self.folder.join(THUMBNAIL).exists()
+        self.folder.join(self.name(THUMBNAIL)).exists()
+    }
+
+    /// The name of the picture to show. The one of the whole clip, while the other one is made.
+    pub fn thumbnail(&self) -> Option<String> {
+        [self.name(THUMBNAIL), format!("{THUMBNAIL}.jpg")].into_iter().find(|name| self.folder.join(name).exists())
+    }
+
+    fn name(&self, picture: &str) -> String {
+        match self.moment {
+            Some((start, end)) => format!("{picture}-{:.0}-{:.0}.jpg", start * 1000.0, end * 1000.0),
+            None => format!("{picture}.jpg"),
+        }
     }
 
     pub fn is_complete(&self) -> bool {
@@ -71,7 +85,8 @@ impl Preview<'_> {
     pub fn make_thumbnail(&self) -> Result<()> {
         fs::create_dir_all(&self.folder)?;
         // What made the player press the shortcut happened a few seconds before.
-        let time = seconds((self.media.duration - 8.0).max(self.media.duration / 2.0));
+        let (start, end) = self.moment.unwrap_or((0.0, self.media.duration));
+        let time = seconds((end - 8.0).max((start + end) / 2.0));
         let [poster, small] = if is_narrow(self.media) { ["1280:720", "480:270"] } else { ["-2:720", "-2:270"] };
         let filter = format!(
             "[0:v:0]scale={poster}:flags=bicubic,setsar=1,{},split[poster][copy];[copy]scale={small}:flags=area[small]",
@@ -79,8 +94,8 @@ impl Preview<'_> {
         );
         let end = ["-frames:v", "1", "-q:v", "4", "-update", "1", "-y"];
         // The thumbnail comes last: once it is there, both are.
-        produce(&self.folder, THUMBNAIL, |thumbnail| {
-            produce(&self.folder, POSTER, |poster| {
+        produce(&self.folder, &self.name(THUMBNAIL), |thumbnail| {
+            produce(&self.folder, &self.name(POSTER), |poster| {
                 let args = ["-ss", &time, "-i", text(&self.clip)?, "-filter_complex", &filter];
                 let outputs =
                     [&["-map", "[poster]"][..], &end, &[text(poster)?, "-map", "[small]"], &end, &[text(thumbnail)?]];
@@ -173,7 +188,7 @@ mod tests {
         testing::make_clip(&clip, 3, "640x480", 30);
         let media = probe(&clip).unwrap();
         let ffmpeg = testing::ffmpeg();
-        let preview = Preview { ffmpeg: &ffmpeg, clip, media: &media, folder: folder.join("cache") };
+        let preview = Preview { ffmpeg: &ffmpeg, clip, media: &media, moment: None, folder: folder.join("cache") };
         assert!(!preview.is_complete());
         preview.make_thumbnail().unwrap();
         preview.make_rest().unwrap();

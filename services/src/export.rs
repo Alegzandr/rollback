@@ -14,7 +14,8 @@ const WIDE: f64 = 16.0 / 9.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Destination {
-    Original,
+    /// What the user keeps of the recording: cut without a new encoding, as good and instant.
+    Moment,
     Discord,
     YouTube,
     X,
@@ -34,7 +35,7 @@ struct Limits {
 impl Destination {
     const fn limits(self) -> Limits {
         match self {
-            Self::Original => Limits { length: None, size: None, max_height: u32::MAX },
+            Self::Moment => Limits { length: None, size: None, max_height: u32::MAX },
             Self::Discord => Limits { length: None, size: Some(19_500_000), max_height: 1080 },
             Self::YouTube => Limits { length: None, size: None, max_height: u32::MAX },
             Self::X => Limits { length: Some(140.0), size: None, max_height: 720 },
@@ -45,7 +46,7 @@ impl Destination {
     /// As in the name of the file and in the library.
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Original => "original",
+            Self::Moment => "moment",
             Self::Discord => "discord",
             Self::YouTube => "youtube",
             Self::X => "x",
@@ -152,7 +153,7 @@ pub fn plan(request: &Request, media: &Media, own_size: u64) -> Plan {
     let max_kbps = |size: u64, audio: u32| ((size as f64 * 8.0 / 1000.0 / length) as u32).saturating_sub(audio);
 
     let (max_height, fps, video_kbps, audio_kbps) = match destination {
-        Destination::Original => {
+        Destination::Moment => {
             let part = (length / media.duration.max(length)).min(1.0);
             return Plan {
                 width: if request.stretch && is_narrow(media) {
@@ -220,8 +221,9 @@ impl Plan {
     }
 }
 
+/// To the microsecond: a hair before a key frame would mean the one before.
 fn seconds(value: f64) -> String {
-    format!("{value:.3}")
+    format!("{value:.6}")
 }
 
 /// HDR to SDR, in a picture that already has its final size.
@@ -306,9 +308,9 @@ pub fn arguments(
     let mut add = |list: &[&str]| args.extend(list.iter().map(|arg| (*arg).to_owned()));
 
     let (start, length) = (seconds(request.start), seconds(request.length()));
-    if request.destination == Destination::Original {
-        // Copies from the key frame before the selection. The file says where to start.
-        add(&["-ss", &start, "-t", &length, "-i", &input]);
+    if request.destination == Destination::Moment {
+        // A copy can only begin at a key frame: the interface only offers those.
+        add(&["-seek_timestamp", "1", "-ss", &start, "-t", &length, "-i", &input]);
         add(&["-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-map_metadata", "0"]);
         if request.stretch && is_narrow(media) {
             add(&["-aspect:v", "16:9"]);
@@ -319,7 +321,7 @@ pub fn arguments(
         }
     } else {
         add(encoder.decoding());
-        add(&["-ss", &start, "-t", &length, "-i", &input]);
+        add(&["-seek_timestamp", "1", "-ss", &start, "-t", &length, "-i", &input]);
         let video = video_filter(request, media, plan);
         let audio = audio_filter(request, media);
         let filter = [Some(video), audio.clone()].into_iter().flatten().collect::<Vec<_>>().join(";");

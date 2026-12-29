@@ -67,7 +67,9 @@ function NoEngine() {
 }
 
 function announce(item: Export): void {
-  if (item.state === 'done') {
+  if (item.state === 'done' && item.destination === 'moment') {
+    setState({ toast: { kind: 'success', title: t.kept(item.size), text: t.keptHelp } });
+  } else if (item.state === 'done') {
     window.rollback.showExport(item.id);
     const title = t.exported(t[item.destination], item.size);
     setState({ toast: { kind: 'success', title, text: t.exportedHelp } });

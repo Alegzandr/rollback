@@ -18,8 +18,9 @@ use tokio::{
 
 use crate::{
     core::{Core, Refusal},
-    db::Clip,
-    export, exports,
+    db::{Clip, ClipFile},
+    export::{self, Destination},
+    exports,
     library::{self, Task},
     moving,
     preview::{CURVE, STRIP_PICTURES, WAVES_PER_SECOND},
@@ -153,6 +154,13 @@ impl Server {
             }
 
             "clip.path" => json!(find(params::<ClipId>(input)?.id)?.path()),
+            // The file to show in Windows: what the user kept, or the whole clip.
+            "clip.file" => {
+                let clip = find(params::<ClipId>(input)?.id)?;
+                let files = core.db().files_of(clip.id)?;
+                let moment = files.iter().rfind(|file| file.destination.as_deref() == Some(Destination::Moment.name()));
+                json!(moment.map(ClipFile::path).unwrap_or_else(|| clip.path()))
+            }
             "clip.open" => {
                 let clip = find(params::<ClipId>(input)?.id)?;
                 if !core.is_reachable(&clip.folder) {
