@@ -12,8 +12,6 @@ use crate::{
 /// Why clips have this frame rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RateReason {
-    /// Every picture of the screen, or one in two, three and so on.
-    Automatic,
     Settings,
     /// The settings ask for more than the screen shows.
     ScreenLimit,
@@ -24,7 +22,6 @@ pub enum RateReason {
 impl RateReason {
     pub fn text(self) -> &'static str {
         match self {
-            Self::Automatic => "automatic, from the refresh rate of the screen",
             Self::Settings => "from the settings",
             Self::ScreenLimit => "the most this screen allows",
             Self::EncoderLimit => "the most this PC can encode",

@@ -63,7 +63,7 @@ pub fn status_for_interface(status: &Status) -> rollback_services::Status {
         width: format.width,
         height: format.height,
         fps: format.rate.per_second(),
-        auto_fps: Rate::choose(None, screen.refresh_hz, 0).per_second(),
+        auto_fps: Rate::choose(Config::default().fps, screen.refresh_hz, 0).per_second(),
         codec: status.encoder.codec.name().into(),
         shortcut: status.shortcut_works,
         paused: status.paused || !status.recording,

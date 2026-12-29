@@ -31,8 +31,8 @@ One `config.toml` file, created with the default values and reloaded live. The f
 |---|---|---|
 | Shortcut | F8 | Single key, or combination with Ctrl, Alt, Shift, Win |
 | Clip length | 5 min, or less if the RAM limit does not allow it | From 15 s to the maximum the RAM allows |
-| Resolution | Native | Any lower resolution |
-| Frames per second | Auto | Any value up to the screen refresh rate |
+| Resolution | 1080p, or the one of the screen if it is lower | Native, or any lower resolution |
+| Frames per second | 60, or the refresh rate of the screen if it is lower | Any value up to the screen refresh rate |
 | Clip folder | `Videos\Rollback` | Any folder |
 | Sound to record | The output Windows uses | Any plugged output |
 | Microphone | The one Windows uses | Any plugged microphone |
@@ -46,14 +46,14 @@ For the frame rate, the codec and HDR, log what was chosen and why.
 - Exception: since Windows 11 24H2, a game in true exclusive fullscreen hides from every screen capture. For such a game only, and only once the screen capture is confirmed empty, add OBS's game capture on top of the screen, then remove it when the game leaves. It is automatic, with no setting.
 - Never use the game capture in CS2 or in games known to refuse it. The list is a text file in the repository, with a source for each entry. These games stay on the screen capture.
 - Test both OBS screen capture methods, DXGI and Windows Graphics Capture, then keep the better one based on measurements. Kept: DXGI. Both recorded 600 frames without a late or skipped one, but behind an exclusive game WGC freezes without a sign, while DXGI gives nothing, which can be detected.
-- Native resolution, no cap.
-- No frame rate cap other than the screen refresh rate and what the encoder can really sustain.
-- In "Auto", divide the screen refresh rate by the smallest whole number that brings it to 120 or less. Examples: 60 Hz gives 60, 144 Hz gives 72, 165 Hz gives 82.5, 240 and 480 Hz give 120.
+- 1080p and 60 frames per second by default (Alex, 2026-12-29). Keep the shape of the desktop, and never enlarge a smaller one: 2560 x 1440 gives 1920 x 1080, 3440 x 1440 gives 2580 x 1080.
+- Up to the native resolution when the user asks for it.
+- When the user asks for more, no frame rate cap other than the screen refresh rate and what the encoder can really sustain.
 
 ### Games at another resolution
 Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must look like what they saw.
 
-- Always record at the resolution of the desktop, the one the user chose in Windows, not the temporary one a game switches to.
+- Always record in the shape of the desktop, from the resolution the user chose in Windows, not the temporary one a game switches to.
 - When the picture of the game has another size, stretch it to the desktop. Automatic, with no setting. This holds for the screen capture and for the game capture.
 - The buffer goes on when a game changes the resolution. It only restarts when the desktop's own resolution changes.
 - Never stretch on an ultrawide desktop: keep the shape of the game, with black bars.
@@ -117,7 +117,7 @@ Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must lo
 | Save | Confirmation sound in under 3 seconds, nothing on screen |
 | 5 minute clip | Sound and picture in sync from start to end |
 | Audio tracks | Two separate tracks, microphone mono and centered |
-| 4:3 game on a 16:9 desktop | Clip in 16:9, at the resolution of the desktop |
+| 4:3 game on a 16:9 desktop | Clip in 16:9, in the shape of the desktop |
 | Ultrawide desktop | Never stretched, black bars instead |
 | HDR | Faithful colors on an HDR screen, SDR version neither gray nor blown out |
 | FPS loss in game, at 60 frames per second | No more than the OBS Replay Buffer in the same conditions, target 3% |

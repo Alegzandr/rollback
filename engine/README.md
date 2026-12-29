@@ -20,7 +20,7 @@ Windows executable that records the screen through OBS's library. It is being bu
 ### Codec and frame rate
 
 - Rollback tries AV1, then HEVC, then H.264, on the GPU that drives the screen, then on another one, and keeps the first encoder that really gives a picture. The CPU is the last resort, at 75 frames per second at most.
-- The automatic frame rate is that of the screen, divided by the smallest whole number that brings it to 120 or less: 144 Hz gives 72, 165 Hz gives 82.5, 480 Hz gives 120.
+- Clips are in 1080p at 60 frames per second unless the settings ask for something else. They are never larger than the desktop nor faster than the screen, and always keep the shape of the desktop: 3440 x 1440 gives 2580 x 1080.
 - When the encoder refuses more than 5% of the frames for 20 seconds, the frame rate goes down one step and the buffer starts again. The log says so.
 - The quality setting is the same for every codec, as in OBS. It is not tuned from measurements yet.
 
@@ -40,7 +40,7 @@ Not verified: the shortcut while a program run as administrator is in front. The
 
 ### Games at another resolution
 
-Clips always have the size of the desktop. A game that runs at another resolution is stretched to it, as on the screen. On an ultrawide desktop it gets black bars instead.
+Clips always show the whole desktop. A game that runs at another resolution is stretched to it, as on the screen. On an ultrawide desktop it gets black bars instead.
 
 ### Next to the clock
 

@@ -18,7 +18,7 @@ use crate::{
     encoders::Maker,
     estimate::Estimator,
     library,
-    rate::{CPU_MAX, Rate},
+    rate::{CPU_MAX, Rate, nominal},
     save::{Request, Worker},
     shortcut::{self, Registration},
     sound::{Sound, play},
@@ -85,9 +85,8 @@ impl Setup {
         }
         let rate_reason = match config.fps {
             _ if lowered > 0 => RateReason::EncoderLimit,
-            None => RateReason::Automatic,
-            Some(asked) if asked > screen.refresh_hz => RateReason::ScreenLimit,
-            Some(_) => RateReason::Settings,
+            asked if asked > nominal(screen.refresh_hz) => RateReason::ScreenLimit,
+            _ => RateReason::Settings,
         };
         Ok(Self {
             format: format_for(config, &screen, lowered),
@@ -507,7 +506,7 @@ impl<'a> Engine<'a> {
     }
 
     fn is_too_fast_for_cpu(&self) -> bool {
-        self.config.fps.is_none() && self.setup.format.rate.per_second() > CPU_MAX
+        self.setup.format.rate.per_second() > CPU_MAX
     }
 
     fn finish(self) -> Result<()> {
@@ -676,6 +675,7 @@ mod tests {
         assert_eq!(format(Some(1080), 2560, 1440), (1920, 1080));
         assert_eq!(format(Some(1080), 1280, 960), (1280, 960));
         assert_eq!(format(Some(1080), 3440, 1440), (2580, 1080));
+        assert_eq!(Config::default().resolution, Some(1080));
     }
 
     #[test]
