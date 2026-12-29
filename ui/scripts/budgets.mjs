@@ -257,7 +257,7 @@ async function scenario(engine) {
   const fresh = path.join(clips, `${stamp(Date.now())}_osu!.mp4`);
   linkSync(path.join(folder, 'short.mp4'), fresh);
   engine.stdin.write(`save ${fresh}\n`);
-  await page.locator('.large h2', { hasText: 'osu!' }).waitFor({ timeout: 5000 });
+  await page.locator('.top-bar nav', { hasText: String(2 * DAYS + 1) }).waitFor({ timeout: 5000 });
 
   if (windows) await minimize(app);
   else await app.close();
