@@ -20,7 +20,8 @@ No hardcoded color, size, radius or spacing in components.
 
   --canvas: #F7F8FA;            /* page bg */
   --surface: #FFF;              /* cards, sidebar, tables */
-  --surface-muted: #F3F4F6;     /* table head, row hover */
+  --surface-muted: #F3F4F6;     /* table head, selected item */
+  --hover: #E9EBEF;             /* anything a click acts on, under the mouse */
   --border: #E6E8EC;
   --border-strong: #D3D7DE;     /* inputs */
   --text: #14161A;
@@ -96,7 +97,7 @@ Max size 20px outside KPI figures. No italics. No uppercase (optional exception:
 ## Components
 - KPI card: muted label, bold figure below, 16px padding. Optional delta badge right of figure. No icon, no colored bg.
 - Table: head 12px/medium muted, 36px high. Rows 48px (40px compact), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, search right.
-- Button: 36px high, `--radius`, 13px/medium, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal.
+- Button: 36px high, `--radius`, 13px/medium, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, `--hover` bg under the mouse, like Secondary. Destructive: danger text; solid danger only in confirm modal.
 - Input: 36px high, `--border-strong`, `--radius`, 12px label above. Focus: `--focus` border + `0 0 0 3px var(--accent-soft)`. Search: leading icon, specific placeholder.
 - Filters: row of quiet selects (label + chevron) under search. Periods: segmented control. Active filter: removable tag.
 - Badge: 20px high, `--radius-sm`, 11px/medium, soft bg + same-hue text. Neutral: `--surface-muted` + `--text-muted`.

@@ -8,7 +8,7 @@ use std::{
     process::Command,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -28,6 +28,7 @@ use crate::{
 struct Desk {
     bin: PathBuf,
     free: Arc<AtomicU64>,
+    startup: AtomicBool,
 }
 
 impl Host for Desk {
@@ -58,6 +59,15 @@ impl Host for Desk {
     fn sound_devices(&self) -> Result<SoundDevices> {
         Ok(SoundDevices::default())
     }
+
+    fn starts_with_windows(&self) -> bool {
+        self.startup.load(Ordering::Relaxed)
+    }
+
+    fn start_with_windows(&self, start: bool) -> Result<()> {
+        self.startup.store(start, Ordering::Relaxed);
+        Ok(())
+    }
 }
 
 struct Desktop {
@@ -84,7 +94,7 @@ impl Desktop {
             ffmpeg: "ffmpeg".into(),
             pipe: self.folder.join("pipe").to_str().unwrap().into(),
         };
-        let host = Desk { bin: self.folder.join("bin"), free: Arc::clone(&self.free) };
+        let host = Desk { bin: self.folder.join("bin"), free: Arc::clone(&self.free), startup: true.into() };
         self.services = Some(Services::start(options, host).unwrap());
     }
 
@@ -377,7 +387,9 @@ fn a_folder_that_cannot_be_written_is_refused() {
     let set = |key: &str, value: Value| json!({ "key": key, "value": value });
     assert_eq!(client.call("settings.set", set("shortcut", json!("F12"))), Err("settingRefused".into()));
     client.call("settings.set", set("clipSeconds", json!(60))).unwrap();
-    client.call("settings.set", set("fps", Value::Null)).unwrap();
+    client.call("settings.set", set("fps", json!(120))).unwrap();
     assert_eq!(client.snapshot()["settings"]["clipSeconds"], 60);
+    assert_eq!(client.call("startup.set", json!(false)).unwrap(), json!(false));
+    assert_eq!(client.call("startup.get", Value::Null).unwrap(), json!(false));
     assert!(client.call("nothing", Value::Null).is_err());
 }

@@ -54,6 +54,10 @@ pub trait Host: Send + Sync + 'static {
 
     /// What the settings can record instead of following Windows. Only what is plugged now.
     fn sound_devices(&self) -> Result<SoundDevices>;
+
+    /// Kept by Windows, where the user can change it too: read each time, never remembered.
+    fn starts_with_windows(&self) -> bool;
+    fn start_with_windows(&self, start: bool) -> Result<()>;
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

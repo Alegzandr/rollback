@@ -12,7 +12,7 @@ irm https://github.com/Alegzandr/rollback/releases/latest/download/install.ps1 |
 | `RollbackApp\packages` | The installed package, which the next difference is applied to |
 | `Rollback` | Settings, logs and data. Kept by updates and by the uninstall. |
 
-The installer adds Rollback to the Start menu and to the programs that start with Windows. That second one can be turned off in the settings of Windows, and updates keep the choice.
+The installer adds Rollback to the Start menu and to the programs that start with Windows. That second one can be turned off in the settings of Rollback or of Windows, which share the same switch, and updates keep the choice. Started this way, Rollback only shows its icon next to the clock.
 
 ## When an update is applied
 

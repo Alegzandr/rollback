@@ -36,8 +36,8 @@ use windows::{
                 CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
             },
             Registry::{
-                HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
-                RegSetKeyValueW,
+                HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_BINARY, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
+                RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
             },
             SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX},
             Threading::{
@@ -391,23 +391,79 @@ pub fn program_dir() -> Result<PathBuf> {
     Ok(program.parent().context("no parent folder")?.to_owned())
 }
 
-/// Starts the engine with Windows, or no longer does. The user can also turn it off in the
-/// settings of Windows, which are kept elsewhere.
-pub fn start_with_windows(start: bool) -> Result<()> {
-    let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-    let name = w!("Rollback");
-    if !start {
-        // SAFETY: both names are constants.
-        return unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name) }.ok().context("leaving the startup list");
-    }
+/// The programs that start with Windows.
+const STARTUP: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+/// Which of them the user turned off, in the task manager or in the settings of Windows.
+const STARTUP_CHOICES: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run");
+const STARTUP_NAME: PCWSTR = w!("Rollback");
+
+/// Puts the engine in the list of programs that start with Windows. A choice made by the user
+/// stays: it is kept elsewhere.
+pub fn join_startup() -> Result<()> {
     let program = std::env::current_exe().context("finding this program")?;
     let command = HSTRING::from(format!("\"{}\" {BACKGROUND}", program.display()));
     // With the final zero.
     let bytes = size_of::<u16>() * (command.len() + 1);
     // SAFETY: the text ends with a zero, is passed with its size in bytes and outlives the call.
-    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ.0, Some(command.as_ptr().cast()), bytes as u32) }
-        .ok()
-        .context("joining the startup list")
+    unsafe {
+        RegSetKeyValueW(HKEY_CURRENT_USER, STARTUP, STARTUP_NAME, REG_SZ.0, Some(command.as_ptr().cast()), bytes as u32)
+    }
+    .ok()
+    .context("joining the startup list")
+}
+
+/// For the uninstall: leaves nothing behind, so that a new installation starts afresh.
+pub fn leave_startup() {
+    for key in [STARTUP, STARTUP_CHOICES] {
+        // SAFETY: both names are constants. Absent, there is nothing to do.
+        let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key, STARTUP_NAME) };
+    }
+}
+
+/// Whether Windows starts the engine, as its task manager would say.
+pub fn starts_with_windows() -> bool {
+    // SAFETY: both names are constants, and only the presence of the value is asked.
+    let listed =
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, STARTUP, STARTUP_NAME, RRF_RT_REG_SZ, None, None, None) }.is_ok();
+    let mut choice = [0u8; 12];
+    let mut size = choice.len() as u32;
+    // SAFETY: the buffer is local and passed with its size.
+    let chosen = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            STARTUP_CHOICES,
+            STARTUP_NAME,
+            RRF_RT_REG_BINARY,
+            None,
+            Some(choice.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    }
+    .is_ok();
+    // An odd first byte means off. Without a choice, it is on.
+    listed && !(chosen && choice[0] % 2 == 1)
+}
+
+/// The same switch as the one of the task manager, so that both always agree.
+pub fn start_with_windows(start: bool) -> Result<()> {
+    if start {
+        join_startup()?;
+    }
+    let mut choice = [0u8; 12];
+    choice[0] = if start { 2 } else { 3 };
+    // SAFETY: the bytes are local and passed with their size.
+    unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            STARTUP_CHOICES,
+            STARTUP_NAME,
+            REG_BINARY.0,
+            Some(choice.as_ptr().cast()),
+            choice.len() as u32,
+        )
+    }
+    .ok()
+    .context("changing the startup list")
 }
 
 /// Memory of the PC, in bytes.
@@ -529,4 +585,25 @@ pub fn windows_build() -> String {
 fn wide_to_string(wide: &[u16]) -> String {
     let end = wide.iter().position(|&c| c == 0).unwrap_or(wide.len());
     String::from_utf16_lossy(&wide[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_startup_choice_stays() {
+        leave_startup();
+        assert!(!starts_with_windows());
+        join_startup().unwrap();
+        assert!(starts_with_windows());
+        start_with_windows(false).unwrap();
+        // As a new installation over this one would do.
+        join_startup().unwrap();
+        assert!(!starts_with_windows());
+        start_with_windows(true).unwrap();
+        assert!(starts_with_windows());
+        leave_startup();
+        assert!(!starts_with_windows());
+    }
 }

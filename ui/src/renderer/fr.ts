@@ -3,6 +3,10 @@
 import type { Texts } from './en.ts';
 import { duration, gigabytes, size } from './format.ts';
 
+const lastOf = (seconds: number) => {
+  if (seconds === 60) return 'la dernière minute';
+  return seconds % 60 === 0 ? `les ${seconds / 60} dernières minutes` : `les ${seconds} dernières secondes`;
+};
 const clips = (count: number) => (count < 2 ? `${count} clip` : `${count} clips`);
 
 export const fr: Texts = {
@@ -37,9 +41,11 @@ export const fr: Texts = {
   adjust: 'Ajuster',
   recorded: (seconds) => `${duration(seconds)} enregistrées`,
   clipName: (app, when) => `${app}, ${when}`,
-  empty: (key) => `Appuie sur ${key} pendant une partie pour sauvegarder ton premier clip.`,
+  noClips: 'Aucun clip pour l’instant',
+  noClipsHelp: ['Appuie sur ', (seconds) => ` pendant une partie pour garder ${lastOf(seconds)}.`],
   changeKey: 'Changer la touche',
-  noFavorites: 'Mets une étoile à un clip pour le garder pour toujours. Il apparaîtra ici.',
+  noFavorites: 'Aucun favori pour l’instant',
+  noFavoritesHelp: 'Clique sur l’étoile d’un clip : le nettoyage ne le supprimera jamais.',
   allClips: 'Voir tous les clips',
   noEngine: 'Le moteur de Rollback ne répond pas. Tes clips déjà écrits sont intacts.',
   startEngine: 'Relancer le moteur',
@@ -103,20 +109,22 @@ export const fr: Texts = {
 
   close: 'Fermer',
 
-  engine: 'Moteur',
-  bufferFor: (seconds) => `Buffer pour ${duration(seconds)}`,
-  interfacePlaying: 'Interface pendant tes parties',
-  closed: 'Fermée',
-  saving: 'Sauvegarde',
+  recording: 'Enregistrement',
+  clipLength: 'Durée des clips',
+  clipLengthHelp: (memory) => `${size(memory)} de RAM pendant que tu joues`,
+  storage: 'Stockage',
+  clipsFolder: 'Dossier des clips',
+  folderAndSpace: (path, free) => `${path}, ${gigabytes(free)} libres`,
+  maxSpace: 'Espace maximum',
+  maxSpaceHelp: (count) => `Environ ${clips(count)}. Tes favoris ne partent jamais.`,
+  startup: 'Démarrage',
+  startWithWindows: 'Lancer avec Windows',
+  startWithWindowsHelp: 'Sans ouvrir de fenêtre : juste l’icône près de l’horloge',
+  footprint: (memory) => `Rollback utilise ${size(memory)} de RAM en plus des clips. Fenêtre fermée, l’interface ne prend rien.`,
+  deviceAuto: (name) => (name ? `Comme Windows (${name})` : 'Comme Windows'),
   shortcut: 'Raccourci',
-  shortcutHelp: 'Une touche ou une combinaison.',
   pressKey: 'Appuie sur une touche',
   shortcutRefused: 'Cette touche ne peut pas servir. Choisis-en une autre.',
-  clipLength: (seconds) => `Durée du clip : ${duration(seconds)}`,
-  clipLengthHelp: (memory, clip, max) =>
-    `${size(memory)} de RAM pendant que tu joues, ${size(clip)} par clip. Maximum sur ce PC : ${duration(max)}.`,
-  clipsFolder: (path) => `Dossier des clips : ${path}`,
-  freeSpace: (free) => `${gigabytes(free)} libres sur ce disque.`,
   folderNotWritable: 'Rollback ne peut pas écrire dans ce dossier. Le précédent est conservé.',
   change: 'Changer',
   stop: 'Arrêter',
@@ -134,33 +142,15 @@ export const fr: Texts = {
   moveNoRoom: (bytes, to) => `Il manque ${size(bytes)} dans ${to} pour les déplacer.`,
   moveClips: 'Déplacer les clips',
   leaveClips: 'Laisser les clips',
-  picture: 'Image',
   frameRate: 'Images par seconde',
-  frameRateAuto: (fps) => `Auto (${fps})`,
-  frameRateWhy: (fps, hz, part) =>
-    part === 1
-      ? `Choisi : ${fps}, comme ton écran.`
-      : `Choisi : ${fps}, ${{ 2: 'la moitié', 3: 'le tiers', 4: 'le quart' }[part] ?? `1/${part}`} de ton écran ${hz} Hz.`,
-  frameRateOwn: 'Ton choix. Plus, c’est plus fluide et plus de RAM.',
   resolution: 'Résolution',
-  resolutionNative: (width, height) => `Native (${width} x ${height})`,
-  resolutionWhy: (width, height) => `Choisi : ${width} x ${height}, celle de ton écran.`,
-  resolutionOwn: 'Ton choix. Plus bas, c’est moins de RAM.',
+  resolutionNative: (width, height) => `Celle de l’écran (${width} x ${height})`,
   sound: 'Son',
   soundDevice: 'Son à enregistrer',
   microphoneDevice: 'Micro',
-  deviceAuto: (name) => (name ? `Auto (${name})` : 'Auto'),
-  deviceWhy: 'Suit Windows, même si tu en changes en pleine partie.',
-  deviceOwn: 'Ton choix. Si tu le débranches, Rollback suit Windows jusqu’à son retour.',
   deviceUnplugged: (name) =>
     name ? `Ton choix est débranché. En attendant, Rollback enregistre ${name}.` : 'Ton choix est débranché.',
   deviceMissing: 'Appareil débranché',
   deviceNone: 'Rien n’est branché.',
-  cleanup: 'Nettoyage',
-  maxSpace: (bytes) => `Espace maximum : ${gigabytes(bytes)}`,
-  maxSpaceWhy: (bytes) => `Choisi pour ce disque : ${gigabytes(bytes)}. `,
-  maxSpaceHelp: (count, seconds) =>
-    `Environ ${count} clips de ${duration(seconds)}. Au-delà, les clips sans moment gardé partent en premier. Jamais tes favoris.`,
   settingFailed: 'Ce réglage n’a pas pu être enregistré.',
-
 };

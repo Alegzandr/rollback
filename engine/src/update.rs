@@ -63,11 +63,11 @@ pub fn answer_installer() -> Restarted {
         // Done by `app::run`, which first looks at the options.
         .set_auto_apply_on_startup(false)
         .on_after_install_fast_callback(|_| {
-            // An update keeps the choice made in Windows, so this runs only once.
-            let _ = system::start_with_windows(true);
+            // Not after an update, and never over a choice of the user.
+            let _ = system::join_startup();
         })
         .on_before_uninstall_fast_callback(|_| {
-            let _ = system::start_with_windows(false);
+            system::leave_startup();
         })
         .on_restarted(|_| restarted = true)
         .run();

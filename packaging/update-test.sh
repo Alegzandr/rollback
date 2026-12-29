@@ -12,6 +12,7 @@ root="$(cygpath "$LOCALAPPDATA")/RollbackApp"
 data="$(cygpath "$LOCALAPPDATA")/Rollback"
 log="$data/logs/engine.log"
 startup='HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
+startup_choices='HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
 game=target/x86_64-pc-windows-msvc/debug/examples/fullscreen_game.exe
 
 version_of() { jq -r '.Assets[] | select(.Type == "Full") | .Version' "$1/releases.win-x64.json" | tr -d '\r'; }
@@ -44,6 +45,9 @@ test -f "$root/current/Rollback.exe" || fail "nothing installed"
 MSYS_NO_PATHCONV=1 reg query "$startup" /v Rollback | grep -F -- '--background' || fail "does not start with Windows"
 test -f "$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/Rollback.lnk" || fail "not in the Start menu"
 ok "$from is installed"
+# As the task manager does. The update must leave it off.
+off=030000000000000000000000
+MSYS_NO_PATHCONV=1 reg add "$startup_choices" /v Rollback /t REG_BINARY /d "$off" /f > /dev/null
 
 if [ -n "$published" ]; then
   rm -f "$log"
@@ -73,6 +77,7 @@ if [ -z "$published" ]; then
   grep -q -- '-delta.nupkg' served.log || fail "the difference was not used"
   if grep -q -- '-full.nupkg' served.log; then fail "the whole package was downloaded"; fi
 fi
+MSYS_NO_PATHCONV=1 reg query "$startup_choices" /v Rollback | grep -qF "$off" || fail "the update turned the startup on"
 ok "$from became $to by itself"
 
 sleep 5
@@ -85,5 +90,6 @@ ok "it saves clips"
 sleep 5
 test ! -e "$root/current" || fail "the program is still there"
 if MSYS_NO_PATHCONV=1 reg query "$startup" /v Rollback &> /dev/null; then fail "still starts with Windows"; fi
+if MSYS_NO_PATHCONV=1 reg query "$startup_choices" /v Rollback &> /dev/null; then fail "the startup choice is still there"; fi
 test -f "$data/config.toml" || fail "the settings are gone"
 ok "removed, without the settings and the clips"

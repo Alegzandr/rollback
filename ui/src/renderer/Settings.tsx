@@ -1,17 +1,18 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { FolderQuestion, SettingChange, Snapshot, SoundDevice, SoundDevices } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
-import { gigabytes, rate, size } from './format.ts';
+import { duration, gigabytes, rate } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { shortcutOf } from './keys.ts';
 import { call, Refused, useStore } from './store.ts';
-import { Range } from './Range.tsx';
+import { Slider } from './Slider.tsx';
 import { t } from './text.ts';
 
 const GB = 1024 ** 3;
 const LENGTHS = [15, 30, 60, 120, 180, 300, 480, 600, 900, 1200, 1800, 2400, 3600];
 const SPACES = [10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000];
 const HEIGHTS = [2160, 1440, 1080, 720];
+const USUAL_FPS = 60;
 /** A slider moves through many values: only the last one is written. */
 const WRITE_MS = 400;
 
@@ -33,54 +34,33 @@ export function SettingsScreen() {
 
   return (
     <div className="content">
-      <header className="page-header">
-        <h1>{t.settings}</h1>
-      </header>
       <main className="settings">
-        <Figures snapshot={snapshot} />
-        <Section title={t.saving}>
+        <h1>{t.settings}</h1>
+        <Section title={t.recording}>
           <ShortcutRow current={snapshot.settings.shortcut} />
           <LengthRow snapshot={snapshot} write={writeSoon} problem={problem('clipSeconds')} />
-          <FolderRow snapshot={snapshot} />
-        </Section>
-        <Section title={t.picture}>
-          <RateRow snapshot={snapshot} write={write} problem={problem('fps')} />
           <ResolutionRow snapshot={snapshot} write={write} problem={problem('resolution')} />
+          <RateRow snapshot={snapshot} write={write} problem={problem('fps')} />
         </Section>
         <SoundSection snapshot={snapshot} write={write} problem={problem} />
-        <Section title={t.cleanup}>
+        <Section title={t.storage}>
+          <FolderRow snapshot={snapshot} />
           <SpaceRow snapshot={snapshot} write={writeSoon} problem={problem('maxSpace')} />
         </Section>
+        <Section title={t.startup}>
+          <StartupRow />
+        </Section>
+        <p className="muted">{t.footprint(snapshot.engineMemory)}</p>
       </main>
     </div>
   );
 }
 
-function Figures({ snapshot }: { snapshot: Snapshot }) {
-  const { engineMemory, status, settings } = snapshot;
-  const figures = [
-    [t.engine, size(engineMemory)],
-    [t.bufferFor(settings.clipSeconds), size(status.neededBytes)],
-    [t.interfacePlaying, t.closed],
-  ];
-  return (
-    <div className="figures">
-      {figures.map(([label, value]) => (
-        <div key={label}>
-          <div className="label">{label}</div>
-          <div className="key-figure">{value}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** The title on the left, like a day of the timeline, and its settings on the right. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
       <h2>{title}</h2>
-      <div>{children}</div>
+      <div className="card">{children}</div>
     </section>
   );
 }
@@ -88,7 +68,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 interface RowProps {
   id?: string;
   name: string;
-  help: ReactNode;
+  /** Only what helps to choose, in a few words. */
+  help?: ReactNode;
   failed?: string | false | null;
   children: ReactNode;
 }
@@ -96,15 +77,9 @@ interface RowProps {
 function Row({ id, name, help, failed, children }: RowProps) {
   return (
     <div className="setting">
-      <div>
-        {id ? (
-          <label htmlFor={id}>{name}</label>
-        ) : (
-          <div className="name ellipsis" title={name}>
-            {name}
-          </div>
-        )}
-        <div className={failed ? 'muted failed' : 'muted'} aria-live="polite">
+      <div className="grow">
+        {id ? <label htmlFor={id}>{name}</label> : <div className="name">{name}</div>}
+        <div className={failed ? 'help failed' : 'help'} aria-live="polite">
           {failed || help}
         </div>
       </div>
@@ -139,7 +114,7 @@ function ShortcutRow({ current }: { current: string }) {
     };
   }, [listening, current]);
   return (
-    <Row id={id} name={t.shortcut} help={t.shortcutHelp} failed={refused && t.shortcutRefused}>
+    <Row id={id} name={t.shortcut} failed={refused && t.shortcutRefused}>
       <button
         id={id}
         type="button"
@@ -182,15 +157,15 @@ function LengthRow({ snapshot, write, problem }: SettingProps) {
   return (
     <Row
       id={id}
-      name={t.clipLength(length)}
-      help={t.clipLengthHelp(status.neededBytes * part, status.clipBytes * part, status.maxSeconds)}
+      name={t.clipLength}
+      help={t.clipLengthHelp(status.neededBytes * part)}
       failed={problem}
     >
-      <Range
+      <Slider
         id={id}
+        text={duration(length)}
         max={steps.length - 1}
         value={steps.indexOf(length)}
-        aria-valuetext={t.clipLength(length)}
         onValue={(value) => {
           const seconds = steps[value]!;
           setLength(seconds);
@@ -203,26 +178,19 @@ function LengthRow({ snapshot, write, problem }: SettingProps) {
 
 function RateRow({ snapshot, write, problem }: SettingProps) {
   const id = useId();
-  const { status, settings } = snapshot;
-  // Whole parts of the refresh rate: any other rate would repeat some pictures and skip others.
-  const rates = [1, 2, 3, 4, 5, 6, 8].map((part) => status.screenHz / part).filter((fps) => fps >= 30 && Number.isInteger(fps));
-  const part = Math.max(1, Math.round(status.screenHz / status.autoFps));
-  const help = settings.fps ? t.frameRateOwn : t.frameRateWhy(rate(status.autoFps), rate(status.screenHz), part);
+  const { fps } = snapshot.settings;
+  const hz = snapshot.status.screenHz;
+  // Whole parts of the refresh rate, which repeat no picture, and what every site and player takes.
+  const parts = [1, 2, 3, 4, 5, 6, 8].map((part) => hz / part).filter((rate) => rate >= 30 && Number.isInteger(rate));
+  const rates = hz >= USUAL_FPS ? withValue(parts, USUAL_FPS) : parts;
   return (
-    <Row id={id} name={t.frameRate} help={help} failed={problem}>
-      <select
-        id={id}
-        value={settings.fps ?? 'auto'}
-        onChange={(event) =>
-          write({ key: 'fps', value: event.target.value === 'auto' ? null : Number(event.target.value) })
-        }
-      >
-        <option value="auto">{t.frameRateAuto(rate(status.autoFps))}</option>
-        {withValue(rates, settings.fps ?? status.screenHz)
+    <Row id={id} name={t.frameRate} failed={problem}>
+      <select id={id} value={fps} onChange={(event) => write({ key: 'fps', value: Number(event.target.value) })}>
+        {withValue(rates, fps)
           .reverse()
-          .map((fps) => (
-            <option key={fps} value={fps}>
-              {rate(fps)}
+          .map((choice) => (
+            <option key={choice} value={choice}>
+              {rate(choice)}
             </option>
           ))}
       </select>
@@ -233,14 +201,15 @@ function RateRow({ snapshot, write, problem }: SettingProps) {
 function ResolutionRow({ snapshot, write, problem }: SettingProps) {
   const id = useId();
   const { screenWidth, screenHeight } = snapshot.status;
-  const chosen = snapshot.settings.resolution;
   const heights = HEIGHTS.filter((height) => height < screenHeight);
-  if (chosen && !heights.includes(chosen)) heights.push(chosen);
+  let chosen = snapshot.settings.resolution;
+  // The engine never makes a picture larger than the screen.
+  if (chosen !== null && screenHeight > 0 && chosen >= screenHeight) chosen = null;
+  if (chosen !== null && !heights.includes(chosen)) heights.push(chosen);
   // Same rounding as in the engine.
   const widthFor = (height: number) => Math.round((screenWidth * height) / screenHeight) & ~3;
-  const help = chosen ? t.resolutionOwn : t.resolutionWhy(screenWidth, screenHeight);
   return (
-    <Row id={id} name={t.resolution} help={help} failed={problem}>
+    <Row id={id} name={t.resolution} failed={problem}>
       <select
         id={id}
         value={chosen ?? 'native'}
@@ -310,11 +279,9 @@ function DeviceRow({ name, devices, chosen, problem, onChoose }: DeviceProps) {
   const unplugged = chosen !== null && devices !== undefined && !devices.some((device) => device.id === chosen);
   const help = unplugged
     ? t.deviceUnplugged(byDefault)
-    : chosen !== null
-      ? t.deviceOwn
-      : devices && !byDefault
-        ? t.deviceNone
-        : t.deviceWhy;
+    : chosen === null && devices && !byDefault
+      ? t.deviceNone
+      : undefined;
   return (
     <Row id={id} name={name} help={help} failed={problem}>
       <select id={id} value={chosen ?? ''} onChange={(event) => onChoose(event.target.value || null)}>
@@ -332,26 +299,25 @@ function DeviceRow({ name, devices, chosen, problem, onChoose }: DeviceProps) {
 
 function SpaceRow({ snapshot, write, problem }: SettingProps) {
   const id = useId();
-  const { space, settings, status } = snapshot;
+  const { space, status } = snapshot;
   const [limit, setLimit] = useDraft(space.limit);
   const steps = withValue(
     SPACES.map((step) => step * GB).filter((step) => step <= space.disk),
     limit,
   );
   const count = status.clipBytes > 0 ? Math.floor(limit / status.clipBytes) : 0;
-  const automatic = settings.maxSpace === null && limit === space.limit;
   return (
     <Row
       id={id}
-      name={t.maxSpace(limit)}
-      help={(automatic ? t.maxSpaceWhy(limit) : '') + t.maxSpaceHelp(count, settings.clipSeconds)}
+      name={t.maxSpace}
+      help={t.maxSpaceHelp(count)}
       failed={problem}
     >
-      <Range
+      <Slider
         id={id}
+        text={gigabytes(limit)}
         max={steps.length - 1}
         value={steps.indexOf(limit)}
-        aria-valuetext={gigabytes(limit)}
         onValue={(value) => {
           const bytes = steps[value]!;
           setLimit(bytes);
@@ -389,7 +355,7 @@ function FolderRow({ snapshot }: { snapshot: Snapshot }) {
   const help = !move
     ? folder.missing
       ? t.folderMissing(folder.path)
-      : t.freeSpace(space.free)
+      : t.folderAndSpace(folder.path, space.free)
     : !over
       ? t.moving(move.done, move.clips)
       : move.stopped
@@ -397,7 +363,7 @@ function FolderRow({ snapshot }: { snapshot: Snapshot }) {
         : t.moved(move.done, move.failed);
   return (
     <Row
-      name={t.clipsFolder(folder.path)}
+      name={t.clipsFolder}
       help={
         <>
           {help}
@@ -444,6 +410,40 @@ function FolderRow({ snapshot }: { snapshot: Snapshot }) {
           </div>
         </Dialog>
       )}
+    </Row>
+  );
+}
+
+/** Windows keeps this one, and its task manager can change it too. */
+function StartupRow() {
+  const id = useId();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const ask = () => void call('startup.get').then(setOn, () => {});
+    ask();
+    window.addEventListener('focus', ask);
+    return () => window.removeEventListener('focus', ask);
+  }, []);
+  const change = (start: boolean) => {
+    setOn(start);
+    setFailed(false);
+    call('startup.set', start).then(setOn, () => {
+      setOn(!start);
+      setFailed(true);
+    });
+  };
+  return (
+    <Row id={id} name={t.startWithWindows} help={t.startWithWindowsHelp} failed={failed && t.settingFailed}>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={on ?? false}
+        disabled={on === null}
+        onChange={(event) => change(event.target.checked)}
+      />
     </Row>
   );
 }
