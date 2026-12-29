@@ -23,7 +23,6 @@ const loose = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
 export const decimal = (value: number) => numbers[1]!.format(value);
 /** 82.5, or 120. */
 export const rate = (value: number) => loose.format(value);
-export const percent = (value: number) => new Intl.NumberFormat(locale, { style: 'percent' }).format(value);
 
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;

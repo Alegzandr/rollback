@@ -1,5 +1,5 @@
 #!/bin/bash
-# On Windows, fetches the FFmpeg that makes the previews and the exports:
+# On Windows, fetches the FFmpeg that makes the previews and cuts the clips:
 #   packaging/ffmpeg.sh OUT
 # Puts ffmpeg.exe in OUT, with its licence and the address of its source.
 set -euo pipefail

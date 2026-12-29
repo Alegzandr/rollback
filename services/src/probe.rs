@@ -28,6 +28,16 @@ pub struct Media {
     pub key_frames: Vec<f64>,
 }
 
+/// Under this difference, a picture counts as 16:9: 1360 x 768 is one in practice.
+const TOLERANCE: f64 = 0.02;
+
+impl Media {
+    /// Shown stretched to 16:9, unless the user prefers otherwise.
+    pub fn is_narrow(&self) -> bool {
+        f64::from(self.width) / f64::from(self.height) < 16.0 / 9.0 * (1.0 - TOLERANCE)
+    }
+}
+
 pub fn probe(path: &Path) -> Result<Media> {
     let mut file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
     let end = file.metadata()?.len();
@@ -200,6 +210,13 @@ mod tests {
         let expected = [0.0, 1.0, 2.0, 3.0];
         assert_eq!(media.key_frames.len(), 4);
         assert!(media.key_frames.iter().zip(expected).all(|(a, b)| (a - b).abs() < 0.001), "{:?}", media.key_frames);
+    }
+
+    #[test]
+    fn only_old_shapes_are_narrow() {
+        let narrow = |width, height| Media { width, height, ..Media::default() }.is_narrow();
+        assert!(narrow(1920, 1200) && narrow(1280, 960));
+        assert!(!narrow(1920, 1080) && !narrow(1360, 768) && !narrow(3440, 1440));
     }
 
     #[test]

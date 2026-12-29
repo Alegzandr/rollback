@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { byDay, dayOf, hourOf, nearDay, placesOf, positionOf, scaleOf, ticksOf } from '../src/renderer/days.ts';
 import { shortcutOf } from '../src/renderer/keys.ts';
 import { Curve, ticksFor } from '../src/renderer/recut/curve.ts';
-import { defaultFrame, makeFrame, moveFrame, pullFrame, VERTICAL } from '../src/renderer/recut/frame.ts';
 import type { Clip } from '../src/shared/types.ts';
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
@@ -68,21 +67,6 @@ test('the timeline gives more room to the end, and reads both ways', () => {
   const ticks = ticksFor(300, curve, 0.05);
   assert.deepEqual([ticks[0]!.before, ticks.at(-1)!.before], [300, 0]);
   for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i]!.position - ticks[i - 1]!.position >= 0.05);
-});
-
-test('the vertical frame stays inside the picture and keeps its shape', () => {
-  const wide = 16 / 9;
-  const frame = defaultFrame(wide);
-  near((frame.width * wide) / frame.height, VERTICAL);
-  near(frame.x + frame.width / 2, 0.5);
-  near(moveFrame(frame, 5, 5, wide).x + frame.width, 1);
-  const small = makeFrame(0.2, 0, 0, wide);
-  near((small.width * wide) / small.height, VERTICAL);
-  assert.deepEqual([small.x, small.y], [0, 0]);
-  const pulled = pullFrame(frame, 'left', -0.1, wide);
-  near(pulled.x + pulled.width, frame.x + frame.width);
-  assert.equal(pulled.height, 1);
-  assert.ok(pullFrame(frame, 'right', -9, wide).width > 0.1);
 });
 
 test('a key press gives the name the engine reads', () => {

@@ -928,6 +928,11 @@ dialog .danger {
 }
 
 /* Re-cut */
+/* Never over the timeline. */
+.recut + .toast-area {
+  top: 72px;
+  bottom: auto;
+}
 .recut {
   display: flex;
   flex-direction: column;
@@ -944,11 +949,6 @@ dialog .danger {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   app-region: drag;
-}
-.workbench {
-  flex: 1;
-  min-height: 0;
-  display: flex;
 }
 .stage {
   position: relative;
@@ -971,162 +971,6 @@ dialog .danger {
   width: 100%;
   height: 100%;
   object-fit: fill;
-}
-.frame {
-  position: absolute;
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  box-shadow: 0 0 0 4000px rgb(0 0 0 / 0.6);
-  cursor: move;
-  touch-action: none;
-}
-.frame:focus-visible {
-  outline-width: 3px;
-  outline-color: var(--accent);
-}
-.frame-edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 24px;
-  display: grid;
-  place-items: center;
-  cursor: ew-resize;
-}
-.frame-edge:first-child {
-  left: 0;
-}
-.frame-edge:last-child {
-  right: 0;
-}
-.frame-edge::before,
-.frame-edge::after {
-  content: '';
-  grid-area: 1 / 1;
-}
-.frame-edge::before {
-  width: 14px;
-  height: 48px;
-  border-radius: 4px;
-  background: var(--accent);
-}
-/* The same chevrons as on the handles of the timeline. */
-.frame-edge::after {
-  width: 8px;
-  height: 8px;
-  border: solid var(--on-accent);
-  border-width: 0 0 2px 2px;
-  transform: translateX(2px) rotate(45deg);
-}
-.frame-edge:last-child::after {
-  transform: translateX(-2px) rotate(225deg);
-}
-.vertical-preview {
-  position: absolute;
-  background: #000;
-}
-.export-panel {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  width: 304px;
-  padding: 0;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-}
-.destinations {
-  padding: var(--s2) 0;
-}
-.destinations button {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  width: 100%;
-  height: 52px;
-  padding: 0 20px;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  transition: background-color 120ms ease-out;
-}
-.destinations button:hover {
-  background: var(--surface-muted);
-}
-.destinations button[aria-pressed='true'] {
-  background: var(--surface-muted);
-  box-shadow: inset 3px 0 var(--accent);
-}
-.destinations button:focus-visible {
-  outline-offset: -2px;
-}
-.destinations h3 {
-  margin: var(--s2) 0 0;
-  padding: var(--s4) 20px var(--s1);
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-.destinations .name {
-  display: block;
-  font-weight: 500;
-}
-.destinations [aria-pressed='true'] .name {
-  font-weight: 600;
-}
-.destinations .muted {
-  display: block;
-  white-space: pre;
-}
-.destinations .figure {
-  color: var(--text-muted);
-}
-.destinations [aria-pressed='true'] .figure {
-  font-weight: 600;
-  color: var(--text);
-}
-.refused {
-  color: var(--danger);
-}
-.sounds {
-  padding: var(--s3) 20px var(--s3) var(--s3);
-  border-top: 1px solid var(--border);
-}
-.sound {
-  display: flex;
-  align-items: center;
-  color: var(--text-muted);
-}
-.sound .label {
-  width: 68px;
-  margin-left: var(--s1);
-}
-.sound input {
-  flex: 1;
-  min-width: 0;
-}
-.sound .muted {
-  width: 48px;
-  text-align: right;
-}
-.export {
-  padding: var(--s4) 20px;
-}
-.export > p {
-  margin: 0 0 var(--s3);
-}
-.progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-bottom: var(--s4);
-}
-.progress .gauge {
-  width: 100%;
-}
-.progress .gauge > div {
-  background: var(--accent);
 }
 .editor {
   flex: none;
@@ -1151,6 +995,9 @@ dialog .danger {
 .tools-side.end {
   justify-content: flex-end;
   gap: var(--s2);
+}
+.weight {
+  min-width: 48px;
 }
 .play {
   border: 1px solid var(--border-strong);

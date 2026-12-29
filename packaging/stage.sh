@@ -37,7 +37,7 @@ visual_studio="$(cygpath "$("$vswhere" -latest -products '*' -property installat
 runtime="$(ls -d "$visual_studio"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort -V | tail -n 1)"
 cp "$runtime"/{msvcp140,vcruntime140,vcruntime140_1}.dll "$out/"
 
-# Makes the previews and the exports.
+# Makes the previews and cuts the clips.
 "$packaging/ffmpeg.sh" "$out"
 
 if [ -n "$interface" ]; then
