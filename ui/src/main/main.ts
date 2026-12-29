@@ -15,10 +15,8 @@ const ENGINE_MS = 400;
 /** Changes of the page, such as a moving selection, are sent together. */
 const REMEMBER_MS = 1000;
 
-/** Off until the site can receive a clip. The variable is for tests with another copy of it. */
-const SELFCUT_READY = false;
+/** The variable is for tests with another copy of the site. */
 const SELFCUT = process.env.ROLLBACK_SELFCUT ?? 'https://selfcut.alegzandr.com/app/';
-const hasSelfcut = SELFCUT_READY || process.env.ROLLBACK_SELFCUT !== undefined;
 
 /** Same height as the bar at the top of the page. */
 const TOP_BAR = 56;
@@ -165,7 +163,7 @@ function run(): void {
         contextIsolation: true,
         nodeIntegration: false,
         spellcheck: false,
-        additionalArguments: [`--rollback-language=${french ? 'fr' : 'en'}`, `--rollback-locale=${locale}`, ...(hasSelfcut ? ['--rollback-selfcut'] : [])],
+        additionalArguments: [`--rollback-language=${french ? 'fr' : 'en'}`, `--rollback-locale=${locale}`],
       },
     });
     const show = () => {

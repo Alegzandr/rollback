@@ -128,7 +128,7 @@ function ClipLine({ clip, top, selected }: { clip: Clip; top: number; selected: 
       >
         <Thumbnail clip={clip} />
         <span className="grow">
-          <span className="strong ellipsis">{appName(clip.app)}</span>
+          <span className="name ellipsis">{appName(clip.app)}</span>
           {clip.missing && <span className="muted">{t.missing}</span>}
         </span>
         <span className="number">{clock(clip.takenAt)}</span>

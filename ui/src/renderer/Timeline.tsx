@@ -165,7 +165,7 @@ function Card({ clip, left, width, card, end }: CardProps) {
         <Thumbnail clip={clip} focused={focused} browsable />
         {shown >= TIME_ROOM && (
           <span className="clip-text">
-            <b>{time}</b>
+            <span className="name">{time}</span>
             <span className="muted ellipsis">{state ? `${app}, ${state}` : app}</span>
           </span>
         )}

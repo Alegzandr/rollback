@@ -63,14 +63,25 @@ Accent: yellow, only as a fill, a bar or an outline. Light theme: never as text,
 ## Type
 Oxanium, single family, bundled with the app (SIL Open Font License). Fallback: Segoe UI. Numbers: `tabular-nums`.
 
+Four weights, a little lighter in dark theme, where light text looks bolder than it is:
+
+| Weight | Light | Dark | For |
+| --- | --- | --- | --- |
+| regular | 420 | 400 | text, help |
+| medium | 520 | 490 | controls, navigation, names, times, labels |
+| title | 570 | 540 | titles and key figures: size already sets them apart |
+| strong | 620 | 590 | the primary button, an alert |
+
+An active or selected item keeps its weight: color, background and accent bar say it. Nothing moves when it changes.
+
 The ROLLBACK wordmark is a drawing (SVG), never typed in a font. Use it only next to the logo.
 
-- Page title: 20/28, 600
-- Section/card title: 15/22, 600
-- Body, table cells: 13/20, 400
-- Label (KPI, field, column head): 12/16, 500, `--text-muted`
-- KPI figure: 24/32, 700, `--text` or `--accent`
-- Meta, help: 12/16, 400, `--text-subtle`
+- Page title: 20/28, title
+- Section/card title: 15/22, title
+- Body, table cells: 13/20, regular
+- Label (KPI, field, column head): 12/16, medium, `--text-muted`
+- KPI figure: 24/32, title, `--text` or `--accent`
+- Meta, help: 12/16, regular, `--text-subtle`
 
 Max size 20px outside KPI figures. No italics. No uppercase (optional exception: KPI labels, 11px, tracking .04em).
 
@@ -79,17 +90,17 @@ Max size 20px outside KPI figures. No italics. No uppercase (optional exception:
 - Content: padding 32px, max-width 1280px, 16px between cards, 24px between sections.
 - List page order, fixed: title, KPIs (max 4), toolbar (search, filters, primary action), table.
 - One primary action per screen, top right or toolbar end.
-- Sidebar: `--surface`, right border, logo top, profile + logout bottom. Item: 18px icon + 13px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
+- Sidebar: `--surface`, right border, logo top, profile + logout bottom. Item: 18px icon + 13px label, 36px high. Active: `--accent-soft` bg, 3px accent bar left.
 - More than 8 top-level modules: replace sidebar with top nav (icon above label, accent underline on active).
 
 ## Components
 - KPI card: muted label, bold figure below, 16px padding. Optional delta badge right of figure. No icon, no colored bg.
-- Table: head 12px/500 muted, 36px high. Rows 48px (40px compact), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, search right.
-- Button: 36px high, `--radius`, 13px/500, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal.
+- Table: head 12px/medium muted, 36px high. Rows 48px (40px compact), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, search right.
+- Button: 36px high, `--radius`, 13px/medium, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal.
 - Input: 36px high, `--border-strong`, `--radius`, 12px label above. Focus: `--focus` border + `0 0 0 3px var(--accent-soft)`. Search: leading icon, specific placeholder.
 - Filters: row of quiet selects (label + chevron) under search. Periods: segmented control. Active filter: removable tag.
-- Badge: 20px high, `--radius-sm`, 11px/500, soft bg + same-hue text. Neutral: `--surface-muted` + `--text-muted`.
-- Popover/menu: surface, `--radius-lg`, `--shadow-pop`, border. Menu item: icon in muted square, 13px/500 title, 12px muted description.
+- Badge: 20px high, `--radius-sm`, 11px/medium, soft bg + same-hue text. Neutral: `--surface-muted` + `--text-muted`.
+- Popover/menu: surface, `--radius-lg`, `--shadow-pop`, border. Menu item: icon in muted square, 13px/medium title, 12px muted description.
 - Charts: accent + two grays (#4B4F58, #B4B8C0). No rainbow, faint or no grid, direct value labels, square-dot legend on top.
 - Icons: Lucide only, 1.5px stroke, 16 or 18px, `--text-muted`.
 

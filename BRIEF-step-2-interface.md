@@ -67,7 +67,6 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - Rollback opens `https://selfcut.alegzandr.com/app/#receive=PORT.TICKET` in the browser of the user. The page then asks `GET http://127.0.0.1:PORT/v1/clip` with `Authorization: Bearer TICKET`, and gets the bytes and the name of the file.
 - This is the only network port that Rollback ever opens. It listens on this PC only, on 47821, 47822 or 47823, for a single complete transfer or five minutes. It answers no other origin than SelfCut, and nobody without the ticket.
 - If the window closes before the browser took the file, its process stays hidden until the transfer is over.
-- The button only shows once SelfCut can receive a clip.
 - AV1 stays first for recording, by choice. Premiere does not open AV1: these users have to convert the file themselves.
 
 ## Rule number one

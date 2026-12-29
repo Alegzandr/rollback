@@ -185,8 +185,6 @@ export interface Bridge {
   remember(memory: Memory): void;
   /** Shows a clip in Windows Explorer. */
   showClip(id: number): void;
-  /** SelfCut knows how to receive a clip. */
-  hasSelfcut: boolean;
   /** Opens the browser on a new project with this clip. `false` when it could not. */
   openInSelfcut(id: number): Promise<boolean>;
   /** Opens the folder of the clips. */
