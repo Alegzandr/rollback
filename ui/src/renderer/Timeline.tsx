@@ -3,32 +3,39 @@ import type { Clip } from '../shared/types.ts';
 import { type Day, hourOf, nearDay, placesOf, positionOf, scaleOf, ticksOf, tickTime } from './days.ts';
 import { clock, date } from './format.ts';
 import { openClip } from './open.ts';
+import { Star } from './Star.tsx';
 import { appName, t } from './text.ts';
-import { Reel } from './Reel.tsx';
+import { Reel, reelShape } from './Reel.tsx';
 import { Thumbnail } from './Thumbnail.tsx';
-import { MARGIN, useScroll } from './useScroll.ts';
+import { useArrows } from './useArrows.ts';
+import { MARGIN, type Shown, useJump, useScroll } from './useScroll.ts';
 
 /** A clip, in pixels: larger on a large window. */
-const CARD = [208, 320] as const;
+const CARD = [200, 320] as const;
 const CARD_SHARE = 0.15;
 /** The text under a picture, and the space around a line. */
-const AROUND = 71;
+const AROUND = 56;
 const GAP = 4;
 /** The name of the day. */
 const LABEL = 136;
-/** Room needed for the time alone ("23:42" or "11:42 PM"), then for a badge next to it. */
+/** Room needed for the time alone ("23:42" or "11:42 PM"), then for the star next to it. */
 const TIME_ROOM = clock(0).length > 5 ? 60 : 40;
-const BADGE_ROOM = TIME_ROOM + 72;
+const STAR_ROOM = TIME_ROOM + 24;
 
-/** The most recent day in large, then every other day on a line, each clip at its time. `onDay`
- * says which one is on top. */
-export function Timeline({ days, onDay }: { days: Day[]; onDay: (day: Day) => void }) {
+/** The most recent day in large, then every other day on a line, each clip at its time. */
+export function Timeline(shown: Shown) {
+  const { days, onDay } = shown;
   const [ref, viewport] = useScroll();
   const head = useRef<HTMLDivElement>(null);
   const [headHeight, setHeadHeight] = useState(0);
-  const others = days.slice(1);
-  const scale = useMemo(() => scaleOf(days.slice(1)), [days]);
   const inside = viewport.width - 54;
+  const shape = reelShape(days[0]!, inside, viewport.height);
+  // The oldest clips of a long day do not fit in the reel: they get the first line.
+  const others = useMemo(() => {
+    const rest = { ...days[0]!, clips: days[0]!.clips.slice(shape.count) };
+    return rest.clips.length > 0 ? [rest, ...days.slice(1)] : days.slice(1);
+  }, [days, shape.count]);
+  const scale = useMemo(() => scaleOf(others), [others]);
   const width = Math.max(0, inside - LABEL);
   const card = Math.round(Math.min(CARD[1], Math.max(CARD[0], width * CARD_SHARE)));
   const picture = Math.round((card * 9) / 16);
@@ -41,7 +48,11 @@ export function Timeline({ days, onDay }: { days: Day[]; onDay: (day: Day) => vo
   const last = Math.ceil((top + viewport.height + MARGIN) / row);
 
   // The day under the title: the one of the reel, then of the first line that shows.
-  const current = days[top < -headHeight / 2 ? 0 : Math.max(0, Math.floor(top / row + 0.5)) + 1] ?? days[0]!;
+  const jumped = useJump(ref, viewport, shown, (day) =>
+    day.time === days[0]!.time ? 0 : headHeight + others.findIndex((other) => other.time === day.time) * row,
+  );
+  const scrolled = (top < -headHeight / 2 ? undefined : others[Math.max(0, Math.floor(top / row + 0.5))]) ?? days[0]!;
+  const current = jumped ?? scrolled;
   useEffect(() => onDay(current), [current, onDay]);
 
   useLayoutEffect(() => {
@@ -51,10 +62,12 @@ export function Timeline({ days, onDay }: { days: Day[]; onDay: (day: Day) => vo
     return () => observer.disconnect();
   }, []);
 
+  useArrows(ref);
+
   return (
     <main className="scroll timeline" ref={ref}>
       <div ref={head}>
-        {viewport.width > 0 && <Reel day={days[0]!} width={inside} windowHeight={viewport.height} />}
+        {viewport.width > 0 && <Reel day={days[0]!} width={inside} shape={shape} />}
       </div>
       {others.length > 0 && (
         <>
@@ -70,7 +83,7 @@ export function Timeline({ days, onDay }: { days: Day[]; onDay: (day: Day) => vo
               others
                 .slice(first, last)
                 .map((day, index) => (
-                  <Row key={day.time} day={day} top={(first + index) * row} height={row} at={at} width={width} card={card} />
+                  <Row key={day.time} day={day} earlier={day.time === days[0]!.time} top={(first + index) * row} height={row} at={at} width={width} card={card} />
                 ))}
           </div>
         </>
@@ -81,6 +94,8 @@ export function Timeline({ days, onDay }: { days: Day[]; onDay: (day: Day) => vo
 
 interface RowProps {
   day: Day;
+  /** The start of the day whose end is in the reel. */
+  earlier: boolean;
   top: number;
   height: number;
   at: (hour: number) => number;
@@ -88,7 +103,7 @@ interface RowProps {
   card: number;
 }
 
-function Row({ day, top, height, at, width, card }: RowProps) {
+function Row({ day, earlier, top, height, at, width, card }: RowProps) {
   const [title, subtitle] = dayTitle(day.time);
   const clips = day.clips.toReversed();
   const places = placesOf(
@@ -101,7 +116,7 @@ function Row({ day, top, height, at, width, card }: RowProps) {
     <section className="day" style={{ top, height }}>
       <h2 style={{ width: LABEL }}>
         {title}
-        <span className="muted">{subtitle || t.clipCount(clips.length)}</span>
+        <span className="muted">{earlier ? t.earlier : subtitle || t.clipCount(clips.length)}</span>
       </h2>
       <div className="track">
         {clips.map((clip, index) => (
@@ -124,37 +139,39 @@ interface CardProps {
 
 function Card({ clip, left, width, card, end }: CardProps) {
   const [over, setOver] = useState(false);
+  const [focused, setFocused] = useState(false);
   const time = clock(clip.takenAt);
   const app = appName(clip.app);
-  const state = clip.missing ? t.missing : clip.favorite ? t.favorite : clip.edited ? t.edited : null;
+  const state = clip.missing ? t.missing.toLowerCase() : clip.edited ? t.edited.toLowerCase() : null;
   // Narrowed by its neighbors, a clip opens over them.
   const shown = over ? card : width;
   return (
-    <button
-      type="button"
+    <div
       className={clip.missing ? 'clip missing' : 'clip'}
       style={{ left: Math.min(left, end - shown), width: shown, zIndex: over ? 1 : undefined }}
-      aria-label={[t.clipName(app, time), state].filter(Boolean).join(', ')}
-      disabled={clip.missing}
-      onClick={() => openClip(clip)}
       onMouseEnter={() => setOver(true)}
       onMouseLeave={() => setOver(false)}
-      onFocus={() => setOver(true)}
-      onBlur={() => setOver(false)}
+      onFocus={() => (setOver(true), setFocused(true))}
+      onBlur={() => (setOver(false), setFocused(false))}
     >
-      <Thumbnail clip={clip} playing={over} />
-      {shown >= TIME_ROOM && (
-        <span className="clip-text">
-          <span>
+      <button
+        type="button"
+        className="clip-button"
+        aria-label={[t.clipName(app, time), state].filter(Boolean).join(', ')}
+        data-clip={clip.id}
+        disabled={clip.missing}
+        onClick={() => openClip(clip)}
+      >
+        <Thumbnail clip={clip} focused={focused} browsable />
+        {shown >= TIME_ROOM && (
+          <span className="clip-text">
             <b>{time}</b>
-            {state && shown >= BADGE_ROOM && (
-              <span className={clip.favorite && !clip.missing ? 'badge success' : 'badge'}>{state}</span>
-            )}
+            <span className="muted ellipsis">{state ? `${app}, ${state}` : app}</span>
           </span>
-          <span className="muted ellipsis">{app}</span>
-        </span>
-      )}
-    </button>
+        )}
+      </button>
+      {shown >= STAR_ROOM && <Star clip={clip} small />}
+    </div>
   );
 }
 
@@ -173,6 +190,6 @@ export function dayLine(time: number): string {
   return capital(date(time, { weekday: 'long', day: 'numeric', month: 'long', year: yearOf(time) }));
 }
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Only said when it is not this one. */
-const yearOf = (time: number) => (new Date(time).getFullYear() === new Date().getFullYear() ? undefined : 'numeric');
+export const yearOf = (time: number) => (new Date(time).getFullYear() === new Date().getFullYear() ? undefined : 'numeric');

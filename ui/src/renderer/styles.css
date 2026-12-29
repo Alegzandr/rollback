@@ -212,6 +212,12 @@ svg {
 }
 .space {
   margin-left: auto;
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  app-region: no-drag;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-muted);
@@ -226,6 +232,9 @@ svg {
 .gauge > div {
   height: 100%;
   background: var(--text-muted);
+}
+.space:hover {
+  color: var(--text);
 }
 .space.full .figure {
   font-weight: 600;
@@ -328,9 +337,6 @@ svg {
 .icon-button:hover {
   background: var(--surface-muted);
 }
-.icon-button.framed {
-  border: 1px solid var(--border-strong);
-}
 .segments {
   display: flex;
   gap: var(--s1);
@@ -358,23 +364,6 @@ svg {
 .segments button[aria-pressed='true'] {
   background: var(--surface-muted);
   color: var(--text);
-}
-.badge {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  height: 20px;
-  padding: 0 var(--s2);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--text-muted);
-}
-.badge.success {
-  background: var(--success-soft);
-  color: var(--success);
 }
 input[type='range'] {
   --thumb: 16px;
@@ -405,6 +394,11 @@ select {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface);
+}
+.page-header select {
+  width: auto;
+  max-width: 200px;
+  font-weight: 500;
 }
 option {
   background: var(--surface);
@@ -495,15 +489,11 @@ dialog .danger {
 .dialog-buttons > :first-child {
   margin-right: auto;
 }
-.loading {
+.empty {
   display: flex;
-  gap: var(--s1);
-  height: 320px;
-  flex: none !important;
-}
-.bone {
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s5);
 }
 
 /* Clips, in both views */
@@ -550,6 +540,33 @@ dialog .danger {
   color: var(--text-muted);
 }
 
+/* Where the mouse is in a clip */
+.moment {
+  position: absolute;
+  inset: 0;
+}
+.moment-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+}
+.moment-time {
+  position: absolute;
+  left: 50%;
+  bottom: var(--s2);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
 /* The reel: the most recent day */
 .reel {
   --point: 14px;
@@ -557,22 +574,72 @@ dialog .danger {
   align-items: flex-start;
   padding-bottom: var(--s5);
 }
-.slice,
-.latest-picture {
+.clip-button,
+.large-picture {
   display: block;
   padding: 0;
   border: 0;
   background: none;
   text-align: left;
 }
+/* Not under the line of the hours, when the arrows bring it. */
+.days .clip-button {
+  scroll-margin: 56px 0 var(--s4);
+}
+.clip-button {
+  width: 100%;
+}
+.small-star {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.small-star:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.small-star[aria-pressed='true'] {
+  color: var(--text);
+}
+.small-star[aria-pressed='true'],
+.small-star:focus-visible,
+.slice:hover .small-star,
+.clip:hover .small-star,
+.line:hover .small-star {
+  opacity: 1;
+}
+.slice {
+  position: relative;
+}
+.slice .small-star {
+  top: calc(var(--reel) + var(--s2));
+  right: var(--s3);
+}
+.clip .small-star {
+  top: var(--picture);
+  right: 0;
+}
+.line .small-star {
+  top: 16px;
+  right: var(--s2);
+}
 .slice,
-.latest {
+.large {
   flex: none;
   min-width: 0;
   transition: width 180ms ease-out;
 }
 .slice + .slice,
-.slice + .latest {
+.slice + .large {
   margin-left: calc(var(--s1) - var(--point));
 }
 .reel .thumbnail {
@@ -591,10 +658,10 @@ dialog .danger {
 .slice:first-child .thumbnail {
   clip-path: polygon(0 0, 100% 0, calc(100% - var(--point)) 50%, 100% 100%, 0 100%);
 }
-.latest .thumbnail {
+.large .thumbnail {
   clip-path: polygon(var(--point) 0, 100% 0, 100% 100%, var(--point) 100%, 0 50%);
 }
-.latest-picture {
+.large-picture {
   width: 100%;
 }
 .slice-text {
@@ -612,25 +679,25 @@ dialog .danger {
 .slice .muted {
   display: block;
 }
-.latest-text {
+.large-text {
   display: flex;
   align-items: center;
   gap: var(--s3);
   padding: var(--s3) 0 0 var(--point);
 }
-.latest-text .key-figure {
+.large-text .key-figure {
   margin-right: var(--s2);
 }
 .reel.alone .thumbnail {
   width: calc(var(--reel) * 16 / 9);
   clip-path: none;
 }
-.reel.alone .latest-text {
+.reel.alone .large-text {
   padding-left: 0;
   width: calc(var(--reel) * 16 / 9);
 }
-.slice:focus-visible .thumbnail,
-.latest-picture:focus-visible .thumbnail {
+.clip-button:focus-visible .thumbnail,
+.large-picture:focus-visible .thumbnail {
   opacity: 0.8;
 }
 
@@ -693,21 +760,14 @@ dialog .danger {
   aspect-ratio: auto;
 }
 .clip-text {
-  display: block;
-  padding-top: var(--s1);
-}
-.clip-text > span:first-child {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 20px;
-}
-.clip-text > .muted {
-  display: block;
+  align-items: baseline;
+  gap: var(--s2);
+  padding: var(--s1) 28px 0 0;
 }
 .missing .thumbnail,
-.missing > .strong,
-.missing > .number {
+.missing .strong,
+.missing .number {
   opacity: 0.4;
 }
 
@@ -719,7 +779,7 @@ dialog .danger {
 .list-view {
   display: flex;
   align-items: flex-start;
-  gap: var(--s4);
+  gap: var(--s5);
 }
 .list {
   flex: 1;
@@ -727,32 +787,25 @@ dialog .danger {
   height: 100%;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-}
-.card-header {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  height: 48px;
-  padding: 0 var(--s2) 0 var(--s4);
-}
-.card-header nav {
-  display: flex;
-  margin-left: auto;
 }
 .columns {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) 72px 56px 64px 96px;
+  grid-template-columns: 80px minmax(0, 1fr) 64px 48px 60px;
   gap: var(--s3);
   align-items: center;
+}
+/* The end of the line is for the star. */
+.columns {
+  width: 100%;
+  padding: 0 44px 0 var(--s3);
 }
 .list .table-head {
   /* As wide as the lines under it, whose scroll bar takes some room. */
   overflow: hidden;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  border-top: 1px solid var(--border);
+  background: none;
+  padding: 0 44px 0 var(--s3);
 }
 .number {
   text-align: right;
@@ -762,8 +815,8 @@ dialog .danger {
   position: absolute;
   left: 0;
   right: 0;
-  padding: var(--s2) var(--s4);
-  background: var(--surface);
+  padding: var(--s2) var(--s3);
+  background: var(--canvas);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
   line-height: 16px;
@@ -779,59 +832,69 @@ dialog .danger {
   position: absolute;
   left: 0;
   right: 0;
-  width: 100%;
-  height: 48px;
-  padding: 0 var(--s4);
-  border: 0;
+  height: 60px;
   border-bottom: 1px solid var(--border);
+}
+.line .columns {
+  height: 100%;
+  border: 0;
   background: transparent;
   text-align: left;
 }
-.line:hover {
-  background: var(--surface-muted);
+.line .columns:hover {
+  background: var(--surface);
 }
-.line[aria-pressed='true'] {
-  background: var(--accent-soft);
+.line .columns[aria-pressed='true'] {
+  background: var(--surface-muted);
   box-shadow: inset 3px 0 var(--accent);
 }
-.line:focus-visible {
+.line .columns:focus-visible {
   outline-offset: -2px;
 }
+.line .grow > * {
+  display: block;
+}
 .line .thumbnail {
-  width: 64px;
+  width: 80px;
 }
-aside {
+.preview {
+  --point: 0px;
   flex: none;
-  width: 360px;
-  padding: var(--s4);
+  width: 54%;
 }
-.aside-text {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: var(--s4) 0 var(--s3);
+.preview .thumbnail {
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
 }
 
 /* Settings */
 .settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s4);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
+/* As wide as the header, with the scroll bar in the margin. */
+.content > .settings {
+  margin: 0;
+  padding: 0 22px var(--s6) var(--s6);
+  overflow-y: scroll;
+}
 .settings > * {
-  flex: none;
-}
-.figures {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--s4);
-  margin-bottom: var(--s2);
+  grid-template-columns: 240px minmax(0, 1fr);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--border);
 }
-.figures > div {
-  padding: var(--s4);
+.settings section > h2 {
+  padding: var(--s3) 0;
+}
+.settings > .figures {
+  grid-template-columns: 240px repeat(2, minmax(0, 1fr));
+  padding: 0 0 var(--s5);
+  border: 0;
+}
+.figures .key-figure {
+  margin-top: var(--s1);
 }
 .label {
   font-size: 12px;
@@ -845,19 +908,12 @@ aside {
   font-weight: 700;
   white-space: nowrap;
 }
-.figures .key-figure {
-  margin-top: var(--s1);
-}
-.settings section > h2 {
-  padding: var(--s3) var(--s4);
-}
 .setting {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
   gap: var(--s6);
   align-items: center;
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--border);
+  padding: var(--s3) 0;
 }
 .setting label,
 .setting .name {
@@ -943,12 +999,27 @@ aside {
 .frame-edge:last-child {
   right: 0;
 }
-.frame-edge::before {
+.frame-edge::before,
+.frame-edge::after {
   content: '';
-  width: 12px;
+  grid-area: 1 / 1;
+}
+.frame-edge::before {
+  width: 14px;
   height: 48px;
   border-radius: 4px;
-  background: linear-gradient(var(--on-accent), var(--on-accent)) center / 2px 24px no-repeat var(--accent);
+  background: var(--accent);
+}
+/* The same chevrons as on the handles of the timeline. */
+.frame-edge::after {
+  width: 8px;
+  height: 8px;
+  border: solid var(--on-accent);
+  border-width: 0 0 2px 2px;
+  transform: translateX(2px) rotate(45deg);
+}
+.frame-edge:last-child::after {
+  transform: translateX(-2px) rotate(225deg);
 }
 .vertical-preview {
   position: absolute;

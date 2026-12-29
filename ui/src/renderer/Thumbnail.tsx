@@ -1,32 +1,64 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Clip } from '../shared/types.ts';
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type Clip, CURVE, STRIP_PICTURES } from '../shared/types.ts';
+import { exact } from './format.ts';
+import { openClip } from './open.ts';
+import { Curve } from './recut/curve.ts';
 
-/** Passing over a clip must not start its video. */
+/** Passing over a clip, or a click on it, must not start anything. */
 const HOVER_MS = 200;
+/** Once the mouse stops, the video goes on from there. */
+const REST_MS = 250;
 /** The end of the clip is what the player wanted to save. */
 const PREVIEW_SECONDS = 12;
 
 interface Props {
   clip: Clip;
-  playing: boolean;
+  /** The keyboard is on it. */
+  focused?: boolean;
   /** Shown large: takes the poster instead of the thumbnail. */
   large?: boolean;
+  /** The mouse goes through the clip, and a click opens it where the mouse is. */
+  browsable?: boolean;
 }
 
-/** The still picture of a clip, and its video while the mouse is on it. It fills its parent,
- * which may be narrower: the picture is cut on its sides, never squeezed. */
-export function Thumbnail({ clip, playing, large = false }: Props) {
-  const [video, setVideo] = useState(false);
+/** The still picture of a clip. From left to right, the mouse goes through it like on the timeline
+ * of the re-cut screen, which finds a moment without opening anything. The picture fills its
+ * parent, which may be narrower: it is cut on its sides, never squeezed. */
+export function Thumbnail({ clip, focused = false, large = false, browsable = false }: Props) {
+  const curve = useMemo(() => new Curve(clip.duration, CURVE), [clip.duration]);
+  /** Where the mouse is, from 0 to 1. */
+  const [place, setPlace] = useState<number | null>(null);
+  const [start, setStart] = useState<number | null>(null);
+  const entered = useRef(0);
+  const time = place === null ? null : curve.time(place);
+
   useEffect(() => {
-    if (!playing || clip.missing) return;
-    const timer = setTimeout(() => setVideo(true), HOVER_MS);
-    return () => {
-      clearTimeout(timer);
-      setVideo(false);
+    setStart(null);
+    if (clip.missing || (place === null && !focused)) return;
+    const from = place === null ? Math.max(0, clip.duration - PREVIEW_SECONDS) : curve.time(place);
+    const timer = setTimeout(() => setStart(from), REST_MS);
+    return () => clearTimeout(timer);
+  }, [place, focused, clip.missing, clip.duration, curve]);
+
+  const move = (event: MouseEvent<HTMLElement>) => {
+    if (event.timeStamp - entered.current < HOVER_MS) return;
+    const area = event.currentTarget.getBoundingClientRect();
+    setPlace(Math.min(1, Math.max(0, (event.clientX - area.left) / area.width)));
+  };
+  const mouse = browsable &&
+    !clip.missing && {
+      onMouseEnter: (event: MouseEvent) => (entered.current = event.timeStamp),
+      onMouseMove: move,
+      onMouseLeave: () => setPlace(null),
+      onClick: (event: MouseEvent) => {
+        if (time === null) return;
+        event.stopPropagation();
+        openClip(clip, time);
+      },
     };
-  }, [playing, clip.missing]);
+  const picture = place === null ? 0 : Math.min(STRIP_PICTURES - 1, Math.floor(place * STRIP_PICTURES));
   return (
-    <span className="thumbnail">
+    <span className="thumbnail" {...mouse}>
       <span className="thumbnail-picture">
         {clip.thumbnail && (
           <img
@@ -36,16 +68,31 @@ export function Thumbnail({ clip, playing, large = false }: Props) {
             decoding="async"
           />
         )}
-        {video && <Preview clip={clip} />}
+        {place !== null && (
+          <span
+            className="moment"
+            style={{
+              backgroundImage: `url(/preview/${clip.id}/strip.jpg)`,
+              backgroundSize: `${STRIP_PICTURES * 100}% 100%`,
+              backgroundPositionX: `${(picture / (STRIP_PICTURES - 1)) * 100}%`,
+            }}
+          />
+        )}
+        {start !== null && <Preview key={start} clip={clip} start={start} />}
       </span>
+      {time !== null && place !== null && (
+        <>
+          <span className="moment-line" style={{ left: `${place * 100}%` }} />
+          <span className="moment-time">-{exact(clip.duration - time)}</span>
+        </>
+      )}
     </span>
   );
 }
 
-function Preview({ clip }: { clip: Clip }) {
+function Preview({ clip, start }: { clip: Clip; start: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [shown, setShown] = useState(false);
-  const start = Math.max(0, clip.duration - PREVIEW_SECONDS);
   useEffect(() => {
     const video = ref.current!;
     const stop = () => video.pause();

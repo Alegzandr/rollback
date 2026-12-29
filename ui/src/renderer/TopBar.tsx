@@ -37,12 +37,17 @@ export function TopBar() {
         />
       </nav>
       {space && (
-        <div className={full ? 'space full' : 'space'}>
+        <button
+          type="button"
+          className={full ? 'space full' : 'space'}
+          title={t.spaceHelp}
+          onClick={() => go({ screen: 'settings', scroll: 0 })}
+        >
           <span className="figure">{t.spaceUsed(space.used, space.limit)}</span>
           <div className="gauge" role="meter" aria-label={t.space} aria-valuenow={space.used} aria-valuemax={space.limit}>
             <div style={{ width: `${Math.min(100, (space.used / space.limit) * 100)}%` }} />
           </div>
-        </div>
+        </button>
       )}
     </header>
   );

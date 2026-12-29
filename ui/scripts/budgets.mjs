@@ -178,7 +178,7 @@ async function scenario(engine) {
 
   // The first clip, ready to trim: its picture, its handles, its images and its sounds.
   const opening = Date.now();
-  await page.locator('.clip', { hasText: 'CS2' }).first().click();
+  await page.locator('.large-picture').click();
   await page.waitForFunction(() => document.querySelector('.recut video')?.readyState >= 2);
   budget('Opening the last clip, ready to trim', Date.now() - opening, 'ms', 1500);
   await sleep(1000);
@@ -257,7 +257,7 @@ async function scenario(engine) {
   const fresh = path.join(clips, `${stamp(Date.now())}_osu!.mp4`);
   linkSync(path.join(folder, 'short.mp4'), fresh);
   engine.stdin.write(`save ${fresh}\n`);
-  await page.getByText('Today').first().waitFor({ timeout: 5000 });
+  await page.locator('.large h2', { hasText: 'osu!' }).waitFor({ timeout: 5000 });
 
   if (windows) await minimize(app);
   else await app.close();

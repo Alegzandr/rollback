@@ -1,19 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { Clip } from '../shared/types.ts';
 import type { Day } from './days.ts';
-import { clock, date, duration, size } from './format.ts';
-import { Icon } from './Icon.tsx';
+import { clock, duration, size } from './format.ts';
+import { LargeClip } from './LargeClip.tsx';
 import { openClip } from './open.ts';
 import { Star } from './Star.tsx';
 import { go, useStore } from './store.ts';
 import { appName, t } from './text.ts';
 import { Thumbnail } from './Thumbnail.tsx';
 import { dayLine } from './Timeline.tsx';
-import { MARGIN, useScroll } from './useScroll.ts';
+import { MARGIN, type Shown, useJump, useScroll } from './useScroll.ts';
 
-const ROW = 48;
+const ROW = 60;
 const DAY = 33;
-const MONTHS_SHOWN = 4;
 
 type Line = { top: number; day: Day; clip?: Clip };
 
@@ -43,7 +42,8 @@ function lineAt(lines: Line[], top: number): number {
   return low;
 }
 
-export function ClipList({ days, clips }: { days: Day[]; clips: Clip[] }) {
+export function ClipList({ clips, ...shown }: Shown & { clips: Clip[] }) {
+  const { days, onDay } = shown;
   const [ref, viewport] = useScroll();
   const { lines, height } = useMemo(() => linesOf(days), [days]);
   const selected = useStore((s) => s.ui.selected);
@@ -77,41 +77,22 @@ export function ClipList({ days, clips }: { days: Day[]; clips: Clip[] }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [clips, current, show]);
 
-  const months = useMemo(() => {
-    const seen = new Map<string, number>();
-    for (const line of lines) {
-      const name = date(line.day.time, { month: 'long' });
-      if (!line.clip && !seen.has(name)) seen.set(name, line.top);
-    }
-    return [...seen].slice(0, MONTHS_SHOWN);
-  }, [lines]);
-
   const first = lineAt(lines, viewport.top - MARGIN);
   const last = lineAt(lines, viewport.top + viewport.height + MARGIN);
   const pinned = lines[Math.max(0, lineAt(lines, viewport.top + 1) - 1)]!.day;
+  const jumped = useJump(ref, viewport, shown, (day) => lines.find((line) => line.day.time === day.time)!.top);
+  const onTop = jumped ?? pinned;
+  useEffect(() => onDay(onTop), [onTop, onDay]);
 
   return (
     <main className="list-view">
-      <section className="card list" aria-label={t.clips}>
-        <div className="card-header">
-          <h2>{t.byDate}</h2>
-          <span className="badge">{clips.length}</span>
-          <nav aria-label={t.goToMonth}>
-            {months.length > 1 &&
-              months.map(([name, top]) => (
-                <button key={name} type="button" className="button ghost small" onClick={() => ref.current?.scrollTo({ top })}>
-                  {name.charAt(0).toUpperCase() + name.slice(1)}
-                </button>
-              ))}
-          </nav>
-        </div>
+      <section className="list" aria-label={t.clips}>
         <div className="table-head columns">
           <span />
           <span>{t.game}</span>
           <span className="number">{t.time}</span>
           <span className="number">{t.length}</span>
           <span className="number">{t.size}</span>
-          <span>{t.status}</span>
         </div>
         <div className="scroll" ref={ref}>
           <h3 className="pinned">{dayLine(pinned.time)}</h3>
@@ -128,65 +109,33 @@ export function ClipList({ days, clips }: { days: Day[]; clips: Clip[] }) {
           </div>
         </div>
       </section>
-      <Aside clip={current} />
+      <aside className="preview" aria-label={t.preview}>
+        <LargeClip key={current.id} clip={current} />
+      </aside>
     </main>
   );
 }
 
 function ClipLine({ clip, top, selected }: { clip: Clip; top: number; selected: boolean }) {
   return (
-    <button
-      type="button"
-      className={clip.missing ? 'line columns missing' : 'line columns'}
-      style={{ top }}
-      aria-pressed={selected}
-      onClick={() => go({ selected: clip.id })}
-      onDoubleClick={() => openClip(clip)}
-    >
-      <Thumbnail clip={clip} playing={false} />
-      <span className="strong ellipsis">{appName(clip.app)}</span>
-      <span className="number">{clock(clip.takenAt)}</span>
-      <span className="number">{duration(clip.duration)}</span>
-      <span className="number">{size(clip.size)}</span>
-      <Badge clip={clip} />
-    </button>
-  );
-}
-
-function Badge({ clip }: { clip: Clip }) {
-  if (clip.missing) return <span className="muted">{t.missing}</span>;
-  if (clip.favorite) return <span className="badge success">{t.favorite}</span>;
-  if (clip.edited) return <span className="badge">{t.edited}</span>;
-  return <span className="muted">-</span>;
-}
-
-function Aside({ clip }: { clip: Clip }) {
-  const [over, setOver] = useState(false);
-  return (
-    <aside className="card" aria-label={t.preview}>
-      <div onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)}>
-        <Thumbnail key={clip.id} clip={clip} playing={over} />
-      </div>
-      <div className="aside-text">
-        <div className="grow">
-          <h2 className="ellipsis">{t.clipName(appName(clip.app), clock(clip.takenAt))}</h2>
-          <div className="muted">{clip.missing ? t.missing : `${duration(clip.duration)}, ${size(clip.size)}`}</div>
-        </div>
-        <Star clip={clip} />
-        <button type="button" className="button primary" disabled={clip.missing} onClick={() => openClip(clip)}>
-          <Icon name="scissors" size={16} />
-          {t.trim}
-        </button>
-      </div>
+    <div className={clip.missing ? 'line missing' : 'line'} style={{ top }}>
       <button
         type="button"
-        className="button secondary wide"
-        disabled={clip.missing}
-        onClick={() => window.rollback.showClip(clip.id)}
+        className="columns"
+        aria-pressed={selected}
+        onClick={() => go({ selected: clip.id })}
+        onDoubleClick={() => openClip(clip)}
       >
-        <Icon name="folder-open" size={16} />
-        {t.openFolder}
+        <Thumbnail clip={clip} />
+        <span className="grow">
+          <span className="strong ellipsis">{appName(clip.app)}</span>
+          {(clip.missing || clip.edited) && <span className="muted">{clip.missing ? t.missing : t.edited}</span>}
+        </span>
+        <span className="number">{clock(clip.takenAt)}</span>
+        <span className="number">{duration(clip.duration)}</span>
+        <span className="number">{size(clip.size)}</span>
       </button>
-    </aside>
+      <Star clip={clip} small />
+    </div>
   );
 }

@@ -38,22 +38,19 @@ export function SettingsScreen() {
       </header>
       <main className="settings">
         <Figures snapshot={snapshot} />
-        <section className="card">
-          <h2>{t.saving}</h2>
+        <Section title={t.saving}>
           <ShortcutRow current={snapshot.settings.shortcut} />
           <LengthRow snapshot={snapshot} write={writeSoon} problem={problem('clipSeconds')} />
           <FolderRow snapshot={snapshot} />
-        </section>
-        <section className="card">
-          <h2>{t.picture}</h2>
+        </Section>
+        <Section title={t.picture}>
           <RateRow snapshot={snapshot} write={write} problem={problem('fps')} />
           <ResolutionRow snapshot={snapshot} write={write} problem={problem('resolution')} />
-        </section>
+        </Section>
         <SoundSection snapshot={snapshot} write={write} problem={problem} />
-        <section className="card">
-          <h2>{t.cleanup}</h2>
+        <Section title={t.cleanup}>
           <SpaceRow snapshot={snapshot} write={writeSoon} problem={problem('maxSpace')} />
-        </section>
+        </Section>
       </main>
     </div>
   );
@@ -69,12 +66,22 @@ function Figures({ snapshot }: { snapshot: Snapshot }) {
   return (
     <div className="figures">
       {figures.map(([label, value]) => (
-        <div key={label} className="card">
+        <div key={label}>
           <div className="label">{label}</div>
           <div className="key-figure">{value}</div>
         </div>
       ))}
     </div>
+  );
+}
+
+/** The title on the left, like a day of the timeline, and its settings on the right. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      <div>{children}</div>
+    </section>
   );
 }
 
@@ -269,8 +276,7 @@ function SoundSection({ snapshot, write, problem }: SoundProps) {
   }, []);
   const { soundDevice, microphoneDevice } = snapshot.settings;
   return (
-    <section className="card">
-      <h2>{t.sound}</h2>
+    <Section title={t.sound}>
       <DeviceRow
         name={t.soundDevice}
         devices={devices?.outputs}
@@ -285,7 +291,7 @@ function SoundSection({ snapshot, write, problem }: SoundProps) {
         problem={problem('microphoneDevice')}
         onChoose={(value) => write({ key: 'microphoneDevice', value })}
       />
-    </section>
+    </Section>
   );
 }
 

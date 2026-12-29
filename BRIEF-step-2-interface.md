@@ -10,19 +10,21 @@ A gallery and a re-cut screen, in a window that opens fast, runs smoothly, and d
 
 ## Chosen screens
 
-Reference mockups: https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg (page "Rollback, charte et écrans", with French labels). Style rules: `brand/DESIGN.md`, which is authoritative for colors, sizes and components.
+The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settled how the screens work. The look is the one of the app since 2026-12-29: the pictures of the clips come first, controls stay around them. Style rules: `brand/DESIGN.md`, which is authoritative for colors, sizes and components.
 
-- **Gallery, Timeline view (default)**: one row per day, each clip placed at its time. A day runs from 6 AM to 6 AM, so that an evening is not split. The scale adapts to the times of the clips shown. When two clips overlap, the most recent one is in front.
-- **Gallery, List view**: to find older clips. List by day with length, size and status, shortcuts by month, preview on the right.
-- The last view chosen is remembered. "Favorites" is an entry in the sidebar and filters both views.
+- **Reel**: the most recent day opens the gallery in large. Its last clip is whole, on the right, with its name, a star and "Trim". The clips before it are slices cut like the chevrons of the logo, which open under the mouse. The ones that do not fit get the first row of the timeline. Enter opens the last clip.
+- **Gallery, Timeline view (default)**: under the reel, one row per day, each clip placed at its time. A day runs from 6 AM to 6 AM, so that an evening is not split. The scale adapts to the times of the clips shown, and busy hours get more room. Clips never overlap: they move apart, then get narrower.
+- **Gallery, List view**: to find older clips. List by day with length and size, large preview on the right.
+- **Finding a clip**: the timeline must be at least as practical as the list, or nobody will use it. The mouse goes through a clip from left to right, on the same scale as the re-cut screen, with the time before F8. A click opens the clip at that moment. The arrow keys go from clip to clip in every direction. Both views share a choice of month and a choice of game, which only show when there are several. Rollback opens with every game, so that the clip that was just saved is never hidden.
+- The last view chosen is remembered. "Favorites" is an entry in the menu and filters both views.
 - **Re-cut**: a single timeline, F8 on the right, more and more precise as it gets closer to F8. Suggested selection: the last 30 seconds. "Start here" and "End here" buttons and 0.1 s steps, because the timeline is not very precise far from F8.
-- **Re-cut buttons**: no Share button. "Export" (primary action) creates the file for the chosen destination, then opens its folder with the file selected. "Favorite", a star, protects the clip from cleanup, on or off. The same star is in the List view preview. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
-- **Destinations**: Original, Discord, YouTube, X, and "TikTok, Reels, Shorts". See "Exports".
+- **Re-cut buttons**: no Share button. "Export" (primary action) creates the file for the chosen destination, then opens its folder with the file selected. "Favorite", a star, protects the clip from cleanup, on or off. The same star is next to every clip of the gallery. In the re-cut screen, F does it too. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
+- **Destinations**: Original, Discord, YouTube, X, and "TikTok, Reels, Shorts", in a panel next to the video. Each one shows its size in pixels and its weight before the export. See "Exports".
 - **Clips narrower than 16:9** (4:3, 5:4, 16:10 desktops): the app always shows them stretched to 16:9, in playback, thumbnails and hover preview. Clips in 16:9 or wider are never stretched. The engine already records at the desktop resolution, so a game in 4:3 on a 16:9 desktop needs nothing here.
 - **Going back**: on these clips only, the re-cut screen has a "Stretch to 16:9" button, on by default. Turning it off shows the original format, which matters on native 16:10 screens such as many laptops. The choice is remembered for clips of the same size, so it is made only once. Nothing in the settings. Ignore differences under 2%, because sizes such as 1360 x 768 are 16:9 in practice.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says which key saves a clip.
 - **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, clips folder, frame rate, resolution, maximum space, sound to record and microphone. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
-- **Sidebar**: Clips, Favorites, Settings, and the space used at the bottom. Hidden in the re-cut screen, to leave the full width to the timeline.
+- **Menu**: Clips, Favorites, Settings and the space used, in the title bar, to leave the full width to the clips. The re-cut screen replaces it with the name of the clip.
 - **States**: empty, loading, error and success are covered on every screen.
 - **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Oxanium font, bundled. Dark or light theme, following Windows, with no setting.
 - **Logo**: SVG files in `brand/logo/`. The ROLLBACK name is a drawing, never typed in a font. Below 48 px, use the version without the cuts.
@@ -135,7 +137,7 @@ RAM: add up all the Electron processes.
 - Thumbnails as still images, created by the engine at save time.
 - Only visible thumbnails are loaded, in Timeline as in List.
 - Only the days close to the visible area are in the page.
-- Video preview on hover: one player at a time, released as soon as the mouse leaves.
+- Going through a clip shows the strip of pictures made for the re-cut screen, without decoding the video. The video plays once the mouse rests: one player at a time, released as soon as the mouse leaves.
 
 ### Re-cut
 - Timeline drawn in a canvas, redrawn only when something changes.
@@ -210,7 +212,7 @@ For example an unplugged external disk.
 ### When favorites fill the limit
 
 1. **Paused**: favorites take more than 90% of the limit. Cleanup stops, and nothing is deleted. New clips are still saved, above the limit.
-2. **Warning**: a banner in the gallery says how much space favorites take and opens them, and the space used turns orange in the sidebar. Nothing on screen and no extra sound during a game.
+2. **Warning**: a banner in the gallery says how much space favorites take and opens them, and the space used turns orange in the menu. Nothing on screen and no extra sound during a game.
 3. **Back to normal**: as soon as favorites are at 90% or less, because some were removed or the limit was raised, cleanup resumes by itself.
 4. **Catching up**: whenever the total is above the limit, each new save sends at most twice its own size to the recycle bin, and always at least one clip. The excess shrinks little by little, and clips saved during the pause do not disappear all at once.
 
