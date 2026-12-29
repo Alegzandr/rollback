@@ -94,28 +94,20 @@
     }, { passive: false });
   }
 
-  // What is below comes in when it is reached, and again after the page went back above it. On the way
-  // up, everything is in its place. Without this script too.
+  // The strong moments of the page each play once, when most of the part can be seen, from above or
+  // from below. Without this script, everything is in its place.
   if (!still) {
-    const LINE = 0.82;
-    // Everything above the screen counts as reached, however fast the page jumps over it.
-    const ABOVE = '100000px';
-    const arrive = new IntersectionObserver((entries) => {
-      for (const { isIntersecting, target } of entries) if (isIntersecting) target.classList.replace('waiting', 'seen');
-    }, { rootMargin: `${ABOVE} 0px ${Math.round((LINE - 1) * 100)}% 0px` });
-    const wait = (part) => {
-      part.classList.remove('seen');
-      part.classList.add('waiting');
-    };
-    const leave = new IntersectionObserver((entries) => {
-      for (const { isIntersecting, target, boundingClientRect } of entries) {
-        if (!isIntersecting && boundingClientRect.top >= innerHeight) wait(target);
+    const watch = new IntersectionObserver((entries) => {
+      for (const { target, intersectionRatio, intersectionRect } of entries) {
+        if (intersectionRatio < 0.9 && intersectionRect.height < innerHeight * 0.45) continue;
+        watch.unobserve(target);
+        (target.closest('.mix') ?? target).classList.replace('waiting', 'seen');
       }
-    }, { rootMargin: `${ABOVE} 0px 0px 0px` });
-    for (const part of document.querySelectorAll('.mix, .show h2, .show .film, .show dl, .choices h2, .choices dl > div, .halves, .get')) {
-      if (part.getBoundingClientRect().top > innerHeight * LINE) wait(part);
-      arrive.observe(part);
-      leave.observe(part);
+    }, { threshold: Array.from({ length: 21 }, (_, index) => index / 20) });
+    for (const part of document.querySelectorAll('.mix, .cut .film, .choices dl, .last')) {
+      part.classList.add('waiting');
+      // The white panel is the one that gets uncovered.
+      watch.observe(part.matches('.mix') ? part.children[1] : part);
     }
   }
 }

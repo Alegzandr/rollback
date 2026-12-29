@@ -54,10 +54,6 @@ const film = (root, t, name, alt, lazy = true) => `<div class="film">
 <button type="button" class="pause" data-play="${t.hero.play}" data-pause="${t.hero.pause}" aria-label="${t.hero.play}"></button>
 </div>`;
 
-/** The left side of the logo with its speed cuts, solid on its right. */
-const edge =
-  '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M100 0 73.5 13.6 52 15.2 86 15.8 63.7 18.1 0 50 39 69.6 60 71 25.4 71.6 47 73.5 54.5 77.3 70 78.3 58.3 79.3 73.5 86.7 93 87.8 77 88.6 100 100h2V0z"/></svg>';
-
 function page({ t, folder }, kind, body) {
   const inner = kind === 'docs' ? 'docs/' : '';
   const root = '../'.repeat((folder + inner).split('/').length - 1) || './';
@@ -122,7 +118,7 @@ const points = (list) => `<dl>${list.map(([name, text]) => `<div><dt>${name}</dt
 
 const landing = (t, root, home) => `
 <section class="hero">
-<div class="field" aria-hidden="true">${edge}</div>
+<div class="field" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M100 0 0 50l100 50z"/></svg></div>
 <div class="wide pitch">
 <div class="words">
 <h1>${t.hero.title.map((line) => `<span>${line}</span>`).join(' ')}</h1>
@@ -138,7 +134,7 @@ ${film(root, t, 'hero', t.hero.video, false)}
 ${t.mix.map((part) => `<div><h2>${part.title}</h2><p>${part.text}</p></div>`).join('\n')}
 </section>
 
-<section class="wide show">
+<section class="wide show cut">
 <h2>${t.adjust.title}</h2>
 <p>${t.adjust.text}</p>
 ${film(root, t, 'editor', t.adjust.image)}
@@ -165,9 +161,8 @@ ${film(root, t, 'gallery', t.gallery.image)}
 </section>
 
 <section class="get" id="download">
-<div class="field" aria-hidden="true">${edge}</div>
 <div class="wide">
-<h2>${t.get.title}</h2>
+<div class="last"><h2>${t.get.title}</h2><img src="${root}media/chevrons-black.svg" alt="" width="40" height="40" loading="lazy"></div>
 <div class="ways">
 <p><a class="button dark" href="${DOWNLOAD}">${t.get.button}</a><small>${t.get.small}</small></p>
 <div><span>${t.get.or}</span>${command(t)}</div>
@@ -207,7 +202,7 @@ for (const language of LANGUAGES) {
 cpSync(join(here, 'src'), dist, { recursive: true });
 cpSync(join(here, 'media'), join(dist, 'media'), { recursive: true });
 const logo = join(here, '..', 'brand', 'logo');
-for (const [from, to] of [['rollback-color', 'chevrons'], ['wordmark-white', 'wordmark'], ['app-icon-small', 'icon']])
+for (const [from, to] of [['rollback-color', 'chevrons'], ['rollback-black', 'chevrons-black'], ['wordmark-white', 'wordmark'], ['app-icon-small', 'icon']])
   cpSync(join(logo, `${from}.svg`), join(dist, 'media', `${to}.svg`));
 
 // Installed copies of Rollback read it. The same rules as in engine/src/exclusions.rs.
