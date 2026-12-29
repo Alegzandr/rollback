@@ -16,6 +16,7 @@ const ENGINE_MS = 400;
 const REMEMBER_MS = 1000;
 
 /** The variable is for tests with another copy of the site. */
+const SITE = 'https://rollback.alegzandr.com/';
 const SELFCUT = process.env.ROLLBACK_SELFCUT ?? 'https://selfcut.alegzandr.com/app/';
 
 /** Same height as the bar at the top of the page. */
@@ -144,6 +145,7 @@ function run(): void {
     const language = app.getPreferredSystemLanguages()[0] ?? 'en-US';
     const french = language.toLowerCase().startsWith('fr');
     const formats = app.getSystemLocale();
+    ipcMain.on('open-help', () => void shell.openExternal(`${SITE}${french ? 'fr/' : ''}docs/`));
     // Dates follow the language shown, in the user's own variant of it.
     const locale = formats.startsWith(french ? 'fr' : 'en') && isLocale(formats) ? formats : french ? 'fr-FR' : 'en-US';
 

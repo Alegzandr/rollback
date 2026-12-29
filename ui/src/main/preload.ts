@@ -15,6 +15,7 @@ const bridge: Bridge = {
   showFolder: () => ipcRenderer.send('show-folder'),
   pickFolder: (current) => ipcRenderer.invoke('pick-folder', current),
   startEngine: () => ipcRenderer.send('start-engine'),
+  openHelp: () => ipcRenderer.send('open-help'),
 };
 
 contextBridge.exposeInMainWorld('rollback', bridge);

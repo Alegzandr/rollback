@@ -51,6 +51,10 @@ export function SettingsScreen() {
           <StartupRow />
         </Section>
         <p className="muted">{t.footprint(snapshot.engineMemory)}</p>
+        <button type="button" className="button secondary help" onClick={() => window.rollback.openHelp()}>
+          <Icon name="external-link" size={16} />
+          {t.help}
+        </button>
       </main>
     </div>
   );

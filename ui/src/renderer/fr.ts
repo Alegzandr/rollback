@@ -121,6 +121,7 @@ export const fr: Texts = {
   startWithWindows: 'Lancer avec Windows',
   startWithWindowsHelp: 'Sans ouvrir de fenêtre : juste l’icône près de l’horloge',
   footprint: (memory) => `Rollback utilise ${size(memory)} de RAM en plus des clips. Fenêtre fermée, l’interface ne prend rien.`,
+  help: 'Aide et documentation',
   deviceAuto: (name) => (name ? `Comme Windows (${name})` : 'Comme Windows'),
   shortcut: 'Raccourci',
   pressKey: 'Appuie sur une touche',

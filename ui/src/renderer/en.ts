@@ -120,6 +120,7 @@ export const en = {
   startWithWindows: 'Start with Windows',
   startWithWindowsHelp: 'Without opening a window: only the icon next to the clock',
   footprint: (memory: number) => `Rollback uses ${size(memory)} of memory on top of the clips. With its window closed, the interface takes nothing.`,
+  help: 'Help and documentation',
   deviceAuto: (name: string | undefined) => (name ? `Same as Windows (${name})` : 'Same as Windows'),
   shortcut: 'Shortcut',
   pressKey: 'Press a key',
