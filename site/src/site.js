@@ -41,13 +41,35 @@
   const links = [...document.querySelectorAll('.contents a')];
   if (links.length) {
     const sections = links.map((link) => document.querySelector(link.hash));
+    // The section picked in the contents, even when the end of the page keeps it from the top.
+    let picked = -1;
     const mark = () => {
-      const passed = sections.findLastIndex((section) => section.getBoundingClientRect().top < innerHeight / 3);
-      const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
-      const here = end ? links.length - 1 : Math.max(0, passed);
+      const max = document.documentElement.scrollHeight - innerHeight;
+      // Where each section becomes the current one: when its title gets close to the header.
+      const starts = sections.map((section) => scrollY + section.getBoundingClientRect().top - 120);
+      // The last ones never get there, so they share what is left to scroll.
+      const reached = Math.max(1, starts.filter((start) => start < max).length);
+      const from = starts[reached - 1];
+      for (let index = reached; index < starts.length; index++) {
+        starts[index] = from + ((max - from) * (index - reached + 1)) / (starts.length - reached + 1);
+      }
+      const here = picked >= 0 ? picked : Math.max(0, starts.findLastIndex((start) => scrollY >= start));
       links.forEach((link, index) => link.classList.toggle('here', index === here));
     };
+    const pick = (hash) => {
+      const target = hash && document.getElementById(hash.slice(1));
+      picked = target ? sections.findIndex((section) => section.contains(target)) : -1;
+      mark();
+    };
+    for (const link of links) link.addEventListener('click', () => pick(link.hash));
+    addEventListener('hashchange', () => pick(location.hash));
+    // A page opened again keeps its place, whatever its address says.
+    if (performance.getEntriesByType('navigation')[0]?.type === 'navigate') pick(location.hash);
+    for (const move of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
+      addEventListener(move, () => (picked = -1), { passive: true });
+    }
     addEventListener('scroll', mark, { passive: true });
+    addEventListener('resize', mark);
     mark();
   }
 
