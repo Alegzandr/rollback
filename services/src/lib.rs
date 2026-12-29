@@ -108,9 +108,8 @@ pub struct Status {
     pub screen_hz: f64,
     pub width: u32,
     pub height: u32,
-    /// The rate in use, and the one that "auto" gives on this screen.
+    /// The rate in use.
     pub fps: f64,
-    pub auto_fps: f64,
     pub codec: String,
     /// The shortcut works. False when another program holds it.
     pub shortcut: bool,
