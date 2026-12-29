@@ -2,7 +2,8 @@
 
 export default {
   lang: 'fr',
-  other: 'English',
+  name: 'Français',
+  language: { title: 'Langue', close: 'Fermer' },
   title: 'Rollback, les clips de tes parties en une touche',
   description:
     'Rollback garde en mémoire les 5 dernières minutes de ton écran. Appuie sur F8, elles deviennent un clip. Gratuit et open source, pour Windows 11.',

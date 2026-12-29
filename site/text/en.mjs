@@ -2,7 +2,8 @@
 
 export default {
   lang: 'en',
-  other: 'Français',
+  name: 'English',
+  language: { title: 'Language', close: 'Close' },
   title: 'Rollback, clips of your games in one key',
   description:
     'Rollback keeps the last 5 minutes of your screen in memory. Press F8 and they become a clip. Free and open source, for Windows 11.',
