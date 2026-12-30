@@ -499,7 +499,7 @@ impl<'a> Engine<'a> {
         }
         // A restart in the same format keeps what is known of its size.
         if self.started != Some(started) || self.estimator.is_none() {
-            self.estimator = Some(Estimator::new(started.encoder.codec, self.setup.format));
+            self.estimator = Some(Estimator::new(self.setup.format));
         }
         self.started = Some(started);
         Ok(())

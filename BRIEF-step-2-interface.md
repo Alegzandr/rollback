@@ -67,11 +67,13 @@ One click opens the list of sites, a second one starts. No setting: Rollback kno
 | Site | File |
 |---|---|
 | Discord | Under 20 MB, the limit of a free account since August 2026. The picture gets smaller when the clip is long, 10 minutes at most |
-| YouTube | The size of the clip, up to 60 frames per second, at the bitrate YouTube recommends |
+| YouTube | The picture of the clip as it is, or the size of the clip, up to 60 frames per second, at the bitrate YouTube recommends |
 | TikTok, Reels, Shorts | 1080 x 1920, the middle of the picture, 3 minutes at most |
 | X | 720p, 2 min 20 s at most |
 
 - H.264 in SDR, which plays everywhere, whatever the clip was recorded in.
+- The picture is not encoded again when the site takes it as it is: nothing is lost, and it takes about a second. YouTube encodes everything itself and reads AV1, HEVC and H.264, so this is the usual case there. Discord only gets it when the clip is in H.264 and already under the limit. HDR, a picture to stretch or more than 60 frames per second need a new encoding.
+- Quality for a given size comes before speed: each graphics card gets the best settings that it accepts, and the processor only works when no card can.
 - The sound of the game and the microphone are mixed in one track. Discord, browsers and phones only play the first track of a file: without this, nobody hears the voice.
 - The clip itself never changes. The file goes in `Exports`, inside the folder of the clips. It belongs to the user: it is not in the gallery, does not count in the limit, and the cleanup never touches it.
 - One export at a time, by the graphics card when it can, at low priority. It goes on when the window closes, and can be cancelled.

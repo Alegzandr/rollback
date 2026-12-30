@@ -14,53 +14,75 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Encoder {
-    Nvenc,
-    Amf,
-    Quicksync,
-    Cpu,
+/// An H.264 encoder and its settings. For a given size, quality comes before speed: on a graphics card,
+/// the best settings are still fast.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Encoder {
+    name: &'static str,
+    settings: &'static str,
 }
 
-impl Encoder {
-    /// Hardware first, CPU as a last resort.
-    const ALL: [Self; 4] = [Self::Nvenc, Self::Amf, Self::Quicksync, Self::Cpu];
+pub static CPU: Encoder = Encoder { name: "the processor", settings: "-c:v libx264 -preset medium" };
 
-    pub const fn arguments(self) -> &'static [&'static str] {
-        match self {
-            Self::Nvenc => &[
-                "-c:v",
-                "h264_nvenc",
-                "-preset",
-                "p5",
-                "-tune",
-                "hq",
-                "-multipass",
-                "fullres",
-                "-rc",
-                "vbr",
-                "-spatial-aq",
-                "1",
-            ],
-            Self::Amf => &["-c:v", "h264_amf", "-quality", "quality", "-rc", "vbr_peak"],
-            Self::Quicksync => &["-c:v", "h264_qsv", "-preset", "slow"],
-            Self::Cpu => &["-c:v", "libx264", "-preset", "medium"],
-        }
+/// Best first. An older card refuses the settings that it does not know, so plainer ones follow. They
+/// come from what each maker recommends for a video that is not live. `packaging/ffmpeg.sh` ships them.
+static GPU: [Encoder; 8] = [
+    Encoder {
+        name: "NVIDIA",
+        settings: "-c:v h264_nvenc -preset p6 -tune hq -rc vbr -multipass fullres -rc-lookahead 32 \
+                   -spatial-aq 1 -temporal-aq 1 -bf 3 -b_ref_mode middle",
+    },
+    Encoder {
+        name: "NVIDIA, no reference B-frames",
+        settings: "-c:v h264_nvenc -preset p6 -tune hq -rc vbr -multipass fullres -rc-lookahead 32 \
+                   -spatial-aq 1 -temporal-aq 1 -bf 3",
+    },
+    Encoder {
+        name: "NVIDIA, plain",
+        settings: "-c:v h264_nvenc -preset p5 -tune hq -rc vbr -multipass fullres -spatial-aq 1",
+    },
+    Encoder {
+        name: "AMD",
+        settings: "-c:v h264_amf -quality quality -rc vbr_peak -vbaq true -preencode true \
+                   -high_motion_quality_boost_enable true -preanalysis true -max_b_frames 3 -bf 3 \
+                   -pa_adaptive_mini_gop true -pa_lookahead_buffer_depth 40 -pa_taq_mode 2",
+    },
+    Encoder { name: "AMD, plain", settings: "-c:v h264_amf -quality quality -rc vbr_peak -vbaq true" },
+    // Intel looks ahead in one way up to its 10th generation, in another one since.
+    Encoder { name: "Intel", settings: "-c:v h264_qsv -preset veryslow -look_ahead 1 -look_ahead_depth 40 -bf 3" },
+    Encoder {
+        name: "Intel, extended",
+        settings: "-c:v h264_qsv -preset veryslow -extbrc 1 -look_ahead_depth 40 -bf 3",
+    },
+    Encoder { name: "Intel, plain", settings: "-c:v h264_qsv -preset slower" },
+];
+
+impl Encoder {
+    pub fn arguments(&self) -> Vec<&'static str> {
+        self.settings.split_ascii_whitespace().collect()
+    }
+
+    /// A few pictures, encoded for nothing.
+    fn trial(&self) -> Vec<&'static str> {
+        let mut args = vec!["-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=0.2"];
+        args.extend(self.arguments());
+        args.extend(["-b:v", "1M", "-pix_fmt", "yuv420p", "-f", "null", "-"]);
+        args
+    }
+
+    pub fn is_gpu(&self) -> bool {
+        self != &CPU
     }
 
     /// FFmpeg goes back to the CPU by itself when the graphics card does not know the codec.
-    pub const fn decoding(self) -> &'static [&'static str] {
-        match self {
-            Self::Cpu => &[],
-            _ if cfg!(windows) => &["-hwaccel", "d3d11va"],
-            _ => &[],
-        }
+    pub fn decoding(&self) -> &'static [&'static str] {
+        if cfg!(windows) && self.is_gpu() { &["-hwaccel", "d3d11va"] } else { &[] }
     }
 }
 
 pub struct Ffmpeg {
     program: PathBuf,
-    encoder: OnceLock<Encoder>,
+    encoder: OnceLock<&'static Encoder>,
 }
 
 impl Ffmpeg {
@@ -141,16 +163,15 @@ impl Ffmpeg {
 
     /// The first encoder that really works on this PC. FFmpeg lists those it was built with, not
     /// those the graphics card has: only a try tells.
-    pub fn encoder(&self) -> Encoder {
-        *self.encoder.get_or_init(|| {
-            let works = |encoder: &Encoder| {
-                let mut args = vec!["-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=0.2"];
-                args.extend(encoder.arguments());
-                args.extend(["-b:v", "1M", "-pix_fmt", "yuv420p", "-f", "null", "-"]);
-                self.read(&args).map_err(|error| log::debug!("{encoder:?} is not available: {error:#}")).is_ok()
+    pub fn encoder(&self) -> &'static Encoder {
+        self.encoder.get_or_init(|| {
+            let works = |encoder: &&Encoder| {
+                self.read(&encoder.trial())
+                    .map_err(|error| log::debug!("{} is not available: {error:#}", encoder.name))
+                    .is_ok()
             };
-            let found = Encoder::ALL.into_iter().find(works).unwrap_or(Encoder::Cpu);
-            log::info!("Exports use {found:?}");
+            let found = GPU.iter().find(works).unwrap_or(&CPU);
+            log::info!("Exports use {}", found.name);
             found
         })
     }
@@ -163,4 +184,26 @@ fn lock(child: &Mutex<Child>) -> std::sync::MutexGuard<'_, Child> {
 /// A path as an argument.
 pub fn text(path: &Path) -> Result<&str> {
     path.to_str().with_context(|| format!("path that FFmpeg cannot read: {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No test machine has a graphics card. FFmpeg still reads the settings first: a word that it does
+    /// not know would send everyone to the next ones without a sound.
+    #[test]
+    fn ffmpeg_knows_the_settings_of_every_graphics_card() {
+        let ffmpeg = crate::testing::ffmpeg();
+        for encoder in &GPU {
+            let Err(error) = ffmpeg.read(&encoder.trial()) else { continue };
+            let error = format!("{error:#}");
+            // The FFmpeg of a Linux distribution has fewer encoders than the one that is shipped.
+            if cfg!(windows) || !error.contains("Unknown encoder") {
+                let refused =
+                    ["Unknown encoder", "Unrecognized option", "Undefined constant", "Error setting", "Error parsing"];
+                assert!(!refused.iter().any(|reason| error.contains(reason)), "{}: {error}", encoder.name);
+            }
+        }
+    }
 }
