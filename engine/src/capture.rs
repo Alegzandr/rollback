@@ -47,7 +47,7 @@ use libobs_wrapper::{
 
 use crate::{
     audio::{self, Kind},
-    encoders::{Codec, Encoder, candidates},
+    encoders::{Codec, Encoder, candidates, max_kbps},
     exclusions::is_excluded,
     exclusive::Detector,
     gauge::Gauge,
@@ -85,10 +85,6 @@ static GAUGE: Mutex<Gauge> = Mutex::new(Gauge::new());
 
 /// Brightness that HDR clips announce. Windows and OBS assume the same of an unknown screen.
 const HDR_PEAK_NITS: f32 = 1000.0;
-
-/// Between OBS's own "high" (23) and "indistinguishable" (16) recording qualities. Like OBS, the
-/// same for every codec: its encoders convert it to the scale of AV1.
-const QUALITY: i64 = 20;
 
 /// For an encoder to give its first picture. Those that look ahead keep half a second to themselves.
 const FIRST_PICTURE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -607,7 +603,7 @@ impl Recorder {
             Some(same) => vec![same.encoder],
             None => candidates(&screen.adapter_name, self.forced_codec),
         };
-        let mut started = self.start_output(&encoders, limits, hdr);
+        let mut started = self.start_output(&encoders, format, limits, hdr);
         if hdr
             && same.is_none()
             && let Err(error) = &started
@@ -616,7 +612,7 @@ impl Recorder {
             hdr = false;
             self.output.apply_composition(ObsOutputComposition::new())?;
             self.set_video(format, false)?;
-            started = self.start_output(&encoders, limits, false);
+            started = self.start_output(&encoders, format, limits, false);
         }
         let (encoder, rejected) = started?;
         log::info!("Clips are in {}", if hdr { "HDR, like the screen" } else { "SDR" });
@@ -624,7 +620,7 @@ impl Recorder {
             // When a clip cannot be written, or when an encoder fails, OBS stops the buffer but
             // keeps its content, and would mix it with the new one. Only a normal stop empties it.
             self.stop_output().context("emptying the buffer")?;
-            self.try_encoder(encoder, limits)?;
+            self.try_encoder(encoder, format, limits)?;
         }
         self.encoder = Some(encoder);
         self.counted = self.total_frames()?;
@@ -734,6 +730,7 @@ impl Recorder {
     fn start_output(
         &self,
         encoders: &[&'static Encoder],
+        format: Format,
         limits: Limits,
         hdr: bool,
     ) -> Result<(&'static Encoder, bool)> {
@@ -742,7 +739,7 @@ impl Recorder {
             if hdr && !encoder.codec.suits_hdr() {
                 continue;
             }
-            match self.try_encoder(encoder, limits) {
+            match self.try_encoder(encoder, format, limits) {
                 Ok(true) => {
                     log::info!("Using {} ({}), the first that works on this PC", encoder.codec, encoder.id);
                     return Ok((encoder, rejected));
@@ -759,13 +756,16 @@ impl Recorder {
     }
 
     /// False when OBS does not offer this encoder on this PC.
-    fn try_encoder(&self, encoder: &Encoder, limits: Limits) -> Result<bool> {
+    fn try_encoder(&self, encoder: &Encoder, format: Format, limits: Limits) -> Result<bool> {
         let Some(video_type) = self.context.encoder_type(encoder.id)? else {
             return Ok(false);
         };
         let mut settings = video_type.default_settings_mut()?;
         settings.set_string("rate_control", encoder.rate_control)?;
-        settings.set_int(encoder.quality_key, QUALITY)?;
+        settings.set_int(encoder.quality_key, encoder.codec.quality())?;
+        if let Some(key) = encoder.limit_key {
+            settings.set_int(key, max_kbps(format.width, format.height, format.rate.per_second()))?;
+        }
         settings.set_int("keyint_sec", 1)?;
         if let Some(preset) = encoder.preset {
             settings.set_string("preset", preset)?;

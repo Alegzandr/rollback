@@ -2,10 +2,7 @@
 
 use std::time::Duration;
 
-use crate::{
-    capture::{Format, Limits},
-    encoders::Codec,
-};
+use crate::capture::{Format, Limits};
 
 /// Shorter buffers say little about a whole clip.
 const ENOUGH: Duration = Duration::from_secs(30);
@@ -30,8 +27,8 @@ pub struct Estimates {
 }
 
 impl Estimator {
-    pub fn new(codec: Codec, format: Format) -> Self {
-        Self { guess: cautious_rate(codec, format), average: None, busiest: 0.0 }
+    pub fn new(format: Format) -> Self {
+        Self { guess: cautious_rate(format), average: None, busiest: 0.0 }
     }
 
     /// Takes the length and the size of the buffer.
@@ -57,17 +54,14 @@ impl Estimator {
     }
 }
 
-/// On the high side for a busy game at Rollback's quality. Not measured yet: RESULTS.md will tell.
-fn cautious_rate(codec: Codec, format: Format) -> f64 {
-    let bits_per_pixel = match codec {
-        Codec::Av1 => 0.20,
-        Codec::Hevc => 0.28,
-        Codec::H264 => 0.35,
-    };
+/// Between the calm and the busy games that were measured, 30 to 150 Mbit/s in 1080p at 60 frames per
+/// second. At this quality, the codec hardly changes the weight.
+fn cautious_rate(format: Format) -> f64 {
+    const BITS_PER_PIXEL: f64 = 0.4;
     let pixels = f64::from(format.width) * f64::from(format.height);
     // Twice as many frames do not weigh twice as much: they look more alike.
     let frames = 60.0 * (format.rate.per_second() / 60.0).powf(0.75);
-    pixels * frames * bits_per_pixel / 8.0
+    pixels * frames * BITS_PER_PIXEL / 8.0
 }
 
 #[cfg(test)]
@@ -79,16 +73,16 @@ mod tests {
 
     fn estimator() -> Estimator {
         let rate = Rate { frames: 60, seconds: 1 };
-        Estimator::new(Codec::Av1, Format { width: 1920, height: 1080, rate })
+        Estimator::new(Format { width: 1920, height: 1080, rate })
     }
 
     #[test]
     fn a_guess_comes_before_any_measure() {
         let mut estimator = estimator();
         estimator.measure((Duration::from_secs(5), 10), LIMITS);
-        let estimates = estimator.estimates(LIMITS);
-        // 1080p at 60 frames per second in AV1: 25 Mbit/s.
-        assert_eq!((estimates.measured, estimates.clip_bytes), (false, 933_120_000));
+        let estimates = estimator.estimates(Limits { bytes: 2_000_000_000, ..LIMITS });
+        // 1080p at 60 frames per second: 50 Mbit/s.
+        assert_eq!((estimates.measured, estimates.clip_bytes), (false, 1_866_240_000));
         assert_eq!(estimates.longest_clip, Duration::from_secs(321));
     }
 
