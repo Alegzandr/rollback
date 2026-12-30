@@ -67,8 +67,9 @@ const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Writing starts with the next encoded frame.
-const SAVE_START_TIMEOUT: Duration = Duration::from_secs(5);
+/// Writing starts with the next encoded frame. An encoder on a busy processor can be several seconds
+/// behind the screen: a clip that comes late is better than none.
+const SAVE_START_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Enough for a clip of several GB on a slow hard drive.
 const SAVE_TIMEOUT: Duration = Duration::from_secs(300);

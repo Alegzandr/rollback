@@ -111,6 +111,8 @@ case "$1" in
     echo "listed.exe # Added after this version" > website/no-game-capture.txt
     python -u -m http.server 8124 --bind 127.0.0.1 --directory website &> /dev/null &
     website=$!
+    # The engine asks once, as soon as it starts.
+    curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8124/no-game-capture.txt
     $engine --run-for 100 --assume-exclusive --exclusions-from http://127.0.0.1:8124/no-game-capture.txt < /dev/null &
     running=$!
     wait_for "Press F8" 1

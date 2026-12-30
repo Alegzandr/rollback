@@ -17,7 +17,12 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-latest
+    # Windows Server 2022 comes from the same generation as Windows 10.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
       run:
@@ -41,7 +46,7 @@ jobs:
           cp "$OUT/Rollback.exe" package/
       - uses: actions/upload-artifact@v4
         with:
-          name: Rollback
+          name: Rollback-${{ matrix.os }}
           path: engine/package
           if-no-files-found: error
 
@@ -95,7 +100,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runner-clips
+          name: runner-clips-${{ matrix.os }}
           path: |
             ~/Videos/Rollback
             ~/AppData/Local/Rollback/logs

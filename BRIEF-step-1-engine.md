@@ -16,7 +16,7 @@ Interface, gallery, trimming, sharing, automatic cleanup, game detection other t
 
 ## Stack
 
-- Rust, Windows 11 only
+- Rust, Windows 10 (version 2004 or later) and Windows 11
 - `libobs-rs` (https://github.com/libobs-rs/libobs-rs), pinned to an exact commit because its API is unstable
 - OBS version pinned too, fetched with the `libobs-rs` tools
 - All code that touches libobs stays in a single module, so that it can be replaced

@@ -486,15 +486,21 @@ pub fn free_space(folder: &Path) -> Result<u64> {
 /// Windows slows down programs without a visible window, and gives them coarse timers. OBS paces
 /// its frames with a timer.
 pub fn stay_fast_in_background() {
-    let state = PROCESS_POWER_THROTTLING_STATE {
-        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
-        StateMask: 0,
+    let stop_throttling = |mask| {
+        let state = PROCESS_POWER_THROTTLING_STATE {
+            Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: mask,
+            StateMask: 0,
+        };
+        let size = size_of_val(&state) as u32;
+        // SAFETY: the structure is local and passed with its size.
+        unsafe { SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, (&raw const state).cast(), size) }
     };
-    let size = size_of_val(&state) as u32;
-    // SAFETY: the structure is local and passed with its size.
+    let speed = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    // Windows 10 never gives coarse timers that way. If it refuses to hear of them, the speed is
+    // asked for alone.
     let result =
-        unsafe { SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, (&raw const state).cast(), size) };
+        stop_throttling(speed | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION).or_else(|_| stop_throttling(speed));
     if let Err(error) = result {
         log::warn!("Windows may slow the capture down: {error}");
     }
