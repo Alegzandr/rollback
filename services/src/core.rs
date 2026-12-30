@@ -20,6 +20,7 @@ use crate::{
     Host, Options, Problem, Status,
     cleanup::{self, LOW_SPACE, Usage},
     db::{Clip, Db},
+    exports,
     ffmpeg::Ffmpeg,
     moments, moving,
     preview::Preview,
@@ -29,6 +30,15 @@ use crate::{
 
 /// Start of the name of every unfinished file.
 pub const PART: &str = ".rollback-";
+
+/// An unfinished file, deleted if it is still there at the end.
+pub struct Part(pub PathBuf);
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
 
 /// Something that was refused, with a code that the interface turns into a sentence.
 #[derive(Debug)]
@@ -78,6 +88,7 @@ pub struct Core {
     pub ffmpeg: Ffmpeg,
     pub settings: SettingsFile,
     pub moments: moments::State,
+    pub exports: exports::State,
     pub moving: moving::State,
     pub quit: AtomicBool,
     pub library_signal: Signal,
@@ -111,6 +122,7 @@ impl Core {
             ffmpeg: Ffmpeg::new(options.ffmpeg),
             settings: SettingsFile::new(options.data_dir.join("config.toml")),
             moments: moments::State::default(),
+            exports: exports::State::default(),
             moving: moving::State::default(),
             quit: AtomicBool::new(false),
             library_signal: Signal::default(),
@@ -192,9 +204,9 @@ impl Core {
         self.db().clip(id).ok().flatten()
     }
 
-    /// Being watched or cut: its files must stay where they are.
+    /// Being watched, cut or exported: its files must stay where they are.
     pub fn is_used(&self, clip: i64) -> bool {
-        *lock(&self.viewed) == Some(clip) || self.moments.uses(clip)
+        *lock(&self.viewed) == Some(clip) || self.moments.uses(clip) || self.exports.uses(clip)
     }
 
     /// The folder of the settings.
@@ -318,6 +330,7 @@ impl Core {
             "problem": *lock(&self.problem),
             "hiddenGame": *lock(&self.hidden_game),
             "move": progress,
+            "export": self.exports.last(),
             "memory": memory,
         }))
     }

@@ -1,6 +1,6 @@
 // Every text of the interface in English. fr.ts has the same keys: a missing one fails the build.
 
-import { duration, gigabytes, size } from './format.ts';
+import { duration, exact, gigabytes, size } from './format.ts';
 
 const clips = (count: number) => (count === 1 ? '1 clip' : `${count} clips`);
 
@@ -84,10 +84,29 @@ export const en = {
   keptHelp: 'The rest is in the recycle bin.',
   keepFailed: 'The moment could not be kept.',
   keepDiskFull: 'The moment was not kept: the disk is full.',
-  clipBusy: 'This clip is being moved. Try again in a moment.',
+  clipBusy: 'This clip is busy. Try again in a moment.',
   clipIntact: 'Your clip is intact.',
-  selfcut: 'For TikTok, YouTube…',
-  selfcutHelp: 'In SelfCut, vertical if you like.',
+  exportFor: 'Export for socials',
+  exportHelp: 'A file ready to post, with your voice in it.',
+  exportKeepFirst: 'Keep this moment first.',
+  discord: 'Discord',
+  youtube: 'YouTube',
+  vertical: 'TikTok, Reels, Shorts',
+  x: 'X',
+  discordHelp: 'Fits the size of a free account',
+  youtubeHelp: 'The size of your clip',
+  verticalHelp: 'Vertical, on the middle of the picture',
+  xHelp: '720p',
+  tooLong: (seconds: number) => `${exact(seconds)} at most`,
+  exporting: (name: string) => `Export for ${name}`,
+  exported: (name: string, bytes: number) => `Ready for ${name}, ${size(bytes)}`,
+  exportedHelp: 'In the Exports folder, next to your clips.',
+  exportFailed: 'The export did not work.',
+  exportDiskFull: 'Nothing was exported: the disk is full.',
+  exportBusy: 'Another export is still running.',
+  showFile: 'Show the file',
+  selfcut: 'Edit in SelfCut',
+  selfcutHelp: 'A video editor, in your browser.',
   selfcutKeepFirst: 'Keep this moment first.',
   selfcutOpened: 'Your clip is on its way to SelfCut',
   selfcutOpenedHelp: 'Allow the access if your browser asks.',

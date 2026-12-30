@@ -476,11 +476,51 @@ option {
   bottom: var(--s4);
   z-index: 10;
 }
-.selfcut {
+.toast-area > * + * {
+  margin-top: var(--s3);
+}
+.outcomes {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: var(--s3);
   margin-top: var(--s3);
+}
+.export > button {
+  anchor-name: --export;
+}
+.export {
+  anchor-scope: --export;
+}
+.export-menu {
+  position-anchor: --export;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  inset: auto;
+  width: 280px;
+  margin: var(--s1) 0;
+  padding: var(--s1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: inherit;
+  box-shadow: var(--shadow-pop);
+  app-region: no-drag;
+}
+.export-menu button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+}
+.export-menu button:not(:disabled):hover {
+  background: var(--hover);
+}
+.export-menu button:disabled {
+  opacity: 0.5;
 }
 .toast {
   display: flex;
@@ -492,6 +532,10 @@ option {
   background: var(--surface);
   box-shadow: var(--shadow-pop);
   animation: appear 150ms ease-out;
+}
+.toast.progress {
+  width: 320px;
+  margin-left: auto;
 }
 .toast > svg {
   color: var(--success);

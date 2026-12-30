@@ -11,6 +11,7 @@ const bridge: Bridge = {
   ready: () => ipcRenderer.send('ready'),
   remember: (memory) => ipcRenderer.send('remember', memory),
   showClip: (id) => ipcRenderer.send('show-clip', id),
+  showExport: () => ipcRenderer.send('show-export'),
   openInSelfcut: (id) => ipcRenderer.invoke('open-in-selfcut', id),
   showFolder: () => ipcRenderer.send('show-folder'),
   pickFolder: (current) => ipcRenderer.invoke('pick-folder', current),

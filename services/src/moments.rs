@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, File},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Mutex,
     time::Instant,
 };
@@ -12,7 +12,7 @@ use serde::Deserialize;
 
 use crate::{
     cleanup::RESERVE,
-    core::{Core, PART, Refusal, free_path, lock},
+    core::{Core, PART, Part, Refusal, free_path, lock},
     db::Clip,
     ffmpeg::text,
     probe::{Media, probe},
@@ -94,7 +94,8 @@ pub fn keep(core: &Core, request: &Request) -> Result<u64> {
     let _turn = lock(&core.moments.turn);
     let _hold = Hold::new(core, request.clip_id);
     let clip = find(core, request)?;
-    // Its file is about to change place.
+    // Its file is about to change place, or is being read.
+    ensure!(!core.exports.uses(clip.id), Refusal("clipBusy"));
     ensure!(!core.db().moves()?.iter().any(|step| step.file.clip_id == clip.id), Refusal("clipBusy"));
     let size = if request.is_whole(&clip.media) {
         // Nothing to cut: the recording is as long as it should be.
@@ -161,13 +162,4 @@ fn replace(core: &Core, clip: &Clip, moment: &Path, size: u64) -> Result<()> {
         log::warn!("No thumbnail for {}: {error:#}", clip.path().display());
     }
     Ok(())
-}
-
-/// Deleted if it is still there at the end.
-struct Part(PathBuf);
-
-impl Drop for Part {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
 }

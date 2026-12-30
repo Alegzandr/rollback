@@ -1,5 +1,6 @@
 //! Everything the interface of Rollback needs, apart from recording: the library, the previews,
-//! the moments that are kept, the cleanup, the move of clips, and the pipe through which it asks for them.
+//! the moments that are kept, the exports, the cleanup, the move of clips, and the pipe through which
+//! it asks for them.
 //!
 //! Knows nothing of OBS and little of Windows: the engine gives the rest through [`Host`]. It can
 //! then be tested on any system.
@@ -7,6 +8,7 @@
 mod cleanup;
 mod core;
 mod db;
+mod exports;
 mod ffmpeg;
 mod library;
 mod moments;
@@ -141,7 +143,7 @@ pub fn pipe_name(user: &str) -> String {
     format!(r"\\.\pipe\rollback-{user}")
 }
 
-/// Stops everything when dropped. Unfinished work resumes at the next start.
+/// Stops everything when dropped. Unfinished work resumes at the next start, except an export.
 pub struct Services {
     core: Arc<Core>,
     tasks: Sender<Task>,
@@ -191,9 +193,11 @@ impl Services {
         self.core.set_status(status);
     }
 
-    /// A cut or a move is going on: not a good time to restart.
+    /// A cut, an export or a move is going on: not a good time to restart.
     pub fn is_busy(&self) -> bool {
-        self.core.moments.is_busy() || !self.core.db().moves().unwrap_or_default().is_empty()
+        self.core.moments.is_busy()
+            || self.core.exports.is_busy()
+            || !self.core.db().moves().unwrap_or_default().is_empty()
     }
 
     fn send(&self, task: Task) {
@@ -205,10 +209,12 @@ impl Services {
 impl Drop for Services {
     fn drop(&mut self) {
         self.core.quit.store(true, Ordering::Relaxed);
+        self.core.exports.cancel();
         self.core.wake();
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
         self.core.moments.wait();
+        self.core.exports.wait();
     }
 }

@@ -1,9 +1,11 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Clip, ClipDetails, Moment } from '../../shared/types.ts';
 import { clock, decimal, duration, size } from '../format.ts';
+import { Export } from '../Export.tsx';
 import { Icon } from '../Icon.tsx';
 import { toggleFavorite } from '../Star.tsx';
 import { Selfcut } from '../Selfcut.tsx';
+import { isNarrow, sizeOf, WIDE } from '../shape.ts';
 import { SUGGESTED_SECONDS } from '../open.ts';
 import { call, getState, go, on, Refused, setState, useStore } from '../store.ts';
 import { appName, t } from '../text.ts';
@@ -15,17 +17,12 @@ import { Player } from './player.ts';
 import { Stage } from './Stage.tsx';
 import { HANDLE, HEIGHT, type Selection, Strip } from './strip.ts';
 
-const WIDE = 16 / 9;
-/** Same tolerance as in services/src/probe.rs. */
-const NARROW = WIDE * 0.98;
 const STEP = 0.1;
 /** Pixels around a handle that still catch it. */
 const GRAB = 8;
 const TICK_GAP = 52;
 /** The usual lengths, before the shortcut. */
 const PRESETS = [15, 30, 60];
-
-const sizeOf = (clip: { width: number; height: number }) => `${clip.width}x${clip.height}`;
 
 export function Recut({ id }: { id: number }) {
   const clip = useStore((s) => s.snapshot?.clips.find((other) => other.id === id));
@@ -81,7 +78,12 @@ function Header({ clip, onLeave, changed = false }: HeaderProps) {
         <Icon name="folder-open" size={16} />
         {t.openFolder}
       </button>
-      {clip.adjusted && <Selfcut id={clip.id} short blocked={changed ? t.selfcutKeepFirst : undefined} />}
+      {clip.adjusted && (
+        <>
+          <Export id={clip.id} blocked={changed ? t.exportKeepFirst : undefined} />
+          <Selfcut id={clip.id} blocked={changed ? t.selfcutKeepFirst : undefined} />
+        </>
+      )}
       <button
         type="button"
         className="button secondary"
@@ -102,7 +104,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   const shortcut = useStore((s) => s.snapshot!.settings.shortcut);
   const unstretched = useStore((s) => s.ui.unstretched);
 
-  const narrow = details.width / details.height < NARROW;
+  const narrow = isNarrow(details);
   const stretch = narrow && !unstretched.includes(sizeOf(details));
   const shape = stretch ? WIDE : details.width / details.height;
   const video = useRef<HTMLVideoElement>(null);

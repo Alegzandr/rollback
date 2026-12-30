@@ -12,6 +12,8 @@ export interface Toast {
   text: string;
   /** The clip that was just adjusted. */
   kept?: number;
+  /** The file of the last export can be shown. */
+  exported?: boolean;
 }
 
 export interface State {
@@ -132,6 +134,10 @@ on('changed', () => void reload());
 on('status', (status) => {
   // Once per second: only the settings and a warning show it.
   if (state.snapshot) setState({ snapshot: { ...state.snapshot, status } });
+});
+on('export', (now) => {
+  if (!state.snapshot) return;
+  setState({ snapshot: { ...state.snapshot, export: now } });
 });
 window.addEventListener('focus', () => {
   if (state.connected) void call('refresh').catch(() => {});

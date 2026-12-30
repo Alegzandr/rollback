@@ -1,7 +1,7 @@
 // Every text of the interface in French.
 
 import type { Texts } from './en.ts';
-import { duration, gigabytes, size } from './format.ts';
+import { duration, exact, gigabytes, size } from './format.ts';
 
 const lastOf = (seconds: number) => {
   if (seconds === 60) return 'la dernière minute';
@@ -86,10 +86,29 @@ export const fr: Texts = {
   keptHelp: 'Le reste est dans la corbeille.',
   keepFailed: 'Le moment n’a pas pu être gardé.',
   keepDiskFull: 'Le moment n’est pas gardé : le disque est plein.',
-  clipBusy: 'Ce clip est en cours de déplacement. Réessaie dans un instant.',
+  clipBusy: 'Ce clip est occupé. Réessaie dans un instant.',
   clipIntact: 'Ton clip est intact.',
-  selfcut: 'Pour TikTok, YouTube…',
-  selfcutHelp: 'Dans SelfCut, à la verticale si tu veux.',
+  exportFor: 'Exporter pour les réseaux',
+  exportHelp: 'Un fichier prêt à poster, avec ta voix dedans.',
+  exportKeepFirst: 'Garde d’abord ce moment.',
+  discord: 'Discord',
+  youtube: 'YouTube',
+  vertical: 'TikTok, Reels, Shorts',
+  x: 'X',
+  discordHelp: 'Assez léger pour un compte gratuit',
+  youtubeHelp: 'À la taille de ton clip',
+  verticalHelp: 'Vertical, sur le milieu de l’image',
+  xHelp: '720p',
+  tooLong: (seconds) => `${exact(seconds)} maximum`,
+  exporting: (name) => `Export pour ${name}`,
+  exported: (name, bytes) => `Prêt pour ${name}, ${size(bytes)}`,
+  exportedHelp: 'Dans le dossier Exports, à côté de tes clips.',
+  exportFailed: 'L’export n’a pas marché.',
+  exportDiskFull: 'Rien n’est exporté : le disque est plein.',
+  exportBusy: 'Un autre export est encore en cours.',
+  showFile: 'Voir le fichier',
+  selfcut: 'Monter dans SelfCut',
+  selfcutHelp: 'Un éditeur vidéo, dans ton navigateur.',
   selfcutKeepFirst: 'Garde d’abord ce moment.',
   selfcutOpened: 'Ton clip arrive dans SelfCut',
   selfcutOpenedHelp: 'Autorise l’accès si ton navigateur le demande.',

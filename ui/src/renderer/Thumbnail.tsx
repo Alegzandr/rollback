@@ -2,6 +2,7 @@ import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { type Clip, CURVE, STRIP_PICTURES } from '../shared/types.ts';
 import { exact } from './format.ts';
 import { openClip } from './open.ts';
+import { isNarrow } from './shape.ts';
 import { Curve } from './recut/curve.ts';
 
 /** Passing over a clip, or a click on it, must not start anything. */
@@ -116,7 +117,7 @@ function Preview({ clip, start }: { clip: Clip; start: number }) {
         event.currentTarget.currentTime = start;
         void event.currentTarget.play().catch(() => {});
       }}
-      style={{ opacity: shown ? 1 : 0, objectFit: clip.width / clip.height < (16 / 9) * 0.98 ? 'fill' : 'cover' }}
+      style={{ opacity: shown ? 1 : 0, objectFit: isNarrow(clip) ? 'fill' : 'cover' }}
     />
   );
 }

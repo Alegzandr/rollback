@@ -4,15 +4,13 @@ import { t } from './text.ts';
 
 interface Props {
   id: number;
-  /** In a row of buttons, where only its name fits. */
-  short?: boolean;
   /** Why it has to wait. */
   blocked?: string;
   disabled?: boolean;
 }
 
-/** What comes after the right moment is kept: a real editor, in the browser. Never offered before. */
-export function Selfcut({ id, short = false, blocked, disabled }: Props) {
+/** For more than a file to post: a real editor, in the browser. Only once the right moment is kept. */
+export function Selfcut({ id, blocked, disabled }: Props) {
   const open = async () => {
     const opened = await window.rollback.openInSelfcut(id);
     setState({
@@ -21,7 +19,7 @@ export function Selfcut({ id, short = false, blocked, disabled }: Props) {
         : { kind: 'failure', title: t.selfcutFailed, text: t.clipIntact },
     });
   };
-  const button = (
+  return (
     <button
       type="button"
       className="button secondary"
@@ -32,12 +30,5 @@ export function Selfcut({ id, short = false, blocked, disabled }: Props) {
       <Icon name="square-arrow-out-up-right" size={16} />
       {t.selfcut}
     </button>
-  );
-  if (short) return button;
-  return (
-    <div className="selfcut">
-      {button}
-      <span className="muted">{t.selfcutHelp}</span>
-    </div>
   );
 }

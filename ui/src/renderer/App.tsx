@@ -1,4 +1,5 @@
 import { type ComponentType, useEffect, useLayoutEffect, useState } from 'react';
+import { Export, ExportProgress } from './Export.tsx';
 import { Gallery } from './Gallery.tsx';
 import { Icon } from './Icon.tsx';
 import { Selfcut } from './Selfcut.tsx';
@@ -71,19 +72,37 @@ function ToastArea() {
   useEffect(() => {
     // A failure stays until it is read.
     if (toast?.kind !== 'success') return;
-    const timer = setTimeout(() => setState({ toast: null }), toast.kept === undefined ? TOAST_MS : OFFER_MS);
+    // Nor does one whose menu is open.
+    const hide = () => {
+      if (document.querySelector('.toast :popover-open')) timer = window.setTimeout(hide, TOAST_MS);
+      else setState({ toast: null });
+    };
+    let timer = window.setTimeout(hide, toast.kept === undefined && !toast.exported ? TOAST_MS : OFFER_MS);
     return () => clearTimeout(timer);
   }, [toast]);
-  const offer = toast?.kept !== undefined;
   return (
     <div className="toast-area" role="status">
+      <ExportProgress />
       {toast && (
         <div className={`toast ${toast.kind}`}>
           <Icon name={toast.kind === 'success' ? 'circle-check' : 'circle-alert'} />
           <div>
             <div className="strong">{toast.title}</div>
             <div className="muted">{toast.text}</div>
-            {offer && <Selfcut id={toast.kept!} />}
+            {toast.kept !== undefined && (
+              <div className="outcomes">
+                <Export id={toast.kept} />
+                <Selfcut id={toast.kept} />
+              </div>
+            )}
+            {toast.exported && (
+              <div className="outcomes">
+                <button type="button" className="button secondary" onClick={() => window.rollback.showExport()}>
+                  <Icon name="folder-open" size={16} />
+                  {t.showFile}
+                </button>
+              </div>
+            )}
           </div>
           <button type="button" className="icon-button" aria-label={t.close} onClick={() => setState({ toast: null })}>
             <Icon name="x" size={16} />

@@ -41,7 +41,7 @@ const TO_SDR: &str = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,to
                       zscale=t=bt709:m=bt709:r=tv";
 
 /// The filters that every picture goes through.
-fn finish(media: &Media) -> String {
+pub fn finish(media: &Media) -> String {
     if media.hdr { format!("{TO_SDR},format=yuv420p") } else { "format=yuv420p".into() }
 }
 

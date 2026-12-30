@@ -294,6 +294,76 @@ fn a_moment_replaces_the_recording() {
     assert_eq!(fs::read(&path).unwrap(), kept);
 }
 
+#[test]
+fn a_clip_is_exported_for_every_site() {
+    let desktop = Desktop::new("export");
+    let path = desktop.save(1);
+    let mut client = desktop.connect();
+    let clip = client.wait("the clip", |s| count(s) == 1)["clips"][0].clone();
+    let recording = fs::read(&path).unwrap();
+    let order = |destination: &str| json!({ "clipId": clip["id"], "destination": destination, "stretch": true });
+    for (destination, size) in
+        [("discord", (320, 180)), ("youtube", (320, 180)), ("vertical", (1080, 1920)), ("x", (320, 180))]
+    {
+        client.call("export.start", order(destination)).unwrap();
+        let snapshot = client.wait(destination, |s| {
+            assert_ne!(s["export"]["state"], "failed", "{destination}");
+            s["export"]["state"] == "done"
+        });
+        let file = PathBuf::from(client.call("export.path", Value::Null).unwrap().as_str().unwrap());
+        assert_eq!(file, desktop.folder.join(format!("clips/Exports/2026-12-28_20-01-00_cs2_{destination}.mp4")));
+        assert_eq!(snapshot["export"]["size"], fs::metadata(&file).unwrap().len());
+        let media = probe(&file).unwrap();
+        // A single track: most players only play the first one.
+        assert_eq!((media.width, media.height), size, "{destination}");
+        assert_eq!((media.audio_tracks, media.codec.as_str()), (1, "h264"), "{destination}");
+        assert!((media.duration - 3.0).abs() < 0.15, "{destination}: {}", media.duration);
+    }
+    // The clip is as it was, and the exports are not clips.
+    assert_eq!(fs::read(&path).unwrap(), recording);
+    client.call("refresh", Value::Null).unwrap();
+    assert_eq!(count(&client.snapshot()), 1);
+
+    // One at a time, and the clip stays in place meanwhile.
+    client.call("export.start", order("vertical")).unwrap();
+    assert_eq!(client.call("export.start", order("x")), Err("exportBusy".into()));
+    assert_eq!(client.call("moment.keep", part(&clip, 0.0, 1.0)), Err("clipBusy".into()));
+    assert!(desktop.services().is_busy());
+    client.call("export.cancel", Value::Null).unwrap();
+    client.wait("the end", |s| s["export"]["state"] == "cancelled");
+
+    desktop.free.store(4 * GB, Ordering::Relaxed);
+    client.call("export.start", order("discord")).unwrap();
+    client.wait("the refusal", |s| s["export"]["code"] == "diskFull");
+    let left = fs::read_dir(desktop.folder.join("clips/Exports")).unwrap();
+    assert!(left.flatten().all(|entry| !entry.file_name().to_string_lossy().starts_with('.')));
+}
+
+/// Both voices of a clip are in what the others will hear.
+#[test]
+fn the_microphone_is_in_the_exported_sound() {
+    let desktop = Desktop::new("voice");
+    let path = desktop.folder.join("clips/2026-12-28_20-01-00_cs2.mp4");
+    // Nothing from the PC, a tone in the microphone.
+    let made = Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=2"])
+        .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=2", "-f", "lavfi", "-i", "sine=440:r=48000:d=2"])
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+        .arg(&path)
+        .status();
+    assert!(made.unwrap().success());
+    desktop.services().clip_saved(Saved { path, app: "cs2".into(), taken_at: at(1), game_hidden: false });
+    let mut client = desktop.connect();
+    let clip = client.wait("the clip", |s| count(s) == 1)["clips"][0]["id"].clone();
+    client.call("export.start", json!({ "clipId": clip, "destination": "discord", "stretch": true })).unwrap();
+    client.wait("the export", |s| s["export"]["state"] == "done");
+    let file = client.call("export.path", Value::Null).unwrap();
+    let args = ["-i", file.as_str().unwrap(), "-map", "0:a:0", "-ac", "1", "-f", "s16le", "-"];
+    let sound = crate::testing::ffmpeg().read(&args).unwrap();
+    let loudest = sound.as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max();
+    assert!(loudest > Some(1_000), "{loudest:?}");
+}
+
 /// The settings only take whole GB, far more than test clips: the limit goes through the file.
 fn set_limit(desktop: &Desktop, bytes: u64) {
     let text = format!("max_space = {}", bytes as f64 / GB as f64);

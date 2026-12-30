@@ -1,6 +1,6 @@
 [package]
 name = "rollback"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Rollback's clipping engine"
 # Required by OBS and libobs-rs, both under the GPL.
