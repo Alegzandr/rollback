@@ -25,6 +25,15 @@ impl Codec {
         self != Self::H264
     }
 
+    /// The constant quality of clips, on the scale of the codec, where a higher number is lighter. Measured
+    /// on real games: the lightest that keeps 98 out of 100 (VMAF). `engine/README.md` has the figures.
+    pub const fn quality(self) -> i64 {
+        match self {
+            Self::Av1 => 28,
+            Self::Hevc | Self::H264 => 25,
+        }
+    }
+
     /// Four letters read by players from the MP4, when FFmpeg's own choice does not suit them all:
     /// Apple's only open HEVC under this one.
     pub fn mp4_tag(self) -> Option<[u8; 4]> {
@@ -68,17 +77,37 @@ pub struct Encoder {
     pub maker: Maker,
     pub rate_control: &'static str,
     pub quality_key: &'static str,
+    /// Where the encoder takes a limit, in kbit/s, next to its quality.
+    pub limit_key: Option<&'static str>,
     pub preset: Option<&'static str>,
 }
 
 const fn gpu(id: &'static str, codec: Codec, maker: Maker) -> Encoder {
-    Encoder { id, codec, maker, rate_control: "CQP", quality_key: "cqp", preset: None }
+    Encoder { id, codec, maker, rate_control: "CQP", quality_key: "cqp", limit_key: None, preset: None }
+}
+
+/// With the same quality for every block, an NVIDIA encoder cannot use what makes it good: moving bits to
+/// where the eye looks. This mode aims at a quality too, but leaves it free to do so.
+const fn nvidia(id: &'static str, codec: Codec) -> Encoder {
+    Encoder {
+        rate_control: "CQVBR",
+        quality_key: "target_quality",
+        limit_key: Some("max_bitrate"),
+        ..gpu(id, codec, Maker::Nvidia)
+    }
+}
+
+/// The most that clips may weigh, in kbit/s: 100 Mbit/s in 1080p at 60 frames per second, which only
+/// the busiest scenes reach. The highest value is the most that AV1 allows in its main tier.
+pub fn max_kbps(width: u32, height: u32, fps: f64) -> i64 {
+    let ratio = f64::from(width) * f64::from(height) * fps / (1920.0 * 1080.0 * 60.0);
+    (100_000.0 * ratio).clamp(10_000.0, 160_000.0) as i64
 }
 
 static GPU_ENCODERS: [Encoder; 9] = [
-    gpu("obs_nvenc_av1_tex", Codec::Av1, Maker::Nvidia),
-    gpu("obs_nvenc_hevc_tex", Codec::Hevc, Maker::Nvidia),
-    gpu("obs_nvenc_h264_tex", Codec::H264, Maker::Nvidia),
+    nvidia("obs_nvenc_av1_tex", Codec::Av1),
+    nvidia("obs_nvenc_hevc_tex", Codec::Hevc),
+    nvidia("obs_nvenc_h264_tex", Codec::H264),
     gpu("av1_texture_amf", Codec::Av1, Maker::Amd),
     gpu("h265_texture_amf", Codec::Hevc, Maker::Amd),
     gpu("h264_texture_amf", Codec::H264, Maker::Amd),
@@ -94,6 +123,7 @@ static X264: Encoder = Encoder {
     maker: Maker::Cpu,
     rate_control: "CRF",
     quality_key: "crf",
+    limit_key: None,
     preset: Some("veryfast"),
 };
 
@@ -142,6 +172,13 @@ mod tests {
         assert_eq!((order.len(), order[9]), (10, "obs_x264"));
         assert_eq!(ids("Intel(R) Arc(TM) A770 Graphics", None)[0], "obs_qsv11_av1");
         assert_eq!(ids("NVIDIA GeForce RTX 4080 SUPER", None)[0], "obs_nvenc_av1_tex");
+    }
+
+    #[test]
+    fn the_limit_follows_the_picture() {
+        assert_eq!(max_kbps(1920, 1080, 60.0), 100_000);
+        assert_eq!(max_kbps(1280, 720, 30.0), 22_222);
+        assert_eq!(max_kbps(3840, 2160, 120.0), 160_000);
     }
 
     #[test]

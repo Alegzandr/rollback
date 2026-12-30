@@ -22,7 +22,27 @@ Windows executable that records the screen through OBS's library. It is being bu
 - Rollback tries AV1, then HEVC, then H.264, on the GPU that drives the screen, then on another one, and keeps the first encoder that really gives a picture. The CPU is the last resort, at 75 frames per second at most.
 - Clips are in 1080p at 60 frames per second unless the settings ask for something else. They are never larger than the desktop nor faster than the screen, and always keep the shape of the desktop: 3440 x 1440 gives 2580 x 1080.
 - When the encoder refuses more than 5% of the frames for 20 seconds, the frame rate goes down one step and the buffer starts again. The log says so.
-- The quality setting is the same for every codec, as in OBS. It is not tuned from measurements yet.
+
+### Quality and weight
+
+Clips keep a constant quality: a calm scene weighs little, a busy one more. The value is the lightest that keeps at least 98 out of 100 on average, on VMAF, Netflix's measure of what the eye sees. Three seconds of three recordings of real games, in 1080p at 60 frames per second, encoded by the CPU at a constant value and with one key frame per second:
+
+| Setting | Marvel Rivals, fight 1 | Marvel Rivals, fight 2 | Overwatch 2 |
+|---|---|---|---|
+| AV1 20, before | 217 Mbit/s, 99.0 | 173 Mbit/s, 99.1 | 55 Mbit/s, 100 |
+| **AV1 28** | 152 Mbit/s, 98.3 | 122 Mbit/s, 98.6 | 34 Mbit/s, 99.9 |
+| AV1 35 | 99 Mbit/s, 95.3 | 80 Mbit/s, 96.4 | 20 Mbit/s, 98.3 |
+| HEVC 20, before | 214 Mbit/s, 99.0 | 172 Mbit/s, 99.1 | 55 Mbit/s, 100 |
+| **HEVC 25** | 140 Mbit/s, 98.3 | 114 Mbit/s, 98.5 | 31 Mbit/s, 100 |
+| HEVC 29 | 92 Mbit/s, 95.8 | 75 Mbit/s, 96.4 | 19 Mbit/s, 98.9 |
+| H.264 20, before | 198 Mbit/s, 99.1 | 159 Mbit/s, 99.1 | 56 Mbit/s, 100 |
+| **H.264 25** | 134 Mbit/s, 98.5 | 108 Mbit/s, 98.6 | 34 Mbit/s, 99.9 |
+| H.264 29 | 88 Mbit/s, 95.8 | 72 Mbit/s, 96.5 | 21 Mbit/s, 98.0 |
+
+- Clips weigh 30 to 43% less than with the value of before, for a point of quality at most. Below, quality falls faster than weight.
+- One key frame per second, which lets the user cut anywhere, costs 1% at most against one every three seconds.
+- On NVIDIA cards, the encoder aims at this quality, moves bits to where the eye looks, and never goes over 100 Mbit/s in 1080p at 60 frames per second. AMD and Intel cards use the constant value as it is.
+- Not measured: the encoders of graphics cards. The value sets how much detail is lost in any encoder, so the quality should be close, but the weight depends on the card.
 
 ### HDR
 

@@ -294,6 +294,13 @@ fn a_moment_replaces_the_recording() {
     assert_eq!(fs::read(&path).unwrap(), kept);
 }
 
+/// A sum of the encoded pictures of a file.
+fn pictures(path: &Path) -> Vec<u8> {
+    let args =
+        ["-i", path.to_str().unwrap(), "-map", "0:v:0", "-c", "copy", "-bsf:v", "h264_mp4toannexb", "-f", "md5", "-"];
+    crate::testing::ffmpeg().read(&args).unwrap()
+}
+
 #[test]
 fn a_clip_is_exported_for_every_site() {
     let desktop = Desktop::new("export");
@@ -318,6 +325,9 @@ fn a_clip_is_exported_for_every_site() {
         assert_eq!((media.width, media.height), size, "{destination}");
         assert_eq!((media.audio_tracks, media.codec.as_str()), (1, "h264"), "{destination}");
         assert!((media.duration - 3.0).abs() < 0.15, "{destination}: {}", media.duration);
+        // Encoded again only where the site asks for less than the clip.
+        let copied = ["discord", "youtube"].contains(&destination);
+        assert_eq!(pictures(&file) == pictures(&path), copied, "{destination}");
     }
     // The clip is as it was, and the exports are not clips.
     assert_eq!(fs::read(&path).unwrap(), recording);
