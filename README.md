@@ -7,7 +7,7 @@
 
 ## Install
 
-Windows 11, 64-bit. Download `Rollback-Setup.exe` from the [latest release](https://github.com/Alegzandr/rollback/releases/latest), or run this in PowerShell:
+Windows 10 or 11, 64-bit. Download `Rollback-Setup.exe` from the [latest release](https://github.com/Alegzandr/rollback/releases/latest), or run this in PowerShell:
 
 ```
 irm https://github.com/Alegzandr/rollback/releases/latest/download/install.ps1 | iex
@@ -18,6 +18,7 @@ irm https://github.com/Alegzandr/rollback/releases/latest/download/install.ps1 |
 - Records the screen all the time with OBS's library, in memory only, and writes a clip when you press the key.
 - Picks the best encoder of your graphics card: AV1, then HEVC, then H.264.
 - Cuts a clip down to the right moment without encoding it again.
+- Exports a file ready for Discord, YouTube, TikTok or X, with your voice in it.
 - Keeps clips under a maximum space, through the recycle bin, and never removes a favorite.
 - Closing the window ends the whole interface. Only the engine stays, with its icon next to the clock.
 

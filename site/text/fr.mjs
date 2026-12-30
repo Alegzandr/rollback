@@ -6,7 +6,7 @@ export default {
   language: { title: 'Langue', close: 'Fermer' },
   title: 'Rollback, les clips de tes parties en une touche',
   description:
-    'Rollback garde en mémoire les 5 dernières minutes de ton écran. Appuie sur F8, elles deviennent un clip. Gratuit et open source, pour Windows 11.',
+    'Rollback garde en mémoire les 5 dernières minutes de ton écran. Appuie sur F8, elles deviennent un clip. Gratuit et open source, pour Windows 10 et 11.',
   skip: 'Aller au contenu',
   nav: { docs: 'Documentation', source: 'Code source', download: 'Télécharger', home: 'Rollback, accueil' },
 
@@ -14,7 +14,7 @@ export default {
     title: ['Ton meilleur move', 'est déjà filmé.'],
     text: 'Rollback garde en mémoire les 5 dernières minutes de ta partie. Appuie sur F8 et elles deviennent un clip.',
     button: 'Télécharger pour Windows',
-    small: 'Windows 11, gratuit et open source',
+    small: 'Windows 10 et 11, gratuit et open source',
     video: 'Rollback en action : une partie se joue, F8 est pressée, le clip arrive dans la galerie, puis seul le bon moment est gardé.',
     pause: 'Pause',
     play: 'Lecture',
@@ -42,7 +42,7 @@ export default {
     points: [
       ['30 secondes déjà prêtes', 'Pour 15 secondes, 1 minute ou tout le clip, il suffit d’un clic.'],
       ['Aucune perte de qualité', 'La vidéo est coupée, jamais réencodée. Tu gardes l’image d’origine, sans attendre d’export.'],
-      ['TikTok, YouTube et les autres', 'Un bouton ouvre ton clip dans SelfCut, un éditeur gratuit dans ton navigateur, pour le recadrer ou le monter.'],
+      ['Discord, TikTok, YouTube, X', 'Un clic prépare un fichier prêt à poster, avec ta voix dedans. Pour aller plus loin, un autre ouvre ton clip dans SelfCut, un éditeur gratuit dans ton navigateur.'],
     ],
   },
 
@@ -87,7 +87,7 @@ export default {
   get: {
     title: 'Installe-le avant|ta prochaine partie.',
     button: 'Télécharger Rollback',
-    small: 'Windows 11, 64 bits',
+    small: 'Windows 10 ou 11, 64 bits',
     or: 'Ou dans PowerShell',
     copy: 'Copier',
     copied: 'Copié',
@@ -109,7 +109,7 @@ export default {
     contents: 'Sommaire',
     sections: [
       ['install', 'Installer', `
-<p>Il te faut Windows 11 en 64 bits. <a href="{download}">Télécharge l’installeur</a> et ouvre-le, ou colle cette commande dans PowerShell :</p>
+<p>Il te faut Windows 10 (version 2004 ou plus récente) ou Windows 11, en 64 bits. <a href="{download}">Télécharge l’installeur</a> et ouvre-le, ou colle cette commande dans PowerShell :</p>
 {command}
 <p>Rollback démarre aussitôt et ajoute son icône près de l’horloge. Il se lancera ensuite avec Windows, sans ouvrir de fenêtre.</p>
 <h3 id="warning">Si Windows affiche un avertissement</h3>
@@ -142,8 +142,10 @@ export default {
 <tr><td><kbd>F</kbd></td><td>Mettre en favori</td></tr>
 <tr><td><kbd>Échap</kbd></td><td>Revenir à la galerie</td></tr>
 </tbody></table>
-<h3>Pour TikTok, YouTube et les autres</h3>
-<p>Une fois le moment gardé, « Pour TikTok, YouTube… » l’ouvre dans <a href="https://selfcut.alegzandr.com">SelfCut</a>, un éditeur qui tourne dans ton navigateur. Le clip passe directement de Rollback à la page, sans quitter ton PC. Accepte l’accès si ton navigateur le demande.</p>
+<h3>Pour Discord, TikTok, YouTube et X</h3>
+<p>Une fois le moment gardé, « Exporter pour les réseaux » prépare un fichier prêt à poster : moins de 20 Mo pour Discord, vertical pour TikTok, Reels et Shorts. Le jeu et ton micro sont mixés, donc tout le monde entend les deux. Le fichier va dans le dossier <code>Exports</code>, à côté de tes clips, et ton clip ne change pas.</p>
+<h3>Pour le monter</h3>
+<p>« Monter dans SelfCut » ouvre ton clip dans <a href="https://selfcut.alegzandr.com">SelfCut</a>, un éditeur qui tourne dans ton navigateur. Le clip passe directement de Rollback à la page, sans quitter ton PC. Accepte l’accès si ton navigateur le demande.</p>
 <h3>Si tu joues en 4/3</h3>
 <p>Un jeu en 4/3 étiré l’est aussi dans le clip, comme sur ton écran. Si c’est ton bureau qui est moins large que le 16/9, Rollback étire l’image à la lecture et un bouton de l’éditeur rend le format d’origine.</p>`],
       ['gallery', 'Retrouver un clip', `

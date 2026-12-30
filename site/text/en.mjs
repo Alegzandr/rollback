@@ -6,7 +6,7 @@ export default {
   language: { title: 'Language', close: 'Close' },
   title: 'Rollback, clips of your games in one key',
   description:
-    'Rollback keeps the last 5 minutes of your screen in memory. Press F8 and they become a clip. Free and open source, for Windows 11.',
+    'Rollback keeps the last 5 minutes of your screen in memory. Press F8 and they become a clip. Free and open source, for Windows 10 and 11.',
   skip: 'Skip to content',
   nav: { docs: 'Documentation', source: 'Source code', download: 'Download', home: 'Rollback, home' },
 
@@ -14,7 +14,7 @@ export default {
     title: ['Did you see that?', 'Rollback did.'],
     text: 'It keeps the last 5 minutes of your game in memory. Press F8 and they become a clip.',
     button: 'Download for Windows',
-    small: 'Windows 11, free and open source',
+    small: 'Windows 10 and 11, free and open source',
     video: 'Rollback at work: a game is played, F8 is pressed, the clip lands in the gallery, then only the good moment is kept.',
     pause: 'Pause',
     play: 'Play',
@@ -42,7 +42,7 @@ export default {
     points: [
       ['The last 30 seconds are ready', '15 seconds, 1 minute or the whole clip are one click away.'],
       ['No loss of quality', 'The video is cut, never encoded again. You keep the picture of your game, without waiting for an export.'],
-      ['TikTok, YouTube and the others', 'One button opens your clip in SelfCut, a free editor in your browser, to turn it vertical or edit it.'],
+      ['Discord, TikTok, YouTube, X', 'One click makes a file ready to post, with your voice in it. To go further, another one opens your clip in SelfCut, a free editor in your browser.'],
     ],
   },
 
@@ -87,7 +87,7 @@ export default {
   get: {
     title: 'Install it before|your next game.',
     button: 'Download Rollback',
-    small: 'Windows 11, 64-bit',
+    small: 'Windows 10 or 11, 64-bit',
     or: 'Or in PowerShell',
     copy: 'Copy',
     copied: 'Copied',
@@ -109,7 +109,7 @@ export default {
     contents: 'Contents',
     sections: [
       ['install', 'Install', `
-<p>You need Windows 11, 64-bit. <a href="{download}">Download the installer</a> and open it, or paste this command in PowerShell:</p>
+<p>You need Windows 10 (version 2004 or later) or Windows 11, 64-bit. <a href="{download}">Download the installer</a> and open it, or paste this command in PowerShell:</p>
 {command}
 <p>Rollback starts right away and adds its icon next to the clock. From then on it starts with Windows, without opening a window.</p>
 <h3 id="warning">If Windows shows a warning</h3>
@@ -142,8 +142,10 @@ export default {
 <tr><td><kbd>F</kbd></td><td>Add to favorites</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>Back to the gallery</td></tr>
 </tbody></table>
-<h3>For TikTok, YouTube and the others</h3>
-<p>Once the moment is kept, “For TikTok, YouTube…” opens it in <a href="https://selfcut.alegzandr.com">SelfCut</a>, an editor that runs in your browser. The clip goes straight from Rollback to the page, without leaving your PC. Allow the access if your browser asks.</p>
+<h3>For Discord, TikTok, YouTube and X</h3>
+<p>Once the moment is kept, “Export for socials” makes a file ready to post: under 20 MB for Discord, vertical for TikTok, Reels and Shorts. The game and your microphone are mixed, so everyone hears both. The file goes in the <code>Exports</code> folder, next to your clips, and your clip does not change.</p>
+<h3>To edit it</h3>
+<p>“Edit in SelfCut” opens your clip in <a href="https://selfcut.alegzandr.com">SelfCut</a>, an editor that runs in your browser. The clip goes straight from Rollback to the page, without leaving your PC. Allow the access if your browser asks.</p>
 <h3>If you play in 4:3</h3>
 <p>A stretched 4:3 game is stretched in the clip too, as on your screen. If your desktop itself is narrower than 16:9, Rollback stretches the picture when it plays, and a button in the editor brings the original shape back.</p>`],
       ['gallery', 'Find a clip', `
