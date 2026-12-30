@@ -7,7 +7,7 @@
 #![windows_subsystem = "windows"]
 
 #[cfg(not(windows))]
-compile_error!("Rollback only targets Windows 11 (x86_64-pc-windows-msvc).");
+compile_error!("Rollback only targets Windows 10 and 11 (x86_64-pc-windows-msvc).");
 
 #[cfg(windows)]
 mod args;

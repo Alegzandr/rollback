@@ -23,8 +23,9 @@ function Install-Rollback {
     }
     # The first one is only set in a 32-bit PowerShell.
     $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
-    if ([Environment]::OSVersion.Version.Build -lt 22000 -or $arch -ne 'AMD64') {
-        throw 'Rollback needs Windows 11 on an x64 processor'
+    # 19041 is version 2004, the first one that can leave a program out of a sound capture.
+    if ([Environment]::OSVersion.Version.Build -lt 19041 -or $arch -ne 'AMD64') {
+        throw 'Rollback needs Windows 11, or Windows 10 version 2004 or later, on an x64 processor'
     }
 
     # Windows PowerShell 5.1 does not always enable TLS 1.2 by default.

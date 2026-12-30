@@ -201,7 +201,7 @@ jobs:
             gh release delete "$tag" --yes
           fi
           cat > notes.md <<NOTES
-          Install on Windows 11, in PowerShell:
+          Install on Windows 10 or 11, in PowerShell:
 
           \`\`\`
           irm https://github.com/$GH_REPO/releases/latest/download/install.ps1 | iex
