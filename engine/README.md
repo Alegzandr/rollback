@@ -79,6 +79,7 @@ Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Fl
 
 - Game capture loads OBS's signed hook in the game. When the game does not load it at the first try, or gives no picture after 10 seconds, Rollback removes it and never tries that game again until it restarts. OBS alone would try every few seconds. Programs listed in `no-game-capture.txt` are never entered: add a line there to exclude one. The website publishes that file from `main`, and installed copies read it when they start, then every 6 hours. What they read only adds to the list they were built with.
 - A fullscreen program can ask Windows to hide it from captures, and Valorant sometimes does. The screen then shows what is behind it. Rollback does not work around it: it says so in the log, and plays the failure sound when a clip is saved.
+- While the game capture works, the screen capture rests: OBS would ask Windows for the screen every 3 seconds, for nothing.
 - Vulkan games in exclusive fullscreen are not covered: OBS's Vulkan hook has to be registered in Windows, where every Vulkan game would load it.
 
 ## Run
@@ -91,6 +92,8 @@ Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Fl
 Clips go to `Videos\Rollback`, or to the folder of the settings. If that one cannot be used, the default folder takes over. The rest is in `%LOCALAPPDATA%\Rollback`: `config.toml` for the settings, applied as soon as the file is saved, and `logs`, with `engine.log` and `obs.log`.
 
 ## Measure
+
+`.github/perf.py` measures the engine alone: processor, memory and lost frames. CI runs it, and `RESULTS.md` holds the figures.
 
 `measure.ps1` compares a game's frames per second and latency with and without Rollback, three runs each, through [PresentMon](https://github.com/GameTechDev/PresentMon/releases). It also gives Rollback's own CPU and memory. The results go to `RESULTS.md` at the root of the repository.
 

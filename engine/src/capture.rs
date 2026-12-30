@@ -27,7 +27,10 @@ use libobs_wrapper::{
         output::{ObsOutputComposition, ObsOutputRef, ObsOutputTrait},
         video::{ObsVideoInfo, ObsVideoInfoBuilder},
     },
-    enums::{ObsBoundsType, ObsColorspace, ObsSamplesPerSecond, ObsSpeakerLayout, ObsVideoFormat, ObsVideoRange},
+    enums::{
+        ObsBoundsType, ObsColorspace, ObsSamplesPerSecond, ObsScaleType, ObsSpeakerLayout, ObsVideoFormat,
+        ObsVideoRange,
+    },
     logger::FileLogger,
     run_with_obs,
     runtime::ObsRuntime,
@@ -389,6 +392,8 @@ pub struct Started {
 pub struct Recorder {
     // Order matters: what is shown is dropped before the scene, then the context.
     game: Option<GameLayer>,
+    /// False while a game capture replaces the screen.
+    monitor_shown: bool,
     monitor: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
     scene: ObsSceneRef,
     output: ObsOutputRef,
@@ -455,6 +460,7 @@ impl Recorder {
         let detector = Detector::default();
         Ok(Self {
             game: None,
+            monitor_shown: true,
             monitor,
             scene,
             output,
@@ -531,6 +537,22 @@ impl Recorder {
                 }
             }
             _ => {}
+        }
+        self.rest_monitor()
+    }
+
+    /// While a game in exclusive fullscreen hides the screen, OBS asks for it again every 3 seconds,
+    /// on the thread that makes the pictures. Out of sight, it stops, until the game capture ends or
+    /// loses its picture.
+    fn rest_monitor(&mut self) -> Result<()> {
+        let shown = match &self.game {
+            Some(game) if game.settled => source_width(game.item.inner_source())? == 0,
+            _ => true,
+        };
+        if shown != self.monitor_shown {
+            log::debug!("Screen capture {}", if shown { "back" } else { "at rest" });
+            self.monitor.set_visible(shown)?;
+            self.monitor_shown = shown;
         }
         Ok(())
     }
@@ -632,8 +654,13 @@ impl Recorder {
         // white stays white, and what is brighter is compressed.
         let white = self.screen.hdr.map_or(system::DEFAULT_SDR_WHITE_NITS, |hdr| hdr.sdr_white_nits) as f32;
         run_with_obs!(self.context.runtime(), (), move || {
-            // SAFETY: called on the OBS thread, once the video is set. These are plain numbers.
-            unsafe { sys::obs_set_video_levels(white, HDR_PEAK_NITS) }
+            // SAFETY: called on the OBS thread, once the video is set. These are plain numbers, and
+            // a plain function that takes no parameter.
+            unsafe {
+                sys::obs_set_video_levels(white, HDR_PEAK_NITS);
+                // OBS starts a new thread for the pictures along with the video.
+                sys::obs_queue_task(sys::obs_task_type_OBS_TASK_GRAPHICS, Some(hurry), ptr::null_mut(), false);
+            }
         })?;
         Ok(())
     }
@@ -942,6 +969,9 @@ fn video_info(screen: &Screen, format: Format, hdr: bool) -> ObsVideoInfo {
         .output_format(pixels)
         .colorspace(colors)
         .range(ObsVideoRange::Partial)
+        // OBS Studio's own choice. Lanczos, the default here, reads the screen 25 times per pixel
+        // instead of 9, on a GPU that the game needs.
+        .scale_type(ObsScaleType::Bicubic)
         .build()
 }
 
@@ -973,6 +1003,12 @@ unsafe extern "C" fn see_packet(
     lock(&GAUGE).add(packet.dts_usec, packet.size as u64, key_frame);
 }
 
+/// Called by OBS on the thread that makes the pictures. It needs the processor for a moment, but on
+/// time, even when a game keeps every core busy. The encoders keep their ordinary priority.
+unsafe extern "C" fn hurry(_: *mut c_void) {
+    system::hurry_this_thread();
+}
+
 /// Called by OBS on its video thread, with frames in the NV12 output format.
 unsafe extern "C" fn see_frame(_: *mut c_void, frame: *mut sys::video_data) {
     // SAFETY: OBS passes a valid frame, whose first plane is the brightness, in rows of
@@ -989,7 +1025,6 @@ unsafe extern "C" fn see_frame(_: *mut c_void, frame: *mut sys::video_data) {
     lock(&WATCHER).see(luma, stride, width, height);
 }
 
-/// Zero while a source has nothing to show.
 /// Changes some settings of a source, and keeps the others.
 fn update_source(
     source: &impl ObsSourceTrait,
@@ -1009,6 +1044,7 @@ fn update_source(
     Ok(())
 }
 
+/// Zero while a source has nothing to show.
 fn source_width(source: &impl ObsSourceTrait) -> Result<u32> {
     let (runtime, pointer) = (source.runtime().clone(), source.__native_handle());
     // SAFETY: called on the OBS thread, with a source kept alive by its handle.

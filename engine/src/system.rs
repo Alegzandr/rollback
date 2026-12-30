@@ -1,6 +1,7 @@
 //! What the engine asks of Windows, outside OBS.
 
 use std::{
+    cell::RefCell,
     ffi::c_void,
     path::{Path, PathBuf},
     time::Duration,
@@ -16,7 +17,7 @@ use windows::{
             GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
         },
         Foundation::{
-            CloseHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, GetLastError, HANDLE, RECT,
+            CloseHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, GetLastError, HANDLE, HWND, RECT,
         },
         Globalization::GetUserDefaultUILanguage,
         Graphics::{
@@ -41,11 +42,11 @@ use windows::{
             },
             SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX},
             Threading::{
-                CreateMutexW, GetCurrentProcess, OpenEventW, OpenProcess, PROCESS_NAME_WIN32,
+                CreateMutexW, GetCurrentProcess, GetCurrentThread, OpenEventW, OpenProcess, PROCESS_NAME_WIN32,
                 PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
                 PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
                 PROCESS_QUERY_LIMITED_INFORMATION, ProcessPowerThrottling, QueryFullProcessImageNameW,
-                SYNCHRONIZATION_SYNCHRONIZE, SetProcessInformation,
+                SYNCHRONIZATION_SYNCHRONIZE, SetProcessInformation, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
             },
         },
         UI::{
@@ -152,11 +153,7 @@ pub fn primary_screen() -> Result<Screen> {
         .context("could not read the primary screen's display mode")?;
 
     let device = wide_to_string(&info.szDevice);
-    let (adapter_index, adapter_name, is_hdr) = adapter_for(&device)?.unwrap_or_else(|| {
-        log::warn!("No GPU reports {device}, using the first one");
-        (0, "unknown GPU".into(), false)
-    });
-    let hdr = is_hdr.then(|| Hdr { sdr_white_nits: sdr_white_nits(&device).unwrap_or(DEFAULT_SDR_WHITE_NITS) });
+    let (adapter_index, adapter_name, hdr) = adapter_and_hdr(&device)?;
     Ok(Screen {
         device,
         width: mode.dmPelsWidth,
@@ -182,12 +179,60 @@ fn display_mode(name: &[u16], which: ENUM_DISPLAY_SETTINGS_MODE) -> Option<DEVMO
     (found && mode.dmPelsWidth > 0 && mode.dmPelsHeight > 0).then_some(mode)
 }
 
+/// What DXGI said of a screen.
+struct KnownScreen {
+    factory: IDXGIFactory1,
+    device: String,
+    adapter_index: u32,
+    adapter_name: String,
+    hdr: Option<Hdr>,
+}
+
+thread_local! {
+    static KNOWN_SCREEN: RefCell<Option<KnownScreen>> = const { RefCell::new(None) };
+    /// The window in front, its process and the path of its program.
+    static KNOWN_APP: RefCell<Option<(isize, u32, String)>> = const { RefCell::new(None) };
+}
+
+/// The GPU that drives a screen, by index and name, and its HDR. Asking the drivers again every
+/// second, in the middle of a game, would be a waste: Windows tells when the answer may change.
+fn adapter_and_hdr(device: &str) -> Result<(u32, String, Option<Hdr>)> {
+    KNOWN_SCREEN.with_borrow_mut(|known| {
+        // SAFETY: the factory is kept alive by its reference.
+        let still =
+            known.take().filter(|known| known.device == device && unsafe { known.factory.IsCurrent() }.as_bool());
+        let mut screen = match still {
+            Some(screen) => screen,
+            None => {
+                // SAFETY: no pointer involved.
+                let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.context("DXGI unavailable")?;
+                let Some((adapter_index, adapter_name, is_hdr)) = adapter_for(&factory, device)? else {
+                    log::warn!("No GPU reports {device}, using the first one");
+                    return Ok((0, "unknown GPU".into(), None));
+                };
+                let hdr = is_hdr.then(|| read_hdr(device));
+                KnownScreen { factory, device: device.into(), adapter_index, adapter_name, hdr }
+            }
+        };
+        // Set by the user on the desktop, not within a game. Windows does not tell when it changes.
+        if screen.hdr.is_some() && !something_covers_screen() {
+            screen.hdr = Some(read_hdr(device));
+        }
+        let answer = (screen.adapter_index, screen.adapter_name.clone(), screen.hdr);
+        *known = Some(screen);
+        Ok(answer)
+    })
+}
+
+fn read_hdr(device: &str) -> Hdr {
+    Hdr { sdr_white_nits: sdr_white_nits(device).unwrap_or(DEFAULT_SDR_WHITE_NITS) }
+}
+
 /// With two GPUs, DXGI duplication only works on the one driving the screen.
 /// Also tells whether Windows shows the screen in HDR.
-fn adapter_for(device: &str) -> Result<Option<(u32, String, bool)>> {
+fn adapter_for(factory: &IDXGIFactory1, device: &str) -> Result<Option<(u32, String, bool)>> {
     // SAFETY: COM interfaces are reference-counted by the windows crate, no raw pointer is kept.
     unsafe {
-        let factory: IDXGIFactory1 = CreateDXGIFactory1().context("DXGI unavailable")?;
         for index in 0.. {
             let Ok(adapter) = factory.EnumAdapters1(index) else { break };
             for output_index in 0.. {
@@ -262,14 +307,14 @@ pub fn notification_state() -> &'static str {
 
 /// The program in front. Only asks Windows for names: the program's memory is never opened.
 pub fn foreground_app() -> Option<App> {
-    let (mut title, mut class, mut path) = ([0u16; 512], [0u16; 256], [0u16; 1024]);
+    let (mut title, mut class) = ([0u16; 512], [0u16; 256]);
     let mut rect = RECT::default();
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let mut process_id = 0;
     let covers_screen;
     let mut affinity = 0;
-    // SAFETY: every buffer is local and passed with its length, and the process handle is
-    // closed exactly once.
+    let path;
+    // SAFETY: every buffer is local and passed with its length.
     unsafe {
         let window = GetForegroundWindow();
         let monitor = MonitorFromPoint(Default::default(), MONITOR_DEFAULTTOPRIMARY);
@@ -290,14 +335,8 @@ pub fn foreground_app() -> Option<App> {
         let _ = GetWindowDisplayAffinity(window, &mut affinity);
         GetWindowTextW(window, &mut title);
         GetClassNameW(window, &mut class);
-
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
-        let mut length = path.len() as u32;
-        let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
-        let _ = CloseHandle(process);
-        named.ok()?;
+        path = program_of(window, process_id)?;
     }
-    let path = wide_to_string(&path);
     Some(App {
         process_id,
         title: wide_to_string(&title),
@@ -305,6 +344,30 @@ pub fn foreground_app() -> Option<App> {
         executable: path.rsplit('\\').next().unwrap_or(&path).to_owned(),
         covers_screen,
         hidden: affinity != WDA_NONE.0,
+    })
+}
+
+/// The path of the program behind the window in front. Asked once per window, as this runs ten times
+/// per second.
+fn program_of(window: HWND, process_id: u32) -> Option<String> {
+    KNOWN_APP.with_borrow_mut(|known| {
+        if let Some((known_window, known_id, path)) = known
+            && (*known_window, *known_id) == (window.0 as isize, process_id)
+        {
+            return Some(path.clone());
+        }
+        let mut path = [0u16; 1024];
+        let mut length = path.len() as u32;
+        // SAFETY: the buffer is local and passed with its length, and the handle is closed once.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
+            let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
+            let _ = CloseHandle(process);
+            named.ok()?;
+        }
+        let path = wide_to_string(&path);
+        *known = Some((window.0 as isize, process_id, path.clone()));
+        Some(path)
     })
 }
 
@@ -503,6 +566,14 @@ pub fn stay_fast_in_background() {
         stop_throttling(speed | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION).or_else(|_| stop_throttling(speed));
     if let Err(error) = result {
         log::warn!("Windows may slow the capture down: {error}");
+    }
+}
+
+/// Lets this thread run before the ordinary ones, a game's included. Only for short work.
+pub fn hurry_this_thread() {
+    // SAFETY: the handle names the current thread and needs no closing.
+    if let Err(error) = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) } {
+        log::warn!("Pictures may come late on a busy PC: {error}");
     }
 }
 
