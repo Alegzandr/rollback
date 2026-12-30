@@ -195,15 +195,17 @@ mod tests {
     #[test]
     fn ffmpeg_knows_the_settings_of_every_graphics_card() {
         let ffmpeg = crate::testing::ffmpeg();
+        // The FFmpeg of a Linux distribution has fewer encoders than the one that is shipped.
+        let known = String::from_utf8(ffmpeg.read(&["-encoders"]).unwrap()).unwrap();
         for encoder in &GPU {
+            if !cfg!(windows) && !known.contains(encoder.arguments()[1]) {
+                continue;
+            }
             let Err(error) = ffmpeg.read(&encoder.trial()) else { continue };
             let error = format!("{error:#}");
-            // The FFmpeg of a Linux distribution has fewer encoders than the one that is shipped.
-            if cfg!(windows) || !error.contains("Unknown encoder") {
-                let refused =
-                    ["Unknown encoder", "Unrecognized option", "Undefined constant", "Error setting", "Error parsing"];
-                assert!(!refused.iter().any(|reason| error.contains(reason)), "{}: {error}", encoder.name);
-            }
+            let refused =
+                ["Unknown encoder", "Unrecognized option", "Undefined constant", "Error setting", "Error parsing"];
+            assert!(!refused.iter().any(|reason| error.contains(reason)), "{}: {error}", encoder.name);
         }
     }
 }
