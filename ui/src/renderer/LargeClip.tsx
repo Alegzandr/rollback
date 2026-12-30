@@ -1,5 +1,6 @@
 import type { Clip } from '../shared/types.ts';
 import { clock, exact, size } from './format.ts';
+import { Export } from './Export.tsx';
 import { Icon } from './Icon.tsx';
 import { openClip } from './open.ts';
 import { Selfcut } from './Selfcut.tsx';
@@ -39,7 +40,12 @@ export function LargeClip({ clip, width }: { clip: Clip; width?: number }) {
         </button>
       </div>
       {/* No room in the reel: opening the clip offers it. */}
-      {clip.adjusted && width === undefined && <Selfcut id={clip.id} disabled={clip.missing} />}
+      {clip.adjusted && width === undefined && (
+        <div className="outcomes">
+          <Export id={clip.id} disabled={clip.missing} />
+          <Selfcut id={clip.id} disabled={clip.missing} />
+        </div>
+      )}
     </div>
   );
 }

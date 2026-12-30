@@ -100,6 +100,10 @@ function run(): void {
     const file = await engine.ask<string>('clip.path', { id });
     if (file) shell.showItemInFolder(file);
   });
+  ipcMain.on('show-export', async () => {
+    const file = await engine.ask<string | null>('export.path');
+    if (file) shell.showItemInFolder(file);
+  });
   ipcMain.handle('open-in-selfcut', async (_, id: number) => {
     const file = await engine.ask<string>('clip.path', { id });
     // One at a time: the last one asked for is the one that matters.

@@ -254,6 +254,14 @@ async function scenario(engine) {
   budget('Keeping a moment', Date.now() - asked, 'ms', 2000);
   assert.ok(statSync(recording).size < whole / 2, 'The recording was not replaced');
 
+  // Ready to post, next to the clips, with a single sound.
+  await page.getByRole('button', { name: 'Export for socials' }).first().click();
+  await page.getByRole('button', { name: /^Discord/ }).click();
+  await page.getByText('Ready for Discord').waitFor({ timeout: 120_000 });
+  const exported = readdirSync(path.join(clips, 'Exports'));
+  assert.equal(exported.length, 1);
+  assert.ok(exported[0].endsWith('_discord.mp4') && statSync(path.join(clips, 'Exports', exported[0])).size < 20_000_000);
+
   // The clip that was just saved is there without asking.
   const fresh = path.join(clips, `${stamp(Date.now())}_osu!.mp4`);
   linkSync(path.join(folder, 'short.mp4'), fresh);

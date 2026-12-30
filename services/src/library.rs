@@ -16,7 +16,7 @@ use crate::{
     cleanup::choose,
     core::{Core, PART, Refusal, lock, prepare_folder},
     db::{Clip, NewClip},
-    moving,
+    exports, moving,
     probe::probe,
 };
 
@@ -174,7 +174,7 @@ fn read_name(name: &str) -> Option<(String, i64)> {
 fn remove_parts(core: &Core) {
     let mut folders = vec![core.folder(), core.default_folder.clone()];
     folders.extend(core.db().files().unwrap_or_default().into_iter().map(|file| file.folder));
-    let folders: HashSet<_> = folders.into_iter().collect();
+    let folders: HashSet<_> = folders.into_iter().flat_map(|folder| [folder.join(exports::FOLDER), folder]).collect();
     for entry in folders.iter().filter_map(|folder| fs::read_dir(folder).ok()).flatten().flatten() {
         if entry.file_name().to_string_lossy().starts_with(PART) {
             let _ = fs::remove_file(entry.path());

@@ -82,6 +82,15 @@ const shapes = {
       <rect x="5" y="3" width="5" height="18" rx="1" />
     </>
   ),
+  'share-2': (
+    <>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.59 13.51 6.83 3.98" />
+      <path d="m15.41 6.51-6.82 3.98" />
+    </>
+  ),
   'square-arrow-out-up-right': (
     <>
       <path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6" />

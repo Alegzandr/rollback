@@ -21,7 +21,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - **"Keep this moment"** (primary action, or Enter): cuts the recording without a new encoding, so the quality and the weight per second are those of the game, and it takes about a second. The moment becomes the clip, for good: it takes the place of the recording, which goes to the recycle bin. If Windows refuses, nothing changes. A power cut never loses both.
 - **What is shown is what is cut**: a copy can only begin at a key frame, one per second. The start only stops there, the timeline marks these points, and the first picture shown is the first one of the file, in every player. The end stops where it is put, with at most a few pictures more.
 - **Buttons**: no Share button. "Favorite", a star, protects the clip from cleanup, on or off. The same star is next to every clip of the gallery. In the re-cut screen, F does it too. "Open folder" shows the current clip in Windows Explorer, and is also in the gallery, in both views.
-- **"For TikTok, YouTube…"**: Rollback only cuts. Going vertical, or to the format of a site, is up to the user and belongs to a real editor. This button opens the browser on a new project of SelfCut with the clip on its timeline. It only shows once the clip was adjusted: right after "Keep this moment", then on that clip in the list and at the top of the re-cut screen. There, it waits while the selection differs from what is kept, since the file is what is sent. A clip that was adjusted can always be adjusted again. See "SelfCut".
+- **After the moment, two ways out**: "Export for socials" for a file ready to post, and "Edit in SelfCut" for a real editing job. Nobody should have to go through an editor just to send a clip to friends. Both only show once the clip was adjusted: right after "Keep this moment", then on that clip in the list and at the top of the re-cut screen. There, they wait while the selection differs from what is kept, since the file is what is sent. A clip that was adjusted can always be adjusted again. See "Export for socials" and "SelfCut".
 - **Clips narrower than 16:9** (4:3, 5:4, 16:10 desktops): the app always shows them stretched to 16:9, in playback, thumbnails and hover preview. Clips in 16:9 or wider are never stretched. The engine already records at the desktop resolution, so a game in 4:3 on a 16:9 desktop needs nothing here.
 - **Going back**: on these clips only, the re-cut screen has a "Stretch to 16:9" button, on by default. Turning it off shows the original format, which matters on native 16:10 screens such as many laptops. The choice is remembered for clips of the same size, so it is made only once. Nothing in the settings. Ignore differences under 2%, because sizes such as 1360 x 768 are 16:9 in practice.
 - **First launch**: the gallery opens straight away, with no welcome screen, no tutorial and no question. While it is empty, it says so, and which key saves a clip.
@@ -57,11 +57,29 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 | Start here | Début ici |
 | End here | Fin ici |
 | Stretch to 16:9 | Étirer en 16/9 |
-| For TikTok, YouTube… | Pour TikTok, YouTube… |
+| Export for socials | Exporter pour les réseaux |
+| Edit in SelfCut | Monter dans SelfCut |
+
+## Export for socials
+
+One click opens the list of sites, a second one starts. No setting: Rollback knows what each site accepts.
+
+| Site | File |
+|---|---|
+| Discord | Under 20 MB, the limit of a free account since August 2026. The picture gets smaller when the clip is long, 10 minutes at most |
+| YouTube | The size of the clip, up to 60 frames per second, at the bitrate YouTube recommends |
+| TikTok, Reels, Shorts | 1080 x 1920, the middle of the picture, 3 minutes at most |
+| X | 720p, 2 min 20 s at most |
+
+- H.264 in SDR, which plays everywhere, whatever the clip was recorded in.
+- The sound of the game and the microphone are mixed in one track. Discord, browsers and phones only play the first track of a file: without this, nobody hears the voice.
+- The clip itself never changes. The file goes in `Exports`, inside the folder of the clips. It belongs to the user: it is not in the gallery, does not count in the limit, and the cleanup never touches it.
+- One export at a time, by the graphics card when it can, at low priority. It goes on when the window closes, and can be cancelled.
+- Choosing another part of the picture, a title or music belongs to SelfCut.
 
 ## SelfCut
 
-[SelfCut](https://selfcut.alegzandr.com) is a video editor that runs in the browser, where nothing is uploaded. It replaces the exports for Discord, YouTube, X and TikTok that Rollback had before its first release.
+[SelfCut](https://selfcut.alegzandr.com) is a video editor that runs in the browser, where nothing is uploaded. It is for everything that is more than a file to post.
 
 - The file of the clip is sent as it is. It does not change.
 - Rollback opens `https://selfcut.alegzandr.com/app/#receive=PORT.TICKET` in the browser of the user. The page then asks `GET http://127.0.0.1:PORT/v1/clip` with `Authorization: Bearer TICKET`, and gets the bytes and the name of the file.
@@ -75,7 +93,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 
 - Closing or minimizing the window quits the application at once. Only the tray icon of the engine remains: a double click opens the interface, a right click offers Open and Close, plus Update only while an update is ready to apply.
 - When it is reopened, the user gets back the same view, the same clip, the same selection and the same position.
-- A moment being kept is finished anyway, because the engine cuts it.
+- A moment being kept, or an export, is finished anyway, because the engine does it.
 - Window visible but inactive, for example on a second screen during a game: playback paused, no animation, no rendering.
 - No launch of the interface at Windows startup. Only the engine starts, with its tray icon. "Start with Windows" in the settings is on after the first installation. It is the switch of the Windows task manager, so both always agree, and an update never turns it on again.
 
@@ -100,7 +118,7 @@ RAM: add up all the Electron processes.
 
 ## Who does what
 
-**The Rust engine does all the heavy work**: thumbnails, waveform, database reads, trimming, HDR to SDR conversion of the previews, cleanup.
+**The Rust engine does all the heavy work**: thumbnails, waveform, database reads, trimming, exports, HDR to SDR conversion, cleanup.
 
 **The interface displays and sends orders.** It never runs FFmpeg and never reads the database directly.
 
@@ -156,7 +174,7 @@ RAM: add up all the Electron processes.
 - On the same disk, rename the files. On another disk: copy under a temporary name, compare the copy with the original, update the library, and only then delete the original. This is the only case where Rollback deletes a file without the recycle bin, because a checked copy exists.
 - Never overwrite a file: if the name is taken, add a number.
 - After a stop, a crash, a power cut or an unplugged disk, every clip exists in full in at least one of the two folders. At the next start, remove incomplete copies and resume. "Stop" is final: moved clips stay in the new folder, the others stay in the old one.
-- Paused while a full-screen application is in front, so that a game never shares the disk with a move. A clip that is being played, cut or cleaned waits for its turn.
+- Paused while a full-screen application is in front, so that a game never shares the disk with a move. A clip that is being played, cut, exported or cleaned waits for its turn.
 - A clip counts only once in the limit during the move. If a file cannot be moved, leave it in place, go on with the others, and say so at the end.
 
 ### Clips on several disks

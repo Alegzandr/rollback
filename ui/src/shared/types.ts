@@ -30,6 +30,26 @@ export interface Moment {
   stretch: boolean;
 }
 
+/** Where an export is meant to be posted. */
+export const DESTINATIONS = ['discord', 'youtube', 'vertical', 'x'] as const;
+export type Destination = (typeof DESTINATIONS)[number];
+
+/** Seconds, as in services/src/exports.rs. */
+export const MAX_LENGTH: Partial<Record<Destination, number>> = { discord: 600, vertical: 180, x: 140 };
+
+/** The last export, one at a time. */
+export interface Export {
+  clipId: number;
+  destination: Destination;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  /** From 0 to 1. */
+  progress: number;
+  /** Bytes, once it is done. */
+  size: number;
+  /** Why it failed. */
+  code: string | null;
+}
+
 export interface Status {
   measured: boolean;
   neededBytes: number;
@@ -84,6 +104,8 @@ export interface Snapshot {
   /** The game that hid from the last clip. */
   hiddenGame: string | null;
   move: { clips: number; done: number; failed: number; over: boolean; stopped: boolean } | null;
+  /** `null` until the first one. */
+  export: Export | null;
   memory: Partial<Memory> | null;
 }
 
@@ -153,6 +175,9 @@ export interface Calls {
   'clip.favorite': [{ id: number; favorite: boolean }, null];
   /** Replaces the recording. Returns the size of the clip. */
   'moment.keep': [Moment, number];
+  /** Returns once it has started. */
+  'export.start': [{ clipId: number; destination: Destination; stretch: boolean }, null];
+  'export.cancel': [undefined, null];
   'settings.set': [SettingChange, null];
   'sound.devices': [undefined, SoundDevices];
   /** Whether the engine starts with Windows. */
@@ -167,6 +192,7 @@ export interface Calls {
 export interface Events {
   changed: null;
   status: Status;
+  export: Export;
   /** The pictures and the waves of this clip exist. */
   preview: number;
   /** The engine answers, or no longer does. */
@@ -187,6 +213,8 @@ export interface Bridge {
   remember(memory: Memory): void;
   /** Shows a clip in Windows Explorer. */
   showClip(id: number): void;
+  /** Shows the file of the last export there. */
+  showExport(): void;
   /** Opens the browser on a new project with this clip. `false` when it could not. */
   openInSelfcut(id: number): Promise<boolean>;
   /** Opens the folder of the clips. */

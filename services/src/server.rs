@@ -19,6 +19,7 @@ use tokio::{
 use crate::{
     core::{Core, Refusal},
     db::Clip,
+    exports,
     library::{self, Task},
     moments, moving,
     preview::{CURVE, STRIP_PICTURES, WAVES_PER_SECOND},
@@ -199,6 +200,17 @@ impl Server {
             }
 
             "moment.keep" => json!(moments::keep(core, &params(input)?)?),
+
+            // Returns at once: the event "export" tells the rest.
+            "export.start" => {
+                exports::start(core, params(input)?)?;
+                Value::Null
+            }
+            "export.cancel" => {
+                core.exports.cancel();
+                Value::Null
+            }
+            "export.path" => json!(core.exports.path()),
 
             "settings.set" => {
                 let change: Change = params(input)?;
