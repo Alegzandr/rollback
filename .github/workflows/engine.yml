@@ -74,6 +74,9 @@ jobs:
       - name: Cut a clip while it is written
         if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh cut
+      - name: Check that the engine itself stays light
+        if: ${{ !cancelled() }}
+        run: python -u ../.github/perf.py idle package/Rollback.exe
       # Last, as the other tests run without sound, which also happens on real PCs.
       - name: Record a game without Rollback's own sounds, and choose the devices
         if: ${{ !cancelled() }}

@@ -1,7 +1,8 @@
 """Measures what the engine costs, on Windows: processor per thread, memory and lost frames.
 
-Usage: perf.py idle|busy|long ROLLBACK.EXE [LABEL]
+Usage: perf.py idle|scaled|busy|long ROLLBACK.EXE [LABEL]
   idle  nothing else runs
+  scaled  the same, with clips smaller than the screen
   busy  other programs keep every core busy, as a heavy game does
   long  a buffer of 5 minutes for 17 minutes, with three clips saved
 """
@@ -19,6 +20,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ["LOCALAPPDATA"]) / "Rollback"
 LOG = DATA / "logs" / "engine.log"
+# In percent of a core. Measured at 0.1 on a GitHub machine.
+OWN_LOOP_MAX = 1.0
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel.OpenThread.restype = kernel.OpenProcess.restype = kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
 
@@ -143,11 +146,15 @@ def main():
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "moving-window.ps1")])
     time.sleep(5)
     try:
-        if scenario == "idle":
-            engine = Engine(program, "clip_seconds = 60\n")
-            report(label, *engine.measure(40))
+        if scenario in ("idle", "scaled"):
+            engine = Engine(program, "clip_seconds = 60\n" + ("resolution = 720\n" if scenario == "scaled" else ""))
+            total, parts = engine.measure(40)
+            report(label, total, parts)
             print(f"   memory {private_mb(engine.process._handle):.0f} MB, lost (late, refused, of): {engine.losses()}")
             engine.quit()
+            # Rollback's own loop, the only part that a GPU does not change.
+            if dict(parts).get("main", 0) > OWN_LOOP_MAX:
+                sys.exit("Rollback's own loop takes too much of the processor")
         elif scenario == "busy":
             load = Load()
             alone, _ = load.rate(15)

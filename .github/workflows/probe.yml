@@ -6,7 +6,7 @@ jobs:
   measure:
     strategy:
       fail-fast: false
-      matrix: { what: [compare, long] }
+      matrix: { what: [compare] }
     runs-on: windows-latest
     timeout-minutes: 50
     defaults: { run: { working-directory: engine, shell: bash } }
@@ -30,8 +30,8 @@ jobs:
           done
       - if: matrix.what == 'compare'
         run: |
-          for turn in 1 2; do for side in before after; do python ../.github/perf.py idle ../$side/Rollback.exe $side; done; done
-          for turn in 1 2 3; do for side in before after; do python ../.github/perf.py busy ../$side/Rollback.exe $side; done; done
+          for turn in 1 2 3; do for side in before after; do python ../.github/perf.py scaled ../$side/Rollback.exe $side; done; done
+          grep -iE "base resolution|output resolution|filter" "$LOCALAPPDATA/Rollback/logs/obs.log" | head -20
           grep -iE "adapter|priority|HAGS|scale" "$LOCALAPPDATA/Rollback/logs/obs.log" | head -20
       - if: matrix.what == 'long'
         run: python -u ../.github/perf.py long ../after/Rollback.exe

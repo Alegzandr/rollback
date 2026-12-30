@@ -113,7 +113,7 @@ case "$1" in
     website=$!
     # The engine asks once, as soon as it starts.
     curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8124/no-game-capture.txt
-    $engine --run-for 100 --assume-exclusive --exclusions-from http://127.0.0.1:8124/no-game-capture.txt < /dev/null &
+    $engine --run-for 135 --assume-exclusive --exclusions-from http://127.0.0.1:8124/no-game-capture.txt < /dev/null &
     running=$!
     wait_for "Press F8" 1
     wait_for "1 published" 1
@@ -139,12 +139,22 @@ case "$1" in
     sleep 4
     press_f8
     wait_for "Saved" 2
+    # The screen is not asked for while the game capture stands in for it, then comes back.
+    wait_for "Screen capture at rest" 1
+    wait_for "Screen capture back" 1
+    script moving-window.ps1 &
+    sleep 20
+    press_f8
+    wait_for "Saved" 3
+    after=$(newest "")
     wait "$running"
+    taskkill //f //im powershell.exe > /dev/null
     grep -iE "error|warning|game-capture|hook" "$data/logs/obs.log" || true
     grep "The screen shows 1280x720" "$log"
     # The game changed the resolution, not the desktop: same buffer, same size, no black bars.
     if grep "starting a new buffer" "$log"; then exit 1; fi
     check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
+    check "$after" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
     ;;
 
   # Needs virtual-sound-card.ps1. The last of the first clips holds the sounds that confirmed the others.
