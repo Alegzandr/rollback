@@ -1,0 +1,37 @@
+name: probe
+on: { push: { branches: ["claude/project-thread-nhojfh"] } }
+permissions: { contents: read }
+concurrency: { group: probe, cancel-in-progress: true }
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix: { what: [compare, long] }
+    runs-on: windows-latest
+    timeout-minutes: 50
+    defaults: { run: { working-directory: engine, shell: bash } }
+    env: { GITHUB_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine, prefix-key: probe }
+      - run: |
+          mkdir -p ../after ../before
+          cargo build --release --locked && cp target/x86_64-pc-windows-msvc/release/Rollback.exe ../after/
+          if [ ${{ matrix.what }} = compare ]; then
+            git worktree add ../old origin/main
+            (cd ../old/engine && CARGO_TARGET_DIR=../../engine/target cargo build --release --locked)
+            cp target/x86_64-pc-windows-msvc/release/Rollback.exe ../before/
+          fi
+      - run: |
+          for side in after before; do
+            if [ -e ../$side/Rollback.exe ]; then ../$side/Rollback.exe --install-obs; ls ../$side | wc -l; fi
+          done
+      - if: matrix.what == 'compare'
+        run: |
+          for turn in 1 2; do for side in before after; do python ../.github/perf.py idle ../$side/Rollback.exe $side; done; done
+          for turn in 1 2 3; do for side in before after; do python ../.github/perf.py busy ../$side/Rollback.exe $side; done; done
+          grep -iE "adapter|priority|HAGS|scale" "$LOCALAPPDATA/Rollback/logs/obs.log" | head -20
+      - if: matrix.what == 'long'
+        run: python -u ../.github/perf.py long ../after/Rollback.exe
