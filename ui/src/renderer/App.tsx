@@ -1,10 +1,10 @@
 import { type ComponentType, useEffect, useLayoutEffect, useState } from 'react';
-import { Export, ExportProgress } from './Export.tsx';
+import { Export, ExportProgress, tellUnseen } from './Export.tsx';
 import { Gallery } from './Gallery.tsx';
 import { Icon } from './Icon.tsx';
 import { Selfcut } from './Selfcut.tsx';
 import { SettingsScreen } from './Settings.tsx';
-import { reload, setState, useStore } from './store.ts';
+import { getState, reload, setState, useStore } from './store.ts';
 import { t } from './text.ts';
 import { TopBar } from './TopBar.tsx';
 
@@ -29,6 +29,7 @@ export function App() {
     void loadRecut().then((module) => setRecut(() => module.Recut));
     return () => cancelAnimationFrame(frame);
   }, [ready, lost]);
+  useEffect(() => tellUnseen(getState().snapshot?.export), [ready]);
 
   if (ready && open !== null) {
     return (

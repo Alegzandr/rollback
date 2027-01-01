@@ -107,8 +107,8 @@ pub struct App {
     pub hidden: bool,
 }
 
-/// They cover the screen too, for a film for example.
-const NOT_GAMES: [&str; 14] = [
+/// They cover the screen too: for a film, a shared screen, a screenshot or the lock screen.
+const NOT_GAMES: [&str; 35] = [
     "chrome",
     "msedge",
     "firefox",
@@ -123,6 +123,27 @@ const NOT_GAMES: [&str; 14] = [
     "PotPlayerMini64",
     "Microsoft.Media.Player",
     "POWERPNT",
+    "librewolf",
+    "waterfox",
+    "zen",
+    "mpc-hc",
+    "mpc-be",
+    "PotPlayer",
+    "smplayer",
+    "kodi",
+    "Plex",
+    "Plex HTPC",
+    "stremio",
+    "Discord",
+    "obs64",
+    "SnippingTool",
+    "ScreenClippingHost",
+    "ShareX",
+    "Greenshot",
+    "Lightshot",
+    "flameshot",
+    "LockApp",
+    "LogonUI",
 ];
 
 impl App {
@@ -133,8 +154,12 @@ impl App {
 
     /// A guess: Windows does not tell games from other programs.
     pub fn is_game(&self) -> bool {
-        let name = self.executable.rsplit_once('.').map_or(self.executable.as_str(), |(name, _)| name);
-        self.covers_screen && !self.title_bar && !NOT_GAMES.iter().any(|other| name.eq_ignore_ascii_case(other))
+        let (name, extension) = self.executable.rsplit_once('.').unwrap_or((&self.executable, ""));
+        self.covers_screen
+            && !self.title_bar
+            // A screen saver.
+            && !extension.eq_ignore_ascii_case("scr")
+            && !NOT_GAMES.iter().any(|other| name.eq_ignore_ascii_case(other))
     }
 }
 

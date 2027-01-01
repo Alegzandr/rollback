@@ -91,9 +91,17 @@ function showFailure(code: string | null): void {
   setState({ toast: { kind: 'failure', title: reasons[code ?? ''] ?? t.exportFailed, text: t.clipIntact } });
 }
 
-on('export', (now: Exported) => {
+function tellEnd(now: Exported): void {
   if (now.state === 'failed') showFailure(now.code);
   if (now.state !== 'done') return;
   const title = t.exported(t[now.destination], now.size);
   setState({ toast: { kind: 'success', title, text: t.exportedHelp, exported: true } });
-});
+}
+on('export', tellEnd);
+
+/** Once the window is back, after a game for example. */
+export function tellUnseen(now: Exported | null | undefined): void {
+  if (!now?.unseen) return;
+  tellEnd(now);
+  void call('export.seen').catch(() => {});
+}

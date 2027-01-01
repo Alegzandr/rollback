@@ -106,6 +106,8 @@ pub struct Export {
     size: u64,
     /// Why it failed.
     code: Option<&'static str>,
+    /// Over while no interface was there to say so.
+    pub unseen: bool,
     #[serde(skip)]
     path: Option<PathBuf>,
 }
@@ -144,6 +146,13 @@ impl State {
         drop(lock(&self.turn));
     }
 
+    /// The interface has told the user how the last export ended.
+    pub fn seen(&self) {
+        if let Some(export) = lock(&self.last).as_mut() {
+            export.unseen = false;
+        }
+    }
+
     /// The file of the last export.
     pub fn path(&self) -> Option<PathBuf> {
         lock(&self.last).as_ref().and_then(|export| export.path.clone())
@@ -168,6 +177,7 @@ pub fn start(core: &Arc<Core>, request: Request) -> Result<()> {
             progress: 0.0,
             size: 0,
             code: None,
+            unseen: false,
             path: None,
         });
         core.exports.cancel.store(false, Ordering::Relaxed);
@@ -180,17 +190,20 @@ pub fn start(core: &Arc<Core>, request: Request) -> Result<()> {
         let _turn = lock(&core.exports.turn);
         let start = Instant::now();
         let result = make(core, &request, &clip);
-        update(core, |export| match result {
-            Ok(Some((path, size))) => {
-                log::info!("Exported {} in {:.1} s", path.display(), start.elapsed().as_secs_f32());
-                (export.state, export.progress) = (Step::Done, 1.0);
-                (export.path, export.size) = (Some(path), size);
-            }
-            Ok(None) => export.state = Step::Cancelled,
-            Err(error) => {
-                log::error!("Export failed: {error:#}");
-                export.state = Step::Failed;
-                export.code = Some(error.downcast_ref::<Refusal>().map_or("exportFailed", |refusal| refusal.0));
+        update(core, |export| {
+            export.unseen = !core.is_watched();
+            match result {
+                Ok(Some((path, size))) => {
+                    log::info!("Exported {} in {:.1} s", path.display(), start.elapsed().as_secs_f32());
+                    (export.state, export.progress) = (Step::Done, 1.0);
+                    (export.path, export.size) = (Some(path), size);
+                }
+                Ok(None) => export.state = Step::Cancelled,
+                Err(error) => {
+                    log::error!("Export failed: {error:#}");
+                    export.state = Step::Failed;
+                    export.code = Some(error.downcast_ref::<Refusal>().map_or("exportFailed", |refusal| refusal.0));
+                }
             }
         });
         // What waited for this clip.

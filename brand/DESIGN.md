@@ -19,7 +19,7 @@ No hardcoded color, size, radius or spacing in components. One theme, dark: play
   --focus: #FFDD14;
 
   --canvas: #0E0F12;            /* page bg */
-  --surface: #16181D;              /* cards, sidebar, tables */
+  --surface: #16181D;           /* cards, sidebar, tables */
   --surface-muted: #1D2026;     /* table head, selected item */
   --hover: #282C35;             /* anything a click acts on, under the mouse */
   --border: #272A31;

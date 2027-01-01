@@ -63,6 +63,19 @@ export default {
     ],
   },
 
+  measured: {
+    title: 'Autant d’images par seconde|qu’avec OBS Studio.',
+    text: 'Avec les mêmes réglages, l’écart ne dépasse pas 0,2 %. Et voici ce que Rollback prend à ta partie.',
+    figures: [
+      ['0,6 %', 'du processeur'],
+      ['3 à 11 %', 'd’images par seconde en moins, selon ce qui limite ton jeu'],
+      ['0 image', 'perdue en 30 minutes de jeu'],
+      ['< 3 s', 'pour sauvegarder 5 minutes'],
+    ],
+    note: 'Mesuré sur un Ryzen 7 9850X3D et une RTX 4080 SUPER, avec un jeu de test, des clips en 1080p à 60 images par seconde et OBS Studio 33.0.1. Ton PC donnera d’autres chiffres.',
+    link: 'Le coût en détail',
+  },
+
   quiet: {
     title: 'Pendant ta partie,|il se fait oublier.',
     points: [
@@ -189,7 +202,7 @@ export default {
 <details><summary>Un jeu en Vulkan donne une image vide</summary><p>Le plein écran exclusif en Vulkan n’est pas pris en charge. Passe le jeu en sans bordure.</p></details>
 <details><summary>Le clip est plus court que prévu</summary><p>La mémoire repart de zéro quand Rollback démarre, quand l’écran change de résolution et quand le PC sort de veille. Elle ne dépasse pas non plus un quart de la mémoire vive du PC.</p></details>
 <details><summary>Mon logiciel de montage n’ouvre pas le clip</summary><p>Ton clip est sûrement en AV1, que certains logiciels ne lisent pas encore, dont Premiere. Convertis-le en H.264, par exemple avec HandBrake.</p></details>
-<details><summary>Est-ce que je perds des images par seconde ?</summary><p>L’encodage passe par la puce vidéo de ta carte graphique, à part de celle qui dessine le jeu. Le coût n’est pas nul, et nous n’avons pas encore de mesure à publier. Sans carte compatible, c’est le processeur qui encode, et là ça se sent.</p></details>
+<details><summary>Est-ce que je perds des images par seconde ?</summary><p id="cost">Un peu, autant qu’avec OBS Studio aux mêmes réglages. Sur notre PC de test, c’est environ 3 % d’images par seconde en moins quand le processeur limite le jeu, et environ 11 % quand la carte graphique est déjà à fond. Il faut aussi de la mémoire vive pour garder 5 minutes : 1,4 Go dans notre essai de 30 minutes.</p><p>Ces chiffres viennent d’un Ryzen 7 9850X3D et d’une RTX 4080 SUPER, avec un jeu de test et des clips en 1080p à 60 images par seconde. Nous n’avons pas encore mesuré de vrais jeux, ni de carte AMD ou Intel. <a href="https://github.com/Alegzandr/rollback/blob/main/RESULTS.md">Toutes les mesures</a> sont publiques, en anglais. Sans carte compatible, c’est le processeur qui encode, et là ça se sent.</p></details>
 <details><summary>Où sont les journaux ?</summary><p>Dans <code>%LOCALAPPDATA%\\Rollback\\logs</code>. Joins <code>engine.log</code> et <code>obs.log</code> quand tu <a href="{issues}">signales un problème</a>.</p></details>`],
     ],
   },

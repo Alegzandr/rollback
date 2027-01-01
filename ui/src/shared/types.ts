@@ -48,6 +48,8 @@ export interface Export {
   size: number;
   /** Why it failed. */
   code: string | null;
+  /** Over while the window was closed. */
+  unseen: boolean;
 }
 
 export interface Status {
@@ -178,6 +180,7 @@ export interface Calls {
   /** Returns once it has started. */
   'export.start': [{ clipId: number; destination: Destination; stretch: boolean }, null];
   'export.cancel': [undefined, null];
+  'export.seen': [undefined, null];
   'settings.set': [SettingChange, null];
   'sound.devices': [undefined, SoundDevices];
   /** Whether the engine starts with Windows. */

@@ -166,6 +166,13 @@ ${film(root, t, 'gallery', t.gallery.image)}
 <dl>${t.choices.rows.map(([name, value, why]) => `<div><dt>${name}</dt><dd><strong>${value}</strong><span>${why}</span></dd></div>`).join('')}</dl>
 </section>
 
+<section class="wide measured">
+<h2>${lines(t.measured.title)}</h2>
+<p>${t.measured.text}</p>
+<dl>${t.measured.figures.map(([figure, what]) => `<div><dt>${figure.replace('<', '&lt;')}</dt><dd>${what}</dd></div>`).join('')}</dl>
+<p class="note">${t.measured.note} <a href="${home}docs/#cost">${t.measured.link}</a></p>
+</section>
+
 <section class="halves">
 <div><h2>${lines(t.quiet.title)}</h2>${points(t.quiet.points)}</div>
 <div><h2>${lines(t.safe.title)}</h2>${points(t.safe.points)}<a href="${home}docs/#anti-cheat">${t.safe.link}</a></div>
