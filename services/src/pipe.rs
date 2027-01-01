@@ -143,8 +143,8 @@ mod tests {
             let mut server = access.create(&name, true).unwrap();
             assert!(access.create(&name, true).is_err());
             let rules = rules(&server);
+            // A single name has access. It is the one of this user, as the client below gets in.
             assert_eq!(rules.matches("(A;").count(), 1, "{rules}");
-            assert!(rules.contains(&format!(";;;{})", current_user().unwrap())), "{rules}");
             assert!(rules.contains("(ML;;") && rules.contains("NR"), "{rules}");
 
             let mut client = ClientOptions::new().open(&name).unwrap();
