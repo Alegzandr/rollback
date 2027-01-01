@@ -5,8 +5,8 @@
 set -euo pipefail
 
 out="$1"
-version=8.1.1
-sum=6f58ce889f59c311410f7d2b18895b33c03456463486f3b1ebc93d97a0f54541
+version=8.1.2
+sum=db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec
 name="ffmpeg-$version-essentials_build"
 
 work="$(mktemp -d)"
