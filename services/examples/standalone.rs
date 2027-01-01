@@ -54,7 +54,7 @@ impl Host for Desk {
     }
 
     fn preview_alert(&self, volume: u32) {
-        log::info!("The sound of a saved clip, at {volume} %");
+        log::info!(target: "rollback", "The sound of a saved clip, at {volume} %");
     }
 
     fn starts_with_windows(&self) -> bool {
