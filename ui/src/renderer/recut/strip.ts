@@ -11,8 +11,15 @@ const WAVES_HEIGHT = 72;
 const BAR = 2;
 const BAR_STEP = 3;
 const EDGE = 4;
-/** The playhead goes over the top of the strip. */
-const OVER = 8;
+/** Above the strip, where nothing covers the head of the playhead, not even a handle. */
+export const OVER = 20;
+/** The head, then under the mouse. Its point ends on the line. */
+export const HEAD = 16;
+const HEAD_CAUGHT = 20;
+const HEAD_SIDES = 14;
+const LINE = 3;
+/** Around the playhead, so that it shows on a white picture too. */
+const OUTLINE = 2;
 export const HEIGHT = OVER + EDGE + PICTURES + WAVES_HEIGHT + EDGE;
 export const HANDLE = 14;
 /** The marks where a clip can begin. */
@@ -45,6 +52,7 @@ export class Strip {
   #frame = 0;
   #filledAt = -FADE_MS;
   #stale = true;
+  #caught = false;
 
   constructor(canvas: HTMLCanvasElement, curve: Curve, cuts: number[], selection: Selection) {
     this.#canvas = canvas;
@@ -65,6 +73,13 @@ export class Strip {
 
   select(selection: Selection): void {
     this.#selection = selection;
+    this.#ask();
+  }
+
+  /** The mouse is on the playhead, or holds it. */
+  catch(caught: boolean): void {
+    if (caught === this.#caught) return;
+    this.#caught = caught;
     this.#ask();
   }
 
@@ -111,7 +126,7 @@ export class Strip {
     const [start, end, position] = [x(this.#selection.start), x(this.#selection.end), x(this.#selection.position)];
     const top = OVER;
     const height = HEIGHT - OVER;
-    const { surface, accent, onAccent, text } = this.#colors;
+    const { surface, accent, onAccent } = this.#colors;
 
     pen.globalAlpha = 0.76;
     pen.fillStyle = surface;
@@ -137,12 +152,28 @@ export class Strip {
     }
     pen.stroke();
 
-    // Kept inside the canvas at both ends.
-    const head = Math.min(width - 2, Math.max(1, position));
-    pen.fillStyle = surface;
-    pen.fillRect(head - 2, 0, 4, HEIGHT);
-    pen.fillStyle = text;
-    pen.fillRect(head - 1, 0, 2, HEIGHT);
+    this.#drawPlayhead(pen, position, width);
+  }
+
+  /** Last, over everything: white and taller than the strip, where the handles are yellow and inside. */
+  #drawPlayhead(pen: CanvasRenderingContext2D, position: number, width: number): void {
+    const size = this.#caught ? HEAD_CAUGHT : HEAD;
+    // Both stay inside the canvas at the ends: the point of the head leans towards the line.
+    const line = Math.min(width - LINE / 2, Math.max(LINE / 2, position));
+    const left = Math.min(width - size, Math.max(0, position - size / 2));
+    const top = HEAD_CAUGHT - size;
+    const shape = new Path2D();
+    shape.roundRect(left, top, size, HEAD_SIDES - top, 4);
+    shape.moveTo(left + 1, HEAD_SIDES - 2);
+    shape.lineTo(left + size - 1, HEAD_SIDES - 2);
+    shape.lineTo(line, OVER + 2);
+    shape.closePath();
+    shape.rect(line - LINE / 2, HEAD_SIDES - 4, LINE, HEIGHT - HEAD_SIDES + 4);
+    pen.strokeStyle = this.#colors.surface;
+    pen.lineWidth = 2 * OUTLINE;
+    pen.stroke(shape);
+    pen.fillStyle = '#fff';
+    pen.fill(shape);
   }
 
   #drawBack(width: number, ratio: number): void {

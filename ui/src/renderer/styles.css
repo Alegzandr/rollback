@@ -1300,8 +1300,8 @@ kbd {
 .strip {
   display: block;
   width: 100%;
-  height: 144px;
-  margin-top: -8px;
+  /* The head of the playhead goes between the strip and the times. */
+  margin-top: calc(-1 * var(--s3));
   cursor: pointer;
   touch-action: none;
 }
