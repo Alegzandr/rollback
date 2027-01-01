@@ -44,6 +44,8 @@ The only port it opens is the one that hands a clip to [SelfCut](https://selfcut
 
 The two tracks are mixed in one, as sites and phones only play the first. The picture is only encoded when the site needs it, in H.264 and SDR, and quality for a given size comes before speed. Files go to `Exports`, next to the clips. They belong to the user: they are not in the gallery, and the cleanup leaves them alone.
 
+An export that was already made is given again at once, if the clip, the site and the encoding settings are the same, and if the user left the file as it was in `Exports`. Otherwise it is made again, and never over a file that is there.
+
 ## Cleanup
 
 - One limit for every folder, in GB or TB. By default 10% of the disk, between 25 and 200 GB, less when 20 GB would not stay free.
