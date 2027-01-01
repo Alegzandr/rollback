@@ -4,13 +4,13 @@
 
 use std::{
     fs::{self, File},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -21,7 +21,7 @@ use crate::{
     cleanup::RESERVE,
     core::{Core, PART, Part, Refusal, free_path, lock},
     db::Clip,
-    ffmpeg::{CLIP, CPU, Encoder, text},
+    ffmpeg::{CLIP, CPU, Encoder, every_setting, text},
     preview::finish,
     probe::Media,
 };
@@ -159,7 +159,8 @@ impl State {
     }
 }
 
-/// Checks the order, then works on the side: it goes on when the interface closes.
+/// Checks the order, then works on the side: it goes on when the interface closes. A file that was
+/// already made the same way is given again, at once.
 pub fn start(core: &Arc<Core>, request: Request) -> Result<()> {
     let clip = core.db().clip(request.clip_id)?.ok_or(Refusal("clipMissing"))?;
     ensure!(clip.path().exists(), Refusal("clipMissing"));
@@ -167,22 +168,32 @@ pub fn start(core: &Arc<Core>, request: Request) -> Result<()> {
     ensure!(!too_long, Refusal("tooLong"));
     let moving = core.db().moves()?.iter().any(|step| step.file.clip_id == clip.id);
     ensure!(!moving && !core.moments.uses(clip.id), Refusal("clipBusy"));
+    let known = find(core, &request, &clip).unwrap_or_else(|error| {
+        log::warn!("The earlier exports are not known: {error:#}");
+        None
+    });
+    let reused = known.is_some();
     {
         let mut last = lock(&core.exports.last);
         ensure!(last.as_ref().is_none_or(|export| export.state != Step::Running), Refusal("exportBusy"));
+        let (path, size) = known.unzip();
         *last = Some(Export {
             clip_id: clip.id,
             destination: request.destination,
-            state: Step::Running,
-            progress: 0.0,
-            size: 0,
+            state: if reused { Step::Done } else { Step::Running },
+            progress: if reused { 1.0 } else { 0.0 },
+            size: size.unwrap_or(0),
             code: None,
-            unseen: false,
-            path: None,
+            unseen: reused && !core.is_watched(),
+            path,
         });
         core.exports.cancel.store(false, Ordering::Relaxed);
     }
     update(core, |_| {});
+    if reused {
+        log::info!("{} was already exported for {}", clip.path().display(), request.destination.name());
+        return Ok(());
+    }
 
     let worker = Arc::clone(core);
     let started = thread::Builder::new().name("export".into()).spawn(move || {
@@ -224,6 +235,32 @@ fn update(core: &Core, change: impl FnOnce(&mut Export)) {
     }
 }
 
+/// Tells whether a file is still the same, without reading it.
+fn stamp(path: &Path) -> Result<String> {
+    let data = fs::metadata(path)?;
+    Ok(format!("{} {}", data.len(), data.modified()?.duration_since(UNIX_EPOCH)?.as_nanos()))
+}
+
+/// Everything that decides of the content of the file: the clip as it is now, and the settings, which
+/// another version of Rollback may change.
+fn recipe(plan: &Plan, copies: bool, clip: &Clip) -> Result<String> {
+    let args = plan.arguments(&clip.media, (!copies).then_some(&CPU), "", "").join(" ");
+    Ok(format!("{}\n{args}\n{}", stamp(&clip.path())?, every_setting()))
+}
+
+/// The file that this order already made, if the user left it as it was, where a new one would go.
+fn find(core: &Core, request: &Request, clip: &Clip) -> Result<Option<(PathBuf, u64)>> {
+    let plan = Plan::new(request, &clip.media);
+    let recipe = recipe(&plan, plan.can_copy(request.destination, &clip.media, clip.size), clip)?;
+    let folder = clip.folder.join(FOLDER);
+    let made = core.db().exports(clip.id, &recipe)?;
+    let intact =
+        |(path, was): &(PathBuf, String)| path.parent() == Some(&folder) && stamp(path).is_ok_and(|now| now == *was);
+    let Some((path, _)) = made.into_iter().find(intact) else { return Ok(None) };
+    let size = fs::metadata(&path)?.len();
+    Ok(Some((path, size)))
+}
+
 /// `None`: cancelled.
 fn make(core: &Core, request: &Request, clip: &Clip) -> Result<Option<(PathBuf, u64)>> {
     let folder = clip.folder.join(FOLDER);
@@ -231,6 +268,8 @@ fn make(core: &Core, request: &Request, clip: &Clip) -> Result<Option<(PathBuf, 
     let mut plan = Plan::new(request, &clip.media);
     let (free, _) = core.host.space(&folder)?;
     let mut copies = plan.can_copy(request.destination, &clip.media, clip.size);
+    // Before the work: what is read from now on is this clip.
+    let recipe = recipe(&plan, copies, clip)?;
     let expected = if copies { clip.size } else { plan.size(clip.media.duration) };
     ensure!(free >= expected.saturating_add(RESERVE), Refusal("diskFull"));
 
@@ -280,6 +319,10 @@ fn make(core: &Core, request: &Request, clip: &Clip) -> Result<Option<(PathBuf, 
     let stem = clip.name.trim_end_matches(".mp4");
     let path = free_path(&folder, &format!("{stem}_{}.mp4", request.destination.name()));
     fs::rename(&part.0, &path)?;
+    // Without it, the next order only does the work again.
+    if let Err(error) = stamp(&path).and_then(|stamp| core.db().add_export(clip.id, &recipe, &path, &stamp)) {
+        log::warn!("This export will not be known: {error:#}");
+    }
     Ok(Some((path, size)))
 }
 

@@ -335,6 +335,7 @@ fn a_clip_is_exported_for_every_site() {
     assert_eq!(count(&client.snapshot()), 1);
 
     // One at a time, and the clip stays in place meanwhile.
+    fs::remove_dir_all(desktop.folder.join("clips/Exports")).unwrap();
     client.call("export.start", order("vertical")).unwrap();
     assert_eq!(client.call("export.start", order("x")), Err("exportBusy".into()));
     assert_eq!(client.call("moment.keep", part(&clip, 0.0, 1.0)), Err("clipBusy".into()));
@@ -347,6 +348,64 @@ fn a_clip_is_exported_for_every_site() {
     client.wait("the refusal", |s| s["export"]["code"] == "diskFull");
     let left = fs::read_dir(desktop.folder.join("clips/Exports")).unwrap();
     assert!(left.flatten().all(|entry| !entry.file_name().to_string_lossy().starts_with('.')));
+}
+
+#[test]
+fn an_export_is_not_made_twice() {
+    let mut desktop = Desktop::new("again");
+    let path = desktop.save(1);
+    let mut client = desktop.connect();
+    let clip = client.wait("the clip", |s| count(s) == 1)["clips"][0].clone();
+    let export = |client: &mut Client, destination: &str| {
+        let order = json!({ "clipId": clip["id"], "destination": destination, "stretch": true });
+        client.call("export.start", order).unwrap();
+        let end = client.wait("the end", |s| s["export"]["state"] != "running")["export"].clone();
+        assert_eq!(end["state"], "done", "{end}");
+        let file = PathBuf::from(client.call("export.path", Value::Null).unwrap().as_str().unwrap());
+        assert_eq!(end["size"], fs::metadata(&file).unwrap().len());
+        file
+    };
+    let folder = desktop.folder.join("clips/Exports");
+    let names = || fs::read_dir(&folder).unwrap().count();
+    let first = export(&mut client, "x");
+    let written = fs::metadata(&first).unwrap().modified().unwrap();
+
+    // Given again, even after a restart, and on a full disk as nothing is written.
+    desktop.services = None;
+    desktop.start();
+    client = desktop.connect();
+    desktop.free.store(0, Ordering::Relaxed);
+    assert_eq!(export(&mut client, "x"), first);
+    assert_eq!((names(), fs::metadata(&first).unwrap().modified().unwrap()), (1, written));
+    desktop.free.store(500 * GB, Ordering::Relaxed);
+
+    // Another site is another file.
+    assert_ne!(export(&mut client, "discord"), first);
+
+    // Changed by the user: theirs stays, and a new one is made.
+    fs::write(&first, "changed").unwrap();
+    let second = export(&mut client, "x");
+    assert_ne!(second, first);
+    assert_eq!(fs::read(&first).unwrap(), b"changed");
+    assert_eq!(export(&mut client, "x"), second);
+
+    // Deleted.
+    fs::remove_file(&second).unwrap();
+    assert_eq!(export(&mut client, "x"), second);
+    assert!(probe(&second).is_ok());
+
+    // Made by a version of Rollback with other settings.
+    let db = rusqlite::Connection::open(desktop.folder.join("data/library.db")).unwrap();
+    assert!(db.execute("UPDATE exports SET recipe = recipe || ' -old'", []).unwrap() > 0);
+    let third = export(&mut client, "x");
+    assert!(third != second && third != first);
+
+    // The clip is no longer the same.
+    client.call("moment.keep", part(&clip, 1.0, 2.5)).unwrap();
+    let shorter = export(&mut client, "x");
+    assert_ne!(shorter, third);
+    assert!(probe(&shorter).unwrap().duration < probe(&third).unwrap().duration);
+    assert!(path.exists());
 }
 
 /// Both voices of a clip are in what the others will hear.
