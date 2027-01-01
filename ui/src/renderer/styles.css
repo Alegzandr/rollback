@@ -74,7 +74,6 @@ body {
     var(--regular) 13px/20px 'Mona Sans',
     'Segoe UI',
     sans-serif;
-  font-variant-numeric: tabular-nums;
   user-select: none;
 }
 h1,
@@ -1252,7 +1251,7 @@ img[data-arriving] {
   gap: var(--s2);
 }
 .weight {
-  min-width: 48px;
+  min-width: 56px;
 }
 .play {
   border: 1px solid var(--border-strong);
