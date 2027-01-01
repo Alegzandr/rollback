@@ -21,6 +21,7 @@ use windows::{
             LibraryLoader::GetModuleHandleW,
             Power::RegisterSuspendResumeNotification,
             RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification},
+            Threading::GetCurrentThreadId,
         },
         UI::{
             Shell::{
@@ -31,11 +32,12 @@ use windows::{
                 AppendMenuW, CreatePopupMenu, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW,
                 DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW, GetSystemMetrics, HICON,
                 IMAGE_ICON, LR_SHARED, LoadImageW, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC,
-                PBT_APMSUSPEND, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
-                SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-                TrackPopupMenuEx, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION,
-                WM_LBUTTONDBLCLK, WM_NULL, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WNDCLASSW,
-                WS_OVERLAPPED, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+                PBT_APMSUSPEND, PostMessageW, PostQuitMessage, PostThreadMessageW, RegisterClassW,
+                RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem,
+                TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WINDOW_EX_STYLE, WM_APP, WM_CLOSE,
+                WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_NULL, WM_POWERBROADCAST,
+                WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_OVERLAPPED, WTS_SESSION_LOCK,
+                WTS_SESSION_UNLOCK,
             },
         },
     },
@@ -82,6 +84,8 @@ static FINISHED: AtomicBool = AtomicBool::new(false);
 
 struct State {
     events: Sender<Event>,
+    /// The thread that reads them.
+    reader: u32,
     clips: PathBuf,
     updater: Arc<Updater>,
     french: bool,
@@ -100,12 +104,14 @@ pub struct Tray {
 }
 
 impl Tray {
-    /// `clips`: the folder that "Open" shows while there is no interface.
+    /// Events wake up the thread that calls this. `clips`: the folder that "Open" shows while there is no interface.
     pub fn start(clips: PathBuf, updater: Arc<Updater>) -> Result<Self> {
         let (events, incoming) = channel();
         let (ready, window) = sync_channel(1);
+        // SAFETY: no pointer involved.
+        let reader = unsafe { GetCurrentThreadId() };
         let thread = thread::Builder::new().name("tray".into()).spawn(move || {
-            let window = create_window(events, clips, updater);
+            let window = create_window(events, reader, clips, updater);
             let failed = window.is_err();
             let _ = ready.send(window.map(|window| window.0 as isize));
             if !failed {
@@ -151,7 +157,7 @@ pub fn ask_running_engine_to_open() -> bool {
 }
 
 /// A hidden window: messages meant for every program skip the "message-only" ones.
-fn create_window(events: Sender<Event>, clips: PathBuf, updater: Arc<Updater>) -> Result<HWND> {
+fn create_window(events: Sender<Event>, reader: u32, clips: PathBuf, updater: Arc<Updater>) -> Result<HWND> {
     // SAFETY: the class and the window belong to this thread, which runs their messages, and
     // the names are constants.
     unsafe {
@@ -166,7 +172,7 @@ fn create_window(events: Sender<Event>, clips: PathBuf, updater: Arc<Updater>) -
             return Err(windows::core::Error::from_thread()).context("registering the tray window");
         }
         let taskbar_created = RegisterWindowMessageW(w!("TaskbarCreated"));
-        let state = State { events, clips, updater, french: system::speaks_french(), taskbar_created };
+        let state = State { events, reader, clips, updater, french: system::speaks_french(), taskbar_created };
         STATE.set(Some(state));
         let window = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -251,6 +257,9 @@ fn send(event: Event) {
     STATE.with_borrow(|state| {
         if let Some(state) = state {
             let _ = state.events.send(event);
+            // It waits for messages, this one only wakes it up.
+            // SAFETY: no pointer involved. It fails if that thread is gone, or not waiting yet.
+            let _ = unsafe { PostThreadMessageW(state.reader, WM_NULL, WPARAM(0), LPARAM(0)) };
         }
     });
 }
