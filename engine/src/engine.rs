@@ -29,8 +29,11 @@ use crate::{
     window::{self, Action, Window},
 };
 
-/// Between two looks at the fullscreen game. The shortcut does not wait for it.
-const TICK: Duration = Duration::from_millis(100);
+/// Between two looks at what is in front: nothing in particular, a fullscreen program, or a game whose
+/// capture is starting. The shortcut and the events of Windows do not wait for it.
+const CALM_TICK: Duration = Duration::from_millis(500);
+const GAME_TICK: Duration = Duration::from_millis(250);
+const ENTERING_TICK: Duration = Duration::from_millis(100);
 
 /// Between two looks at the settings and the screen.
 const SLOW_TICK: Duration = Duration::from_secs(1);
@@ -215,8 +218,12 @@ impl<'a> Engine<'a> {
         };
 
         let Some(setup) = wait_for_screen(args, tray, &config, memory) else { return Ok(None) };
-        let options =
-            Options { watch_picture: args.watch_picture, assume_exclusive: args.assume_exclusive, codec: args.codec };
+        let options = Options {
+            watch_picture: args.watch_picture,
+            assume_exclusive: args.assume_exclusive,
+            doubt_screen: args.doubt_screen,
+            codec: args.codec,
+        };
         let recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &data_dir.join("obs"))?;
         let services = library::start(data_dir, clips).map(Arc::new);
         let mut engine = Self {
@@ -252,11 +259,12 @@ impl<'a> Engine<'a> {
     fn run(&mut self, tray: &Tray, updater: &Updater) -> Result<Exit> {
         let start = Instant::now();
         let (mut last_tick, mut last_slow_tick) = (start, start);
+        let mut tick = CALM_TICK;
         loop {
             if self.args.run_for.is_some_and(|limit| start.elapsed().as_secs() >= limit) {
                 return Ok(Exit::Quit);
             }
-            if shortcut::wait(TICK) {
+            if shortcut::wait(tick) {
                 self.save()?;
             }
             while let Some(event) = tray.next_event() {
@@ -276,7 +284,6 @@ impl<'a> Engine<'a> {
             }
             last_tick = Instant::now();
 
-            self.recorder.follow_levels();
             if self.locked || self.asleep {
                 if self.recorder.is_buffering()? && !self.worker.is_busy() {
                     log::info!(
@@ -288,7 +295,12 @@ impl<'a> Engine<'a> {
                 }
                 continue;
             }
-            self.recorder.follow_game()?;
+            let in_game = self.recorder.follow_game()?;
+            tick = match in_game {
+                _ if self.recorder.is_entering_game() => ENTERING_TICK,
+                true => GAME_TICK,
+                false => CALM_TICK,
+            };
 
             if last_slow_tick.elapsed() >= SLOW_TICK {
                 last_slow_tick = Instant::now();
@@ -318,7 +330,7 @@ impl<'a> Engine<'a> {
             hidden: app.is_some_and(|app| app.covers_screen && app.hidden),
             folder: self.config.folder.clone(),
         });
-        log_quality(&mut self.recorder)?;
+        log_quality(&self.recorder)?;
         if let Some(status) = self.status()? {
             log_status(&status);
         }
@@ -658,7 +670,7 @@ fn report_bad_settings(error: &anyhow::Error, kept: &str) {
     play(Sound::Failure);
 }
 
-fn log_quality(recorder: &mut Recorder) -> Result<()> {
+fn log_quality(recorder: &Recorder) -> Result<()> {
     let frames = recorder.frame_counts()?;
     log::info!(
         "Since the buffer started: {} frames, {} of them late, {} refused by the encoder",

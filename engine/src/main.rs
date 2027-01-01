@@ -28,6 +28,8 @@ mod exclusions;
 #[cfg(windows)]
 mod exclusive;
 #[cfg(windows)]
+mod frozen;
+#[cfg(windows)]
 mod gauge;
 #[cfg(windows)]
 mod library;

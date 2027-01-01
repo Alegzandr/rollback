@@ -87,5 +87,6 @@ libobs-bootstrapper = "=0.5.0"
 winresource = "0.1"
 
 [profile.release]
-lto = "thin"
+lto = true
+codegen-units = 1
 strip = "debuginfo"

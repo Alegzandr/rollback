@@ -5,6 +5,12 @@
 const COLUMNS: usize = 128;
 const ROWS: usize = 72;
 
+/// Two pictures differ when this share of their points do, by more than a cursor, a clock or an
+/// animated icon could explain.
+const OTHER_SHARE: usize = 4;
+/// Out of 255.
+const OTHER_POINT: u8 = 8;
+
 /// Black is 16 in video range.
 const BLACK: u8 = 20;
 
@@ -43,12 +49,14 @@ impl Watcher {
         Self { last: Vec::new(), current: Vec::new(), picture: Picture { frames: 0, changed: 0, black: 0 } }
     }
 
-    /// `luma` holds `height` rows of `stride` bytes, of which the first `width` are visible.
-    pub fn see(&mut self, luma: &[u8], stride: usize, width: usize, height: usize) {
+    /// `luma` holds `height` rows of `stride` bytes, of which the first `width` points are visible.
+    /// With `wide`, a point takes two bytes, the second of which matters most.
+    pub fn see(&mut self, luma: &[u8], stride: usize, width: usize, height: usize, wide: bool) {
         self.current.clear();
+        let point = |x: usize| if wide { 2 * x + 1 } else { x };
         for row in 0..ROWS {
             let start = row * height / ROWS * stride;
-            self.current.extend((0..COLUMNS).map(|column| luma[start + column * width / COLUMNS]));
+            self.current.extend((0..COLUMNS).map(|column| luma[start + point(column * width / COLUMNS)]));
         }
         self.picture.frames += 1;
         self.picture.black += u32::from(self.current.iter().all(|&y| y <= BLACK));
@@ -58,8 +66,20 @@ impl Watcher {
 
     /// Returns what was seen and starts over.
     pub fn take(&mut self) -> Picture {
-        std::mem::take(self).picture
+        self.take_last().0
     }
+
+    /// The same, with the points of the last picture.
+    pub fn take_last(&mut self) -> (Picture, Vec<u8>) {
+        let Self { last, picture, .. } = std::mem::take(self);
+        (picture, last)
+    }
+}
+
+/// Whether the points of two pictures come from different scenes.
+pub fn is_other(one: &[u8], two: &[u8]) -> bool {
+    let moved = one.iter().zip(two).filter(|(a, b)| a.abs_diff(**b) > OTHER_POINT).count();
+    moved * OTHER_SHARE > one.len()
 }
 
 #[cfg(test)]
@@ -73,7 +93,7 @@ mod tests {
     fn watch(frames: impl Iterator<Item = u8>) -> Picture {
         let mut watcher = Watcher::new();
         for luma in frames {
-            watcher.see(&vec![luma; STRIDE * HEIGHT], STRIDE, WIDTH, HEIGHT);
+            watcher.see(&vec![luma; STRIDE * HEIGHT], STRIDE, WIDTH, HEIGHT, false);
         }
         watcher.take()
     }

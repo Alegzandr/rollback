@@ -344,6 +344,12 @@ fn sdr_white_nits(device: &str) -> Option<u32> {
     }
 }
 
+/// Whether Windows says that a program took the whole screen for itself.
+pub fn is_exclusive() -> bool {
+    // SAFETY: no pointer involved.
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN)
+}
+
 /// How Windows sees the program in front, to hold back notifications.
 pub fn notification_state() -> &'static str {
     // SAFETY: no pointer involved.

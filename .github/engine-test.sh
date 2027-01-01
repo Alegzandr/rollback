@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the engine for real on a Windows machine, from the engine folder, and checks its clips.
-# Usage: engine-test.sh desktop|game|av1|hdr|session|cut|sound
+# Usage: engine-test.sh desktop|game|still|av1|hdr|session|cut|sound
 set -euo pipefail
 
 github="$(cd "$(dirname "$0")" && pwd)"
@@ -155,6 +155,22 @@ case "$1" in
     if grep "starting a new buffer" "$log"; then exit 1; fi
     check "$(newest "Jeu d'été")" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
     check "$after" "$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)" "$(rate)/1"
+    ;;
+
+  # A game that stands still is no proof against the screen capture, which must not be replaced.
+  still)
+    settings 'clip_seconds = 15'
+    $engine --run-for 50 --doubt-screen < /dev/null &
+    running=$!
+    wait_for "Press F8" 1
+    STILL=1 "$game" 16 &
+    wait_for "The picture stands still, checking the screen capture" 1
+    wait_for "Nothing wrong with the screen capture" 1 5
+    press_f8
+    wait_for "Saved" 1
+    frames "$(newest "")"
+    wait "$running"
+    if grep -E "stuck on one picture|adding the game capture|starting a new buffer" "$log"; then exit 1; fi
     ;;
 
   # Needs virtual-sound-card.ps1. The last of the first clips holds the sounds that confirmed the others.

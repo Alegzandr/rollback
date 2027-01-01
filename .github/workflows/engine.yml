@@ -62,6 +62,9 @@ jobs:
         run: |
           cargo build --quiet --locked --example fullscreen_game
           ../.github/engine-test.sh game
+      - name: Doubt the capture of a game that stands still
+        if: ${{ !cancelled() }}
+        run: ../.github/engine-test.sh still
       - name: Save an AV1 clip
         if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh av1

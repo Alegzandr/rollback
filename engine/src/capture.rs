@@ -6,7 +6,7 @@ use std::{
     ptr, slice,
     sync::{
         Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -35,11 +35,7 @@ use libobs_wrapper::{
     run_with_obs,
     runtime::ObsRuntime,
     scenes::{ObsSceneItemRef, ObsSceneRef, ObsTransformInfoBuilder, SceneItemTrait},
-    signals::SignalReceiver,
-    sources::{
-        ObsFaderScale, ObsPeakMeterType, ObsSourceAudioExt, ObsSourceBuilder, ObsSourceRef, ObsSourceTrait,
-        ObsVolumeMeter, VolumeMeterFrame,
-    },
+    sources::{ObsSourceAudioExt, ObsSourceBuilder, ObsSourceRef, ObsSourceTrait},
     sys,
     unsafe_send::SmartPointerSendable,
     utils::{ObsPath, StartupInfo},
@@ -50,7 +46,8 @@ use crate::{
     encoders::{Codec, Encoder, candidates, max_kbps},
     exclusions::is_excluded,
     exclusive::Detector,
-    gauge::Gauge,
+    frozen::{Doubt, Step},
+    gauge::{Gauge, Packet},
     mp4,
     picture::{Picture, Watcher},
     rate::Rate,
@@ -79,9 +76,17 @@ const SAVE_TIMEOUT: Duration = Duration::from_secs(300);
 
 const SAVE_POLL: Duration = Duration::from_millis(50);
 
-/// Both are fed by OBS. It only runs once per process, so one of each is enough.
+/// All are fed by OBS. It only runs once per process, so one of each is enough.
 static WATCHER: Mutex<Watcher> = Mutex::new(Watcher::new());
 static GAUGE: Mutex<Gauge> = Mutex::new(Gauge::new());
+/// For a few seconds, when the screen capture may be dead.
+static SCOUT: Mutex<Watcher> = Mutex::new(Watcher::new());
+/// The loudest sample of each track since the last report, between 0 and 1. These bits sort like the
+/// numbers they stand for, so the highest wins without a lock.
+static PEAKS: [AtomicU32; TRACKS.len()] = [const { AtomicU32::new(0) }; TRACKS.len()];
+
+/// Pictures per second that the scout looks at.
+const SCOUT_RATE: f64 = 10.0;
 
 /// Brightness that HDR clips announce. Windows and OBS assume the same of an unknown screen.
 const HDR_PEAK_NITS: f32 = 1000.0;
@@ -162,11 +167,6 @@ struct Track {
     chosen: Option<String>,
     /// What OBS was told to record.
     device: String,
-    /// Loudest sample since the last report, in dB below the maximum.
-    peak_db: f32,
-    // Order matters: the meter is dropped before its source.
-    levels: SignalReceiver<VolumeMeterFrame>,
-    _meter: ObsVolumeMeter,
     source: ObsSourceRef,
 }
 
@@ -175,9 +175,6 @@ impl Track {
         let source = ObsSourceRef::new(info.source, info.name, None, None, runtime.clone())
             .with_context(|| format!("capturing: {}", info.name))?;
         source.set_audio_mixes(AudioMixMask::from_bits(AudioMixIndex::new(index)?.bit())?)?;
-
-        let meter = source.create_volume_meter(ObsFaderScale::Logarithmic, ObsPeakMeterType::SamplePeak)?;
-        let levels = meter.on_update();
 
         let pointer = source.__native_handle();
         let mono = info.mono;
@@ -191,19 +188,13 @@ impl Track {
                 if mono {
                     sys::obs_source_set_flags(source, sys::OBS_SOURCE_FLAG_FORCE_MONO);
                 }
+                // Without a volume meter of OBS, which would work all the time for a line in the log.
+                let peak = (&raw const PEAKS[index]).cast_mut().cast();
+                sys::obs_source_add_audio_capture_callback(source, Some(hear), peak);
                 sys::obs_set_output_source(channel, source);
             }
         })?;
-        Ok(Self {
-            name: info.name,
-            kind: info.kind,
-            chosen: None,
-            device: DEFAULT_DEVICE.into(),
-            peak_db: f32::NEG_INFINITY,
-            levels,
-            _meter: meter,
-            source,
-        })
+        Ok(Self { name: info.name, kind: info.kind, chosen: None, device: DEFAULT_DEVICE.into(), source })
     }
 
     /// The buffer goes on. Without the chosen device, records the one of Windows until it is back.
@@ -379,6 +370,8 @@ pub struct Options {
     pub watch_picture: bool,
     /// No CI machine has a screen that a game can take away.
     pub assume_exclusive: bool,
+    /// Checks the capture of any fullscreen program that stands still, exclusive or not.
+    pub doubt_screen: bool,
     pub codec: Option<Codec>,
 }
 
@@ -406,12 +399,18 @@ pub struct Recorder {
     _stand_in: StandInGuard,
     tracks: Vec<Track>,
     detector: Detector,
+    doubt: Doubt,
+    /// The scout looks at one picture out of this many.
+    scout_every: u32,
+    /// The process whose picture the screen capture no longer follows, although it shows one.
+    dead: Option<u32>,
     /// The last process game capture could not film, never tried again.
     refused: Option<u32>,
     /// For the log: the process covering the screen, and whether the screen capture is empty.
     last_state: Option<(Option<u32>, bool, bool)>,
     screen: Screen,
     assume_exclusive: bool,
+    doubt_screen: bool,
     context: ObsContext,
 }
 
@@ -471,21 +470,31 @@ impl Recorder {
             _stand_in: stand_in,
             tracks,
             detector,
+            doubt: Doubt::default(),
+            scout_every: 1,
+            dead: None,
             refused: None,
             last_state: None,
             screen,
             assume_exclusive: options.assume_exclusive,
+            doubt_screen: options.doubt_screen,
             context,
         })
     }
 
     /// Adds the game capture while a game in exclusive fullscreen hides the screen, and removes
-    /// it as soon as the game leaves. The buffer goes on. To be called several times per second.
-    pub fn follow_game(&mut self) -> Result<()> {
+    /// it as soon as the game leaves. The buffer goes on. To be called several times per second. Tells whether a
+    /// program covers the screen.
+    pub fn follow_game(&mut self) -> Result<bool> {
         let app = system::fullscreen_app();
         let hidden = app.as_ref().is_some_and(|app| app.hidden);
-        let empty = self.assume_exclusive || source_width(self.monitor.inner_source())? == 0;
         let id = app.as_ref().map(|app| app.process_id);
+        if self.dead.is_some() && (self.dead != id || !(self.doubt_screen || system::is_exclusive())) {
+            self.dead = None;
+        }
+        // Without a fullscreen program, the answer would change nothing.
+        let empty = app.is_some()
+            && (self.assume_exclusive || self.dead.is_some() || source_width(self.monitor.inner_source())? == 0);
         if self.last_state != Some((id, empty, hidden)) {
             let name = app.as_ref().map_or("none", |app| &app.executable);
             log::debug!("Fullscreen program: {name}, screen capture {}", if empty { "empty" } else { "working" });
@@ -494,6 +503,10 @@ impl Recorder {
                 log::warn!("{name} hides from captures, clips will not show it");
             }
         }
+        // Entering such a game is out of the question, so there is no point in checking.
+        let may_enter = app.as_ref().is_some_and(|app| !app.hidden && !is_excluded(&app.executable));
+        let doubtful = id.filter(|_| may_enter && !empty && self.game.is_none() && self.refused != id);
+        let empty = self.check_screen(doubtful)? || empty;
         let exclusive = self.detector.update(Instant::now(), id, empty);
 
         if let Some(game) = &self.game
@@ -538,7 +551,36 @@ impl Recorder {
             }
             _ => {}
         }
-        self.rest_monitor()
+        self.rest_monitor()?;
+        Ok(id.is_some())
+    }
+
+    /// Looks for a capture stuck on one picture, which `app` may have caused. True once it is proven.
+    fn check_screen(&mut self, app: Option<u32>) -> Result<bool> {
+        let assumed = self.doubt_screen;
+        let is_still = |long| lock(&GAUGE).still_for() >= long && (assumed || system::is_exclusive());
+        match self.doubt.update(Instant::now(), app, is_still, || lock(&SCOUT).take_last()) {
+            Step::Wait => {}
+            Step::Look => {
+                log::debug!("The picture stands still, checking the screen capture");
+                self.scout(true)?;
+            }
+            Step::Renew => self.film(&self.screen.device)?,
+            Step::Trust => {
+                log::debug!("Nothing wrong with the screen capture");
+                self.scout(false)?;
+            }
+            Step::Dead => {
+                self.scout(false)?;
+                log::warn!("The screen capture is stuck on one picture");
+                self.dead = app;
+                if let Some(app) = app {
+                    self.detector.confirm(app);
+                }
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// While a game in exclusive fullscreen hides the screen, OBS asks for it again every 3 seconds,
@@ -598,6 +640,7 @@ impl Recorder {
             fill_desktop(&game.item, screen)?;
         }
         fill_desktop(&self.monitor, screen)?;
+        self.scout_every = (format.rate.per_second() / SCOUT_RATE).max(1.0) as u32;
 
         let encoders = match same {
             Some(same) => vec![same.encoder],
@@ -673,6 +716,10 @@ impl Recorder {
         } else {
             None
         };
+        if self.doubt.is_looking() {
+            self.scout(false)?;
+            self.doubt = Doubt::default();
+        }
         self.encoder = None;
         self.stop_output().context("stopping the buffer")?;
         // A clip asked for from now on has nothing to hold.
@@ -701,9 +748,9 @@ impl Recorder {
     }
 
     /// Loudest level of each track since the last call, in dB. Negative infinity: silence.
-    pub fn take_peaks(&mut self) -> Vec<(&'static str, f32)> {
-        self.follow_levels();
-        self.tracks.iter_mut().map(|t| (t.name, std::mem::replace(&mut t.peak_db, f32::NEG_INFINITY))).collect()
+    pub fn take_peaks(&self) -> Vec<(&'static str, f32)> {
+        let peaks = PEAKS.iter().map(|peak| 20.0 * f32::from_bits(peak.swap(0, Ordering::Relaxed)).log10());
+        self.tracks.iter().map(|track| track.name).zip(peaks).collect()
     }
 
     /// Records the devices of the settings, or those of Windows. Cheap enough to be called every
@@ -719,13 +766,9 @@ impl Recorder {
         Ok(())
     }
 
-    /// The queue of levels only holds several hundred milliseconds: call as often as `follow_game`.
-    pub fn follow_levels(&mut self) {
-        for track in &mut self.tracks {
-            while let Ok(level) = track.levels.try_recv() {
-                track.peak_db = level.peak.iter().copied().fold(track.peak_db, f32::max);
-            }
-        }
+    /// A game capture is on its way in: `follow_game` has to be called ten times per second.
+    pub fn is_entering_game(&self) -> bool {
+        self.game.as_ref().is_some_and(|game| !game.settled)
     }
 
     /// Keeps the first encoder that gives a picture. Also tells whether another one failed.
@@ -813,17 +856,29 @@ impl Recorder {
         Saver { output: self.output.clone() }
     }
 
-    /// Has OBS hand every frame to `see_frame`.
+    /// Has OBS hand every picture to the watcher.
     fn watch(&self, on: bool) -> Result<()> {
+        self.look(&WATCHER, 1, on)
+    }
+
+    /// Looks at some of the pictures. This copies them back from the GPU: only for a moment.
+    fn scout(&self, on: bool) -> Result<()> {
+        *lock(&SCOUT) = Watcher::new();
+        self.look(&SCOUT, self.scout_every, on)
+    }
+
+    /// Hands one picture out of `every` to `eyes`, or stops.
+    fn look(&self, eyes: &'static Mutex<Watcher>, every: u32, on: bool) -> Result<()> {
         let runtime = self.context.runtime().clone();
         run_with_obs!(runtime, (), move || {
-            // SAFETY: called on the OBS thread, while the context is alive. The callback is a
-            // plain function without a parameter, and OBS never calls it again once removed.
+            let eyes = ptr::from_ref(eyes).cast_mut().cast();
+            // SAFETY: called on the OBS thread, while the context is alive. The parameter of the
+            // callback lives as long as the process.
             unsafe {
                 if on {
-                    sys::obs_add_raw_video_callback2(ptr::null(), 1, Some(see_frame), ptr::null_mut());
+                    sys::obs_add_raw_video_callback2(ptr::null(), every, Some(see_frame), eyes);
                 } else {
-                    sys::obs_remove_raw_video_callback(Some(see_frame), ptr::null_mut());
+                    sys::obs_remove_raw_video_callback(Some(see_frame), eyes);
                 }
             }
         })?;
@@ -1001,8 +1056,12 @@ unsafe extern "C" fn see_packet(
 ) {
     // SAFETY: OBS passes a valid packet.
     let packet = unsafe { &*packet };
-    let key_frame = packet.type_ == sys::obs_encoder_type_OBS_ENCODER_VIDEO && packet.keyframe;
-    lock(&GAUGE).add(packet.dts_usec, packet.size as u64, key_frame);
+    let kind = match packet.type_ == sys::obs_encoder_type_OBS_ENCODER_VIDEO {
+        false => Packet::Sound,
+        true if packet.keyframe => Packet::KeyFrame,
+        true => Packet::Change,
+    };
+    lock(&GAUGE).add(packet.dts_usec, packet.size as u64, kind);
 }
 
 /// Called by OBS on the thread that makes the pictures. It needs the processor for a moment, but on
@@ -1011,20 +1070,39 @@ unsafe extern "C" fn hurry(_: *mut c_void) {
     system::hurry_this_thread();
 }
 
-/// Called by OBS on its video thread, with frames in the NV12 output format.
-unsafe extern "C" fn see_frame(_: *mut c_void, frame: *mut sys::video_data) {
-    // SAFETY: OBS passes a valid frame, whose first plane is the brightness, in rows of
-    // linesize[0] bytes, and the video output exists as long as it sends frames.
-    let (luma, stride, width, height) = unsafe {
+/// Called by OBS with the sound of a source, in floats, one plane per channel. `peak` is one of `PEAKS`.
+unsafe extern "C" fn hear(peak: *mut c_void, _: *mut sys::obs_source_t, audio: *const sys::audio_data, muted: bool) {
+    if muted {
+        return;
+    }
+    // SAFETY: `peak` points to a static. OBS passes valid sound: the planes it does not use are null,
+    // the others hold as many floats as it says.
+    let (peak, loudest) = unsafe {
+        let audio = &*audio;
+        let planes = audio.data.iter().filter(|plane| !plane.is_null());
+        let samples = planes.flat_map(|plane| slice::from_raw_parts(plane.cast::<f32>(), audio.frames as usize));
+        (&*peak.cast::<AtomicU32>(), samples.fold(0.0, |peak: f32, sample| peak.max(sample.abs())))
+    };
+    peak.fetch_max(loudest.to_bits(), Ordering::Relaxed);
+}
+
+/// Called by OBS on its video thread, with pictures in the format of the clips. `eyes` is one of the
+/// watchers.
+unsafe extern "C" fn see_frame(eyes: *mut c_void, frame: *mut sys::video_data) {
+    // SAFETY: `eyes` points to a static. OBS passes a valid frame, whose first plane is the brightness,
+    // in rows of linesize[0] bytes, and the video output exists as long as it sends frames.
+    let (eyes, luma, stride, width, height, wide) = unsafe {
         let video = sys::obs_get_video();
         let (width, height) = (sys::video_output_get_width(video), sys::video_output_get_height(video));
+        let wide = sys::video_output_get_format(video) == sys::video_format_VIDEO_FORMAT_P010;
         let (data, stride) = ((*frame).data[0], (*frame).linesize[0] as usize);
         if data.is_null() {
             return;
         }
-        (slice::from_raw_parts(data, stride * height as usize), stride, width as usize, height as usize)
+        let luma = slice::from_raw_parts(data, stride * height as usize);
+        (&*eyes.cast::<Mutex<Watcher>>(), luma, stride, width as usize, height as usize, wide)
     };
-    lock(&WATCHER).see(luma, stride, width, height);
+    lock(eyes).see(luma, stride, width, height, wide);
 }
 
 /// Changes some settings of a source, and keeps the others.

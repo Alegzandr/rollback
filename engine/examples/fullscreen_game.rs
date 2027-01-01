@@ -2,6 +2,7 @@
 //! `cargo run --example fullscreen_game -- SECONDS [WIDTH HEIGHT]`
 //! With a size, it first switches the screen to it, as games do, until it quits.
 //! With `REFUSE_HOOKS=1`, Windows keeps foreign libraries out of it, as an anti-cheat would.
+//! With `STILL=1`, it always shows the same picture.
 //! With `HIDE=1`, its window is kept out of captures.
 
 use std::time::{Duration, Instant};
@@ -133,13 +134,14 @@ fn main() -> Result<()> {
         }
         let target = target.expect("a render target");
 
+        let still = std::env::var_os("STILL").is_some();
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(seconds.into()) {
             let mut message = MSG::default();
             while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
                 DispatchMessageW(&message);
             }
-            let phase = start.elapsed().as_secs_f32().fract();
+            let phase = if still { 0.5 } else { start.elapsed().as_secs_f32().fract() };
             context.ClearRenderTargetView(&target, &[0.3 + phase * 0.6, 0.6, 0.9 - phase * 0.6, 1.0]);
             swap_chain.Present(1, DXGI_PRESENT(0)).ok()?;
             std::thread::sleep(Duration::from_millis(10));

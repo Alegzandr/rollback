@@ -46,6 +46,11 @@ impl Detector {
         self.known == Some(app)
     }
 
+    /// It was proven otherwise, and is seen at the next update if the capture counts as empty.
+    pub fn confirm(&mut self, app: u32) {
+        self.known = Some(app);
+    }
+
     /// The screen capture works, and not just for one image.
     pub fn has_picture(&self, now: Instant) -> bool {
         self.picture_since.is_some_and(|since| now - since >= BACK)
@@ -97,6 +102,14 @@ mod tests {
         let later = start + Duration::from_secs(60);
         assert_eq!(first_seen(&mut detector, later, &[(None, false); 20]), None);
         assert_eq!(first_seen(&mut detector, later + Duration::from_secs(2), &[(GAME, true); 5]), Some(0));
+    }
+
+    #[test]
+    fn a_proof_needs_no_wait() {
+        let (mut detector, start) = (Detector::default(), Instant::now());
+        assert_eq!(first_seen(&mut detector, start, &[(GAME, false); 20]), None);
+        detector.confirm(42);
+        assert!(detector.update(start + Duration::from_secs(3), GAME, true));
     }
 
     #[test]
