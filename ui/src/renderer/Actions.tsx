@@ -1,12 +1,10 @@
 import type { Clip } from '../shared/types.ts';
 import { DeleteButton } from './Delete.tsx';
-import { exact } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { openClip } from './open.ts';
 import { Star } from './Star.tsx';
 import { t } from './text.ts';
 
-export const lengthOf = (clip: Clip) => (clip.adjusted ? exact(clip.duration) : t.recorded(clip.duration));
 
 /** What to do with a clip: the same, in the same order, wherever one is shown. `primary`: the only
  * clip that the screen is about. */

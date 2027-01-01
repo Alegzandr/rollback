@@ -1,9 +1,9 @@
 import { type CSSProperties, useRef, useState } from 'react';
 import type { Clip } from '../shared/types.ts';
 import type { Day } from './days.ts';
-import { Actions, lengthOf } from './Actions.tsx';
+import { Actions } from './Actions.tsx';
 import { Check } from './Delete.tsx';
-import { clock, size } from './format.ts';
+import { clock, lengthOf, size } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { isMorphing } from './motion.ts';
 import { clickClip, useIsPicked } from './pick.ts';

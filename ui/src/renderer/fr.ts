@@ -1,7 +1,7 @@
 // Every text of the interface in French.
 
 import type { Texts } from './en.ts';
-import { duration, exact, gigabytes, size } from './format.ts';
+import { exact, gigabytes, size } from './format.ts';
 
 const lastOf = (seconds: number) => {
   if (seconds === 60) return 'la dernière minute';
@@ -69,11 +69,11 @@ export const fr: Texts = {
   pick: 'Sélectionner',
   pickHelp: 'Sélectionner (Ctrl + clic)',
   pickAll: 'Tout sélectionner',
+  pickNone: 'Tout désélectionner',
   picked: (count) => `${clips(count)} ${count < 2 ? 'sélectionné' : 'sélectionnés'}`,
   missing: 'Introuvable',
   preview: 'Aperçu',
   adjust: 'Ajuster',
-  recorded: (seconds) => `${duration(seconds)} enregistrées`,
   clipName: (app, when) => `${app}, ${when}`,
   noClips: 'Aucun clip pour l’instant',
   noClipsHelp: ['Appuie sur ', (seconds) => ` pendant une partie pour garder ${lastOf(seconds)}.`],

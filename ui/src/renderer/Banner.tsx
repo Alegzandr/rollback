@@ -84,7 +84,7 @@ export function Banner() {
             </button>
             <button
               type="button"
-              className="button primary"
+              className="button destructive"
               onClick={() => {
                 setAsking(false);
                 void call('cleanup.run').catch(() => {});

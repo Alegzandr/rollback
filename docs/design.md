@@ -104,7 +104,7 @@ Every screen handles all four:
 - Empty: one sentence on what to do + primary action.
 - Error: plain language, no technical code, retry button.
 - Success: what shows by itself is not said. The notice is for the rest: what can be undone and is easy to regret, what went on out of sight, what failed.
-- Undone: the same card offers to redo, from the same place. Ctrl + Z and Ctrl + Y do it too, also for what was not said, such as a star.
+- Undone: the same card offers to redo, from the same place. Ctrl + Z and Ctrl + Y do it too, also for what was not said, such as a star. A star taken off in Favorites is said: its clip leaves the screen.
 - A notice carries what comes next when there is something: undo, open the folder, export, try again. One button, two at most, and never one that the screen already shows.
 - A notice leaves after 10 seconds, never under the mouse. A failure stays until it is closed.
 - Confirm: only what would be lost for good or was protected, such as a favorite, or an export that quitting would stop. The button says what it does, and Escape cancels. Everything else is undone, not asked.

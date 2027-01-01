@@ -8,7 +8,7 @@ import { Icon, type IconName } from './Icon.tsx';
 import { ClipList } from './List.tsx';
 import { openClip } from './open.ts';
 import { usePicking } from './pick.ts';
-import { go, useStore } from './store.ts';
+import { getState, go, useStore } from './store.ts';
 import { appName, t } from './text.ts';
 import { capital, dayLine, Timeline, yearOf } from './Timeline.tsx';
 
@@ -41,7 +41,8 @@ export function Gallery() {
     if (view !== 'timeline' || !clips[0]) return;
     const latest = clips[0];
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) openClip(latest);
+      if (event.key !== 'Enter' || getState().picked.size > 0) return;
+      if (!(event.target instanceof HTMLButtonElement || event.target instanceof HTMLSelectElement)) openClip(latest);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
