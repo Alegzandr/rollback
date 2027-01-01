@@ -27,6 +27,7 @@ use crate::{
     capture::buffered,
     config::Config,
     rate::nominal,
+    sound,
     status::Status,
     system,
 };
@@ -111,6 +112,10 @@ impl Host for Windows {
             Ok(audio::devices(kind)?.into_iter().map(device).collect())
         };
         Ok(SoundDevices { outputs: list(Kind::Output)?, microphones: list(Kind::Microphone)? })
+    }
+
+    fn preview_alert(&self, volume: u32) {
+        sound::preview(volume);
     }
 
     fn starts_with_windows(&self) -> bool {

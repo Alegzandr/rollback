@@ -15,6 +15,7 @@ It keeps the last minutes of the primary screen in memory. F8 writes them to an 
 
 - Both tracks follow the devices of Windows, unless the settings name one. While a chosen device is unplugged, the one of Windows takes over, and the buffer goes on.
 - Rollback's own sounds stay out of clips. While one plays, for less than two seconds, the PC sound comes from a capture that leaves Rollback out. Windows only offers it for all outputs at once, so it does not serve the rest of the time: programs that pass the sound from one output to another would double it.
+- The settings choose how loud these sounds are, 50% at first, about half as loud as the files. The engine plays the preview too, so it stays out of clips like the others.
 - A microphone near loudspeakers still hears them.
 
 ## Codec and frame rate

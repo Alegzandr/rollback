@@ -24,6 +24,10 @@ export const decimal = (value: number) => numbers[1]!.format(value);
 /** 82.5, or 120. */
 export const rate = (value: number) => loose.format(value);
 
+const percents = new Intl.NumberFormat(locale, { style: 'percent' });
+/** "50%", from 50. */
+export const percent = (value: number) => percents.format(value / 100);
+
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 const [mb, gb, tb] = french ? ['Mo', 'Go', 'To'] : ['MB', 'GB', 'TB'];

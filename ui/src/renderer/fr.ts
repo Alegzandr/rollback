@@ -171,6 +171,8 @@ export const fr: Texts = {
   sound: 'Son',
   soundDevice: 'Son à enregistrer',
   microphoneDevice: 'Micro',
+  alertVolume: 'Son de sauvegarde',
+  alertVolumeHelp: 'Joué quand tu sauvegardes un clip, jamais dedans',
   deviceUnplugged: (name) =>
     name ? `Ton choix est débranché. En attendant, Rollback enregistre ${name}.` : 'Ton choix est débranché.',
   deviceMissing: 'Appareil débranché',

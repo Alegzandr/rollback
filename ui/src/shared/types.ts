@@ -77,6 +77,8 @@ export interface Settings {
   /** Identifiers of Windows. */
   soundDevice: string | null;
   microphoneDevice: string | null;
+  /** Of Rollback's own sounds, from 0 to 100. */
+  alertVolume: number;
 }
 
 export type SettingChange = { [K in Exclude<keyof Settings, 'folder'>]: { key: K; value: Settings[K] } }[Exclude<
@@ -183,6 +185,8 @@ export interface Calls {
   'export.seen': [undefined, null];
   'settings.set': [SettingChange, null];
   'sound.devices': [undefined, SoundDevices];
+  /** Plays the sound of a saved clip at this volume. */
+  'alert.preview': [number, null];
   /** Whether the engine starts with Windows. */
   'startup.get': [undefined, boolean];
   'startup.set': [boolean, boolean];

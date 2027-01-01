@@ -232,6 +232,10 @@ impl Server {
                 Value::Null
             }
             "sound.devices" => json!(core.host.sound_devices()?),
+            "alert.preview" => {
+                core.host.preview_alert(params(input)?);
+                Value::Null
+            }
             "startup.get" => json!(core.host.starts_with_windows()),
             "startup.set" => {
                 core.host.start_with_windows(params(input)?)?;
