@@ -12,6 +12,7 @@ use crate::cleanup::GB;
 /// The same values as in the engine, for what the file does not say.
 const HEIGHT: u32 = 1080;
 const FPS: f64 = 60.0;
+const MAX_FPS: f64 = 120.0;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,7 +85,7 @@ impl SettingsFile {
                 Some(word) if word.eq_ignore_ascii_case("native") => None,
                 _ => Some(whole("resolution").unwrap_or(HEIGHT)),
             },
-            fps: number("fps").unwrap_or(FPS),
+            fps: number("fps").unwrap_or(FPS).min(MAX_FPS),
             folder: text("folder").map(PathBuf::from),
             max_space: number("max_space").map(|size| (size * GB as f64) as u64),
             sound_device: text("sound_device").map(str::to_owned),
@@ -164,6 +165,9 @@ mod tests {
             microphone_device: None,
         };
         assert_eq!(file.read(), expected);
+        // The engine records no more than its limit.
+        write(Change::Fps(240.0));
+        assert_eq!(file.read().fps, 120.0);
         write(Change::Fps(60.0));
         write(Change::Resolution(None));
         write(Change::MaxSpace(None));

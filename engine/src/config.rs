@@ -26,7 +26,7 @@ clip_seconds = 300
 # of the picture never changes.
 resolution = 1080
 
-# Any number, up to the refresh rate of the screen.
+# Any number up to 120, or to the refresh rate of the screen if it is lower.
 fps = 60
 
 # Where clips go, such as 'D:\\Clips', between single quotes. Empty: Videos\\Rollback, which also
@@ -43,9 +43,11 @@ sound_device = ''
 microphone_device = ''
 ";
 
+const FPS_COMMENT: &str = "# Any number up to 120, or to the refresh rate of the screen if it is lower.\n";
+
 /// What the default file held before 1080 and 60: a comment, the value nobody chose, and what
 /// replaces both. Past this change, the same value is a choice and stays.
-const OLD_DEFAULTS: [[&str; 4]; 3] = [
+const OLD_DEFAULTS: [[&str; 4]; 4] = [
     [
         "# \"native\", or a lower height such as 1080. The shape of the picture never changes.\n",
         "resolution = \"native\"",
@@ -56,20 +58,21 @@ const OLD_DEFAULTS: [[&str; 4]; 3] = [
     [
         "# \"auto\" follows the screen without exceeding 120. Or any number up to its refresh rate.\n",
         "fps = \"auto\"",
-        "# Any number, up to the refresh rate of the screen.\n",
+        FPS_COMMENT,
         "fps = 60",
     ],
-    [
-        "# \"auto\", or any number up to the refresh rate of the screen.\n",
-        "fps = \"auto\"",
-        "# Any number, up to the refresh rate of the screen.\n",
-        "fps = 60",
-    ],
+    ["# \"auto\", or any number up to the refresh rate of the screen.\n", "fps = \"auto\"", FPS_COMMENT, "fps = 60"],
+    // Before the limit of 120. The value itself stays.
+    ["# Any number, up to the refresh rate of the screen.\n", "fps = 60", FPS_COMMENT, "fps = 60"],
 ];
 
 pub const MIN_CLIP_SECONDS: u32 = 15;
 const DEFAULT_HEIGHT: u32 = 1080;
 const DEFAULT_FPS: u32 = 60;
+
+/// Past it, encoders refuse pictures on the best graphics cards of today, and clips get heavy for a
+/// difference that few screens show. `services` holds the same one.
+const MAX_FPS: u32 = 120;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -169,6 +172,10 @@ impl Config {
             log::warn!("clip_seconds is {}, using the minimum of {MIN_CLIP_SECONDS}", config.clip_seconds);
             config.clip_seconds = MIN_CLIP_SECONDS;
         }
+        if config.fps > MAX_FPS {
+            log::warn!("fps is {}, using the maximum of {MAX_FPS}", config.fps);
+            config.fps = MAX_FPS;
+        }
         Ok(config)
     }
 
@@ -261,13 +268,15 @@ mod tests {
     #[test]
     fn words_are_read() {
         let read = |text| Config::parse(text).map(|config| (config.resolution, config.fps)).unwrap();
-        assert_eq!(read("resolution = \"native\"\nfps = 144"), (None, 144));
+        assert_eq!(read("resolution = \"native\"\nfps = 90"), (None, 90));
+        // Files written when more was allowed.
+        assert_eq!(read("resolution = \"native\"\nfps = 240"), (None, MAX_FPS));
         assert_eq!(read("resolution = \"auto\"\nfps = \"auto\""), (Some(1080), 60));
     }
 
     #[test]
     fn old_defaults_move_to_the_new_ones_once() {
-        let [height, rate, older_rate] = OLD_DEFAULTS;
+        let [height, rate, older_rate, before_limit] = OLD_DEFAULTS;
         let file = |rate: [&str; 4], height_value: &str, rate_value: &str| {
             format!("clip_seconds = 60\n\n{}{height_value}\n\n{}{rate_value}\n\nfolder = ''\n", height[0], rate[0])
         };
@@ -278,7 +287,7 @@ mod tests {
             assert_eq!(config.clip_seconds, 60);
             (config.resolution, config.fps, new)
         };
-        for rate in [rate, older_rate] {
+        for rate in [rate, older_rate, before_limit] {
             let (resolution, fps, new) = moved(&file(rate, height[1], rate[1]));
             assert_eq!((resolution, fps), (Some(1080), 60));
             assert!(
@@ -288,8 +297,8 @@ mod tests {
             // What Notepad may leave.
             assert_eq!(moved(&file(rate, height[1], rate[1]).replace('\n', "\r\n")).2, new);
             // Choices.
-            let (resolution, fps, new) = moved(&file(rate, "resolution = 720", "fps = 144"));
-            assert_eq!((resolution, fps), (Some(720), 144));
+            let (resolution, fps, new) = moved(&file(rate, "resolution = 720", "fps = 90"));
+            assert_eq!((resolution, fps), (Some(720), 90));
             assert_eq!(with_new_defaults(&new.replace("resolution = 720", "resolution = \"native\"")), None);
         }
         assert_eq!(with_new_defaults(DEFAULT_FILE), None);

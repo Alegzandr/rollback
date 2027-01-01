@@ -56,7 +56,7 @@ export default {
     title: 'Nothing to set up.|The right choices are made.',
     text: 'Install it and play. If a choice does not suit you, everything fits on one screen.',
     rows: [
-      ['Picture', '1080p at 60 frames per second', 'Sharp and smooth, without filling your disk. Go up to the resolution and refresh rate of your screen if you like.'],
+      ['Picture', '1080p at 60 frames per second', 'Sharp and smooth, without filling your disk. Go up to the resolution of your screen and 120 frames per second if you like.'],
       ['Format', 'The best your graphics card can do', 'AV1, or HEVC, or H.264. Rollback tries them and keeps the first one that really works.'],
       ['Sound', 'The PC and your mic, apart', 'On two tracks. It follows your headset when you switch, and its own sound is never in the clip.'],
       ['Space', 'A tenth of your disk', 'Past that, the oldest clips go to the recycle bin. A favorite never leaves.'],
@@ -164,7 +164,7 @@ export default {
 <tr><td>Shortcut</td><td>F8</td><td>A key or a combination. Windows keeps F12 for itself.</td></tr>
 <tr><td>Clip length</td><td>5 minutes</td><td>From 15 seconds. The longer it is, the more memory it takes, up to a quarter of the PC’s.</td></tr>
 <tr><td>Resolution</td><td>1080p</td><td>Up to that of your screen, never enlarged. An ultrawide screen keeps its shape.</td></tr>
-<tr><td>Frame rate</td><td>60</td><td>Up to the refresh rate of your screen.</td></tr>
+<tr><td>Frame rate</td><td>60</td><td>Up to 120, or the refresh rate of your screen if it is lower.</td></tr>
 <tr><td>Sound and microphone</td><td>Same as Windows</td><td>If the device you chose is unplugged, the one of Windows takes over.</td></tr>
 <tr><td>Clips folder</td><td>Videos\\Rollback</td><td>If you change it, Rollback offers to move your clips.</td></tr>
 <tr><td>Maximum space</td><td>10% of the disk</td><td>Between 25 and 200 GB at first.</td></tr>
