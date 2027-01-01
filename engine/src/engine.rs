@@ -305,8 +305,12 @@ impl<'a> Engine<'a> {
             if last_slow_tick.elapsed() >= SLOW_TICK {
                 last_slow_tick = Instant::now();
                 let moment = Moment { running: start.elapsed(), buffer: self.setup.limits.length };
-                let busy = self.worker.is_busy() || self.services.as_ref().is_some_and(|services| services.is_busy());
-                if !busy && updater.should_apply(&moment) && updater.apply(&[BACKGROUND.into()]) {
+                // In this order: nearly always, no update waits and nothing else has to be asked.
+                if updater.should_apply(&moment)
+                    && !self.worker.is_busy()
+                    && !self.services.as_ref().is_some_and(|services| services.is_busy())
+                    && updater.apply(&[BACKGROUND.into()])
+                {
                     return Ok(Exit::Quit);
                 }
                 self.follow_settings();

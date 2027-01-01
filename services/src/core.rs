@@ -157,7 +157,10 @@ impl Core {
         if *current != status {
             let was_playing = current.game_in_front;
             let playing = status.game_in_front;
-            self.send("status", &json!(status));
+            // Ten numbers written as text every second would be for nobody.
+            if self.is_watched() {
+                self.send("status", &json!(status));
+            }
             *current = status;
             drop(current);
             // What waited for the end of the game.
