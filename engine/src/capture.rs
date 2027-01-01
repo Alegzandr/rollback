@@ -682,9 +682,11 @@ impl Recorder {
         Ok(picture)
     }
 
-    /// OBS announces the stop slightly before the output accepts changes again.
+    /// Asked politely, OBS first encodes all that the encoder is behind: 20 seconds and more when it
+    /// cannot follow, for a buffer that is thrown away. It announces the stop slightly before the
+    /// output accepts changes again.
     fn stop_output(&self) -> Result<()> {
-        self.output.stop()?;
+        self.output.force_stop()?;
         let start = Instant::now();
         while self.output.is_active()? {
             ensure!(start.elapsed() < STOP_TIMEOUT, "OBS did not stop");

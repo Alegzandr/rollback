@@ -58,9 +58,9 @@ use windows::{
                 SHQueryUserNotificationState, ShellExecuteW,
             },
             WindowsAndMessaging::{
-                ASFW_ANY, AllowSetForegroundWindow, GetClassNameW, GetForegroundWindow, GetSystemMetrics,
-                GetWindowDisplayAffinity, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, SM_CMONITORS,
-                SW_SHOWNORMAL, WDA_NONE,
+                ASFW_ANY, AllowSetForegroundWindow, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetSystemMetrics,
+                GetWindowDisplayAffinity, GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
+                SM_CMONITORS, SW_SHOWNORMAL, WDA_NONE, WS_CAPTION,
             },
         },
     },
@@ -101,14 +101,40 @@ pub struct App {
     pub executable: String,
     /// Whether its window covers the whole primary screen.
     pub covers_screen: bool,
+    /// Whether it has a title bar, drawn by Windows or by the program, like any window that is only maximized.
+    pub title_bar: bool,
     /// Whether it asks Windows to keep its window out of captures, which then show what is behind.
     pub hidden: bool,
 }
+
+/// They cover the screen too, for a film for example.
+const NOT_GAMES: [&str; 14] = [
+    "chrome",
+    "msedge",
+    "firefox",
+    "brave",
+    "opera",
+    "vivaldi",
+    "arc",
+    "vlc",
+    "mpv",
+    "mpc-hc64",
+    "mpc-be64",
+    "PotPlayerMini64",
+    "Microsoft.Media.Player",
+    "POWERPNT",
+];
 
 impl App {
     /// The taskbar, the desktop and the file explorer.
     pub fn is_shell(&self) -> bool {
         self.executable.eq_ignore_ascii_case("explorer.exe")
+    }
+
+    /// A guess: Windows does not tell games from other programs.
+    pub fn is_game(&self) -> bool {
+        let name = self.executable.rsplit_once('.').map_or(self.executable.as_str(), |(name, _)| name);
+        self.covers_screen && !self.title_bar && !NOT_GAMES.iter().any(|other| name.eq_ignore_ascii_case(other))
     }
 }
 
@@ -313,6 +339,7 @@ pub fn foreground_app() -> Option<App> {
     let mut process_id = 0;
     let covers_screen;
     let mut affinity = 0;
+    let title_bar;
     let path;
     // SAFETY: every buffer is local and passed with its length.
     unsafe {
@@ -331,6 +358,7 @@ pub fn foreground_app() -> Option<App> {
         if process_id == 0 || process_id == std::process::id() {
             return None;
         }
+        title_bar = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
         // Reads what Windows knows of the window. A failure leaves it at zero, for "not hidden".
         let _ = GetWindowDisplayAffinity(window, &mut affinity);
         GetWindowTextW(window, &mut title);
@@ -343,6 +371,7 @@ pub fn foreground_app() -> Option<App> {
         class: wide_to_string(&class),
         executable: path.rsplit('\\').next().unwrap_or(&path).to_owned(),
         covers_screen,
+        title_bar,
         hidden: affinity != WDA_NONE.0,
     })
 }
@@ -433,6 +462,15 @@ pub fn has_obs_hook(process_id: u32) -> bool {
 
 /// Whether a program with this file name is running.
 pub fn is_running(name: &str) -> bool {
+    any_process(|process| wide_to_string(&process.szExeFile).eq_ignore_ascii_case(name))
+}
+
+/// Whether this process is still there. Does not open it.
+pub fn is_alive(process_id: u32) -> bool {
+    any_process(|process| process.th32ProcessID == process_id)
+}
+
+fn any_process(fits: impl Fn(&PROCESSENTRY32W) -> bool) -> bool {
     let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
     // SAFETY: the structure is local and declares its size, and the handle is closed exactly once.
     unsafe {
@@ -440,7 +478,7 @@ pub fn is_running(name: &str) -> bool {
         let mut found = false;
         let mut more = Process32FirstW(list, &mut entry).is_ok();
         while more && !found {
-            found = wide_to_string(&entry.szExeFile).eq_ignore_ascii_case(name);
+            found = fits(&entry);
             more = Process32NextW(list, &mut entry).is_ok();
         }
         let _ = CloseHandle(list);

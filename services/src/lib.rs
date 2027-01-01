@@ -35,6 +35,7 @@ use std::{
 use anyhow::{Context, Result};
 use chrono::{DateTime, Local};
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::{core::Core, library::Task, server::Server};
 
@@ -198,6 +199,20 @@ impl Services {
         self.core.moments.is_busy()
             || self.core.exports.is_busy()
             || !self.core.db().moves().unwrap_or_default().is_empty()
+    }
+
+    pub fn has_interface(&self) -> bool {
+        self.core.is_watched()
+    }
+
+    /// The user is adjusting a clip, or waits for the end of something.
+    pub fn is_interface_working(&self) -> bool {
+        self.has_interface() && (self.core.viewed_clip().is_some() || self.is_busy())
+    }
+
+    /// The interface remembers where it is, then ends. What the services are doing goes on.
+    pub fn close_interface(&self) {
+        self.core.send("leave", &Value::Null);
     }
 
     fn send(&self, task: Task) {

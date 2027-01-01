@@ -32,7 +32,7 @@ One `config.toml` file, created with the default values and reloaded live. The f
 | Shortcut | F8 | Single key, or combination with Ctrl, Alt, Shift, Win |
 | Clip length | 5 min, or less if the RAM limit does not allow it | From 15 s to the maximum the RAM allows |
 | Resolution | 1080p, or the one of the screen if it is lower | Native, or any lower resolution |
-| Frames per second | 60, or the refresh rate of the screen if it is lower | Any value up to the screen refresh rate |
+| Frames per second | 60, or the refresh rate of the screen if it is lower | Any value up to 120, or to the screen refresh rate if it is lower |
 | Clip folder | `Videos\Rollback` | Any folder |
 | Sound to record | The output Windows uses | Any plugged output |
 | Microphone | The one Windows uses | Any plugged microphone |
@@ -48,7 +48,7 @@ For the frame rate, the codec and HDR, log what was chosen and why.
 - Test both OBS screen capture methods, DXGI and Windows Graphics Capture, then keep the better one based on measurements. Kept: DXGI. Both recorded 600 frames without a late or skipped one, but behind an exclusive game WGC freezes without a sign, while DXGI gives nothing, which can be detected.
 - 1080p and 60 frames per second by default (Alex, 2026-12-29). Keep the shape of the desktop, and never enlarge a smaller one: 2560 x 1440 gives 1920 x 1080, 3440 x 1440 gives 2580 x 1080.
 - Up to the native resolution when the user asks for it.
-- When the user asks for more, no frame rate cap other than the screen refresh rate and what the encoder can really sustain.
+- 120 frames per second at most (Alex, 2027-01-01), within the screen refresh rate and what the encoder can really sustain.
 
 ### Games at another resolution
 Players often run a game in 4:3 stretched over a 16:9 screen. Their clip must look like what they saw.
@@ -139,7 +139,7 @@ Measure FPS and latency with PresentMon: three runs with nothing, three with the
 7. Write `RESULTS.md` with in-game FPS, latency, buffer RAM and clip size for:
    - the screen capture and the game capture
    - AV1, HEVC and H.264 (a command-line option, for tests only, forces the codec)
-   - 60, 120, 240 and 480 frames per second
+   - 60 and 120 frames per second
 
 Since 2026-12-28, go through all of them without stopping. What only a real game can tell is tested at the end.
 

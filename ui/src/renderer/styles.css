@@ -1,62 +1,37 @@
 /* The tokens of brand/DESIGN.md. Nothing below them has a color of its own. */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --accent: #FFDD14;
   --accent-hover: #F0CD00;
-  --accent-soft: #FFF6C2;
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
   --on-accent: #14161A;
-  --focus: #14161A;
+  --focus: #FFDD14;
 
-  --canvas: #F7F8FA;
-  --surface: #FFF;
-  --surface-muted: #F3F4F6;
-  --hover: #E9EBEF;
-  --border: #E6E8EC;
-  --border-strong: #D3D7DE;
-  --text: #14161A;
-  --text-muted: #5E6470;
-  --text-subtle: #6B717C;
+  --canvas: #0E0F12;
+  --surface: #16181D;
+  --surface-muted: #1D2026;
+  --hover: #282C35;
+  --border: #272A31;
+  --border-strong: #353942;
+  --text: #ECEEF1;
+  --text-muted: #A0A6B1;
+  --text-subtle: #8B919D;
 
-  --success: #17804A; --success-soft: #E7F6EE;
-  --danger: #C8322B;  --danger-soft: #FDECEA;
-  --warning: #965900; --warning-soft: #FDF3E1;
+  --success: #4CC38A; --success-soft: rgba(23,128,74,.18);
+  --danger: #FF7F78;  --danger-soft: rgba(200,50,43,.18);
+  --warning: #F5A04C; --warning-soft: rgba(168,100,0,.20);
 
   --radius-sm: 6px;
   --radius: 8px;
   --radius-lg: 12px;
-  --shadow-pop: 0 8px 24px rgba(20,22,26,.10);
+  --shadow-pop: 0 8px 24px rgba(0,0,0,.5);
 
-  --regular: 400;
-  --medium: 520;
-  --title: 620;
-  --strong: 680;
+  --regular: 380;
+  --medium: 500;
+  --title: 600;
+  --strong: 660;
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #0E0F12;
-    --surface: #16181D;
-    --surface-muted: #1D2026;
-    --hover: #282C35;
-    --border: #272A31;
-    --border-strong: #353942;
-    --text: #ECEEF1;
-    --text-muted: #A0A6B1;
-    --text-subtle: #8B919D;
-    --focus: #FFDD14;
-    --success: #4CC38A; --danger: #FF7F78; --warning: #F5A04C;
-    --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-    --success-soft: rgba(23,128,74,.18);
-    --danger-soft: rgba(200,50,43,.18);
-    --warning-soft: rgba(168,100,0,.20);
-    --shadow-pop: 0 8px 24px rgba(0,0,0,.5);
-    /* Light on dark looks bolder than it is. */
-    --regular: 380;
-    --medium: 500;
-    --title: 600;
-    --strong: 660;
-  }
 }
 
 @font-face {
@@ -185,9 +160,8 @@ svg {
   align-items: center;
   gap: var(--s2);
 }
-/* On a light background the logo is in a single color. */
 .logo-first {
-  fill: currentColor;
+  fill: var(--accent);
 }
 .entry {
   position: relative;
@@ -1060,7 +1034,7 @@ dialog .danger {
   width: 18px;
   height: 18px;
   border-radius: 9px;
-  background: light-dark(var(--surface), var(--text));
+  background: var(--text);
   transition: transform 120ms ease-out;
 }
 .switch:checked {
@@ -1197,11 +1171,6 @@ kbd {
   margin-top: -8px;
   cursor: pointer;
   touch-action: none;
-}
-@media (prefers-color-scheme: dark) {
-  .logo-first {
-    fill: var(--accent);
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {

@@ -28,7 +28,7 @@ The first mockups (https://claude.ai/artifact/Wdp58Px294zoHSwpr6mCgg) only settl
 - **Settings**: good defaults come first, so that most players never open this screen. Only choices that are useful to a player: shortcut, clip length, clips folder, frame rate, resolution, maximum space, sound to record, microphone and start with Windows. Before adding one, look for a default that makes it unnecessary. Each row shows what Rollback chose, why, and lets the user change it. No codec or HDR setting: they are too technical, the engine decides.
 - **Menu**: Clips, Favorites, Settings and the space used, in the title bar, to leave the full width to the clips. The re-cut screen replaces it with the name of the clip.
 - **States**: empty, loading, error and success are covered on every screen.
-- **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Mona Sans font, bundled. Dark or light theme, following Windows, with no setting.
+- **Style**: neutral grays and a single accent, the logo yellow `#FFDD14`, reserved for the primary action, the active item and the selection. Mona Sans font, bundled. One dark theme, whatever Windows uses (Alex, 2027-01-01).
 - **Logo**: SVG files in `brand/logo/`. The ROLLBACK name is a drawing, never typed in a font. The app shows the full version, with its speed cuts. The version without them is only for icons below 48 px, such as the tray.
 
 ## Languages
@@ -96,7 +96,8 @@ One click opens the list of sites, a second one starts. No setting: Rollback kno
 - Closing or minimizing the window quits the application at once. Only the tray icon of the engine remains: a double click opens the interface, a right click offers Open and Close, plus Update only while an update is ready to apply.
 - When it is reopened, the user gets back the same view, the same clip, the same selection and the same position.
 - A moment being kept, or an export, is finished anyway, because the engine does it.
-- Window visible but inactive, for example on a second screen during a game: playback paused, no animation, no rendering.
+- A game that comes to the front closes the window too, even on another screen, to get its memory (Alex, 2027-01-01). If the user was adjusting a clip, or waiting for an export or a move, the window comes back where it was once the game has ended. Otherwise it stays closed, as it does when it was closed before the game. Windows does not tell games from other programs: a browser, a video player or a maximized window does not count.
+- Window visible but inactive, for example opened again on a second screen during a game: playback paused, no animation, no rendering.
 - No launch of the interface at Windows startup. Only the engine starts, with its tray icon. "Start with Windows" in the settings is on after the first installation. It is the switch of the Windows task manager, so both always agree, and an update never turns it on again.
 
 ## Budgets

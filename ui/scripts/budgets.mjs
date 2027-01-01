@@ -4,12 +4,13 @@
 //   node scripts/budgets.mjs PROGRAM STANDALONE [REPORT]
 //
 // PROGRAM is Rollback-UI, STANDALONE the example of the services, REPORT a Markdown file. Needs
-// ffmpeg in the PATH, or in ROLLBACK_FFMPEG. Exits with 1 when the behaviour is wrong or, with
+// ffmpeg in the PATH, or in ROLLBACK_FFMPEG. ROLLBACK_LONG and ROLLBACK_SHORT replace the generated clips
+// by recordings of Rollback, of 120 and 8 seconds. Exits with 1 when the behaviour is wrong or, with
 // --strict, when a budget is exceeded: a PC without a graphics card cannot hold them all.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,8 +59,11 @@ function fillFolder() {
   mkdirSync(clips);
   const long = path.join(folder, 'long.mp4');
   const short = path.join(folder, 'short.mp4');
-  record(long, 120, ['-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '20M']);
-  record(short, 8, ['-c:v', 'libx264', '-preset', 'ultrafast']);
+  const { ROLLBACK_LONG, ROLLBACK_SHORT } = process.env;
+  if (ROLLBACK_LONG) copyFileSync(ROLLBACK_LONG, long);
+  else record(long, 120, ['-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '20M']);
+  if (ROLLBACK_SHORT) copyFileSync(ROLLBACK_SHORT, short);
+  else record(short, 8, ['-c:v', 'libx264', '-preset', 'ultrafast']);
   // A file that changed a moment ago may still be written: it would not be read yet.
   const old = new Date(Date.now() - 60_000);
   for (const file of [long, short]) utimesSync(file, old, old);
@@ -76,7 +80,8 @@ function fillFolder() {
 /** Every process of the interface: how many, their memory in MB and their time on the CPU. */
 function usage() {
   if (windows) {
-    const script = `$p = @(Get-Process Rollback-UI -ErrorAction SilentlyContinue); $c = @(Get-Counter -ErrorAction SilentlyContinue '\\Process(Rollback-UI*)\\Working Set - Private').CounterSamples; "$($p.Count) $(($c | Measure-Object CookedValue -Sum).Sum) $(($p | Measure-Object CPU -Sum).Sum)"`;
+    // Not Get-Counter, whose names follow the language of Windows.
+    const script = `$p = @(Get-Process Rollback-UI -ErrorAction SilentlyContinue); $c = @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "Name LIKE 'Rollback-UI%'"); "$($p.Count) $([long]($c | Measure-Object WorkingSetPrivate -Sum).Sum) $([double]($p | Measure-Object CPU -Sum).Sum)"`;
     const text = execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' });
     const [count, bytes, cpu] = text.trim().split(' ').map((value) => Number(value.replace(',', '.')));
     return { count, memory: bytes / 1024 ** 2, cpu };
@@ -111,6 +116,8 @@ async function open(selector) {
   const page = await until('Its page', () => browser.contexts()[0].pages()[0]);
   page.on('pageerror', (error) => problems.push(error.message));
   await page.waitForSelector(selector, { timeout: 20_000 });
+  // A fast PC has the clips in the page before it draws them.
+  await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
   // Seen by the page itself, on the clock of the system: connecting takes longer than drawing.
   const drawn = await page.evaluate(() => performance.timeOrigin + performance.getEntriesByName('first-contentful-paint')[0].startTime);
   const close = async () => {
@@ -145,8 +152,11 @@ async function main() {
   try {
     await scenario(engine);
   } finally {
+    const ended = new Promise((resolve) => engine.on('exit', resolve));
     engine.stdin.end('quit\n');
     if (last?.exitCode === null) last.kill();
+    // Its files cannot be deleted before.
+    await Promise.race([ended, sleep(10_000)]);
   }
 }
 
@@ -249,15 +259,17 @@ async function scenario(engine) {
   const recording = path.join(clips, readdirSync(clips).filter((name) => name.endsWith('_cs2.mp4')).toSorted().at(-1));
   const whole = statSync(recording).size;
   const asked = Date.now();
-  await page.getByRole('button', { name: 'Keep this moment' }).click();
-  await page.getByText('Moment kept').waitFor({ timeout: 20_000 });
+  // The interface speaks the language of Windows.
+  const french = (await page.evaluate(() => window.rollback.language)) === 'fr';
+  await page.getByRole('button', { name: french ? 'Garder ce moment' : 'Keep this moment' }).click();
+  await page.getByText(french ? 'Moment gardé' : 'Moment kept').waitFor({ timeout: 20_000 });
   budget('Keeping a moment', Date.now() - asked, 'ms', 2000);
   assert.ok(statSync(recording).size < whole / 2, 'The recording was not replaced');
 
   // Ready to post, next to the clips, with a single sound.
-  await page.getByRole('button', { name: 'Export for socials' }).first().click();
+  await page.getByRole('button', { name: french ? 'Exporter pour les réseaux' : 'Export for socials' }).first().click();
   await page.getByRole('button', { name: /^Discord/ }).click();
-  await page.getByText('Ready for Discord').waitFor({ timeout: 120_000 });
+  await page.getByText(french ? 'Prêt pour Discord' : 'Ready for Discord').waitFor({ timeout: 120_000 });
   const exported = readdirSync(path.join(clips, 'Exports'));
   assert.equal(exported.length, 1);
   assert.ok(exported[0].endsWith('_discord.mp4') && statSync(path.join(clips, 'Exports', exported[0])).size < 20_000_000);

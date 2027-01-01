@@ -4,7 +4,7 @@
 //! cargo run --example standalone -- DATA_FOLDER CLIPS_FOLDER PIPE
 //! ```
 //!
-//! Then type `save FILE`, `hidden FILE`, `full`, `game`, `desktop` or `quit`. The recycle bin is a folder.
+//! Then type `save FILE`, `hidden FILE`, `full`, `game`, `desktop`, `leave` or `quit`. The recycle bin is a folder.
 
 use std::{
     fs,
@@ -114,6 +114,7 @@ fn main() -> Result<()> {
         match line?.trim() {
             "quit" => break,
             "full" => services.save_failed(Problem::DiskFull),
+            "leave" => services.close_interface(),
             command @ ("game" | "desktop") => {
                 status.game_in_front = command == "game";
                 services.set_status(status.clone());

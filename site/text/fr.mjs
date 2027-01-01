@@ -56,7 +56,7 @@ export default {
     title: 'Rien à régler.|C’est déjà fait.',
     text: 'Installe-le et joue. Si tu veux changer quelque chose, tout tient sur un seul écran.',
     rows: [
-      ['Image', '1080p à 60 images par seconde', 'Net et fluide, sans remplir ton disque. Tu peux monter jusqu’à la résolution et la fréquence de ton écran.'],
+      ['Image', '1080p à 60 images par seconde', 'Net et fluide, sans remplir ton disque. Tu peux monter jusqu’à la résolution de ton écran et 120 images par seconde.'],
       ['Format', 'Le meilleur de ta carte graphique', 'AV1, sinon HEVC, sinon H.264. Rollback les essaie et garde le premier qui marche vraiment.'],
       ['Son', 'Le PC et ton micro, séparés', 'Sur deux pistes. Rollback suit ton casque quand tu en changes, et son bip ne s’entend jamais dans le clip.'],
       ['Place', 'Un dixième de ton disque', 'Au-delà, les plus vieux clips partent à la corbeille. Jamais tes favoris.'],
@@ -164,7 +164,7 @@ export default {
 <tr><td>Raccourci</td><td>F8</td><td>Une touche ou une combinaison. Windows se réserve F12.</td></tr>
 <tr><td>Durée des clips</td><td>5 minutes</td><td>À partir de 15 secondes. Plus c’est long, plus il faut de mémoire vive, avec un maximum d’un quart de celle du PC.</td></tr>
 <tr><td>Résolution</td><td>1080p</td><td>Jusqu’à celle de ton écran, jamais agrandie. Un écran ultra-large garde sa forme.</td></tr>
-<tr><td>Images par seconde</td><td>60</td><td>Jusqu’à la fréquence de ton écran.</td></tr>
+<tr><td>Images par seconde</td><td>60</td><td>Jusqu’à 120, ou la fréquence de ton écran si elle est plus basse.</td></tr>
 <tr><td>Son et micro</td><td>Comme Windows</td><td>Si l’appareil choisi est débranché, celui de Windows prend le relais.</td></tr>
 <tr><td>Dossier des clips</td><td>Vidéos\\Rollback</td><td>Si tu en changes, Rollback te propose de déplacer tes clips.</td></tr>
 <tr><td>Espace maximum</td><td>10 % du disque</td><td>Entre 25 et 200 Go selon ton disque.</td></tr>

@@ -1,7 +1,7 @@
 // One window. Closing or minimizing it ends every process: the engine keeps recording, and its
 // tray icon opens the interface again.
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
 import path from 'node:path';
 import type { Memory, Snapshot } from '../shared/types.ts';
 import { Engine } from './engine.ts';
@@ -21,9 +21,8 @@ const SELFCUT = process.env.ROLLBACK_SELFCUT ?? 'https://selfcut.alegzandr.com/a
 
 /** Same height as the bar at the top of the page. */
 const TOP_BAR = 56;
-const PAGE_COLOR = { light: '#F7F8FA', dark: '#0E0F12' };
-const TEXT_COLOR = { light: '#14161A', dark: '#ECEEF1' };
-const theme = () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+const PAGE_COLOR = '#0E0F12';
+const TEXT_COLOR = '#ECEEF1';
 
 /** Some systems give names that dates and numbers cannot be written with. */
 const isLocale = (name: string) => {
@@ -59,7 +58,11 @@ if (app.requestSingleInstanceLock()) {
 }
 
 function run(): void {
-  const engine = new Engine((event, data) => window?.webContents.send('event', event, data));
+  const engine = new Engine((event, data) => {
+    // A game starts: its memory comes first. The engine opens the window again if something was going on.
+    if (event === 'leave') void leave();
+    else window?.webContents.send('event', event, data);
+  });
   setTimeout(() => engine.start(), ENGINE_MS);
 
   const flush = async () => {
@@ -135,12 +138,6 @@ function run(): void {
     return picked.filePaths[0] ?? null;
   });
 
-  const paintControls = () => {
-    if (process.platform === 'linux') return;
-    // The buttons of Windows, over the header of the page.
-    window?.setTitleBarOverlay({ color: '#00000000', symbolColor: TEXT_COLOR[theme()], height: TOP_BAR });
-  };
-
   app.whenReady().then(() => {
     // Or Chromium downloads a dictionary.
     session.defaultSession.setSpellCheckerLanguages([]);
@@ -160,9 +157,10 @@ function run(): void {
       minHeight: 640,
       show: false,
       title: 'Rollback',
-      backgroundColor: PAGE_COLOR[theme()],
+      backgroundColor: PAGE_COLOR,
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#00000000', symbolColor: TEXT_COLOR[theme()], height: TOP_BAR },
+      // The buttons of Windows, over the header of the page.
+      titleBarOverlay: { color: '#00000000', symbolColor: TEXT_COLOR, height: TOP_BAR },
       webPreferences: {
         preload: path.join(app.getAppPath(), 'dist', 'preload.cjs'),
         sandbox: true,
@@ -188,10 +186,6 @@ function run(): void {
     });
     // Its place is remembered by the engine: the same screen comes back.
     window.webContents.on('render-process-gone', () => void leave());
-    nativeTheme.on('updated', () => {
-      window?.setBackgroundColor(PAGE_COLOR[theme()]);
-      paintControls();
-    });
     // The page never leads anywhere else.
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => event.preventDefault());

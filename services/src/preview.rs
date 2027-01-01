@@ -36,6 +36,10 @@ fn time_at(position: f64, duration: f64) -> f64 {
     duration - CURVE * (((1.0 - position) * curve).exp() - 1.0)
 }
 
+/// Before `-ss`: the key frame before is close enough, and the only picture to decode. FFmpeg goes on for
+/// hundreds of others otherwise, even once it has the one it needs: seconds in AV1.
+const KEY_FRAME_ONLY: [&str; 5] = ["-noaccurate_seek", "-discard:v", "nokey", "-t", "0.5"];
+
 /// HDR to SDR, in a picture that already has its final size.
 const TO_SDR: &str = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,\
                       zscale=t=bt709:m=bt709:r=tv";
@@ -82,14 +86,15 @@ impl Preview<'_> {
         let time = seconds((self.media.duration - 8.0).max(self.media.duration / 2.0));
         let [poster, small] = if self.media.is_narrow() { ["1280:720", "480:270"] } else { ["-2:720", "-2:270"] };
         let filter = format!(
-            "[0:v:0]scale={poster}:flags=bicubic,setsar=1,{},split[poster][copy];[copy]scale={small}:flags=area[small]",
+            "[0:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,scale={poster}:flags=bicubic,setsar=1,{},split[poster][copy];[copy]scale={small}:flags=area[small]",
             finish(self.media)
         );
         let end = ["-frames:v", "1", "-q:v", "4", "-update", "1", "-y"];
         // The thumbnail comes last: once it is there, both are.
         produce(&self.folder, THUMBNAIL, |thumbnail| {
             produce(&self.folder, POSTER, |poster| {
-                let args = ["-ss", &time, "-i", text(&self.clip)?, "-filter_complex", &filter];
+                let input = ["-ss", &time, "-i", text(&self.clip)?, "-filter_complex", &filter];
+                let args = [&KEY_FRAME_ONLY[..], &input].concat();
                 let outputs =
                     [&["-map", "[poster]"][..], &end, &[text(poster)?, "-map", "[small]"], &end, &[text(thumbnail)?]];
                 self.ffmpeg.read(&[&args[..], &outputs.concat()].concat())?;
@@ -127,8 +132,8 @@ impl Preview<'_> {
         let mut filter = String::new();
         let mut row = String::new();
         for (i, time) in times.iter().enumerate() {
-            // The key frame before is close enough, and only one picture has to be decoded.
-            args.extend(["-noaccurate_seek", "-ss", time, "-t", "0.5", "-threads", "1", "-i", clip]);
+            args.extend(KEY_FRAME_ONLY);
+            args.extend(["-ss", time, "-threads", "1", "-i", clip]);
             // On a wide picture, only the center is kept.
             let shape = if self.media.is_narrow() { "scale=228:128" } else { "scale=-2:128,crop='min(iw,228)':128" };
             filter += &format!(

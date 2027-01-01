@@ -26,6 +26,7 @@ use crate::{
     system::{self, App, Hdr, Screen},
     tray::{Event, Tray},
     update::{Moment, Updater},
+    window::{self, Action, Window},
 };
 
 /// Between two looks at the fullscreen game. The shortcut does not wait for it.
@@ -195,6 +196,7 @@ struct Engine<'a> {
     losses: Losses,
     /// For the log.
     shown_size: Option<(u32, u32)>,
+    window: window::Follower,
 }
 
 impl<'a> Engine<'a> {
@@ -238,6 +240,7 @@ impl<'a> Engine<'a> {
             estimator: None,
             losses: Losses::new(),
             shown_size: None,
+            window: window::Follower::default(),
         };
         log_devices();
         engine.follow_devices()?;
@@ -298,6 +301,7 @@ impl<'a> Engine<'a> {
                 self.follow_devices()?;
                 self.follow_losses()?;
                 self.tell_interface()?;
+                self.follow_window();
                 if let Some(exit) = self.follow_screen()? {
                     return Ok(exit);
                 }
@@ -326,6 +330,30 @@ impl<'a> Engine<'a> {
             services.set_status(library::status_for_interface(&status));
         }
         Ok(())
+    }
+
+    /// The window leaves its memory to a game, and comes back after it if the user was in the middle of
+    /// something.
+    fn follow_window(&mut self) {
+        let Some(services) = &self.services else { return };
+        let window = match services.has_interface() {
+            false => Window::Closed,
+            true if services.is_interface_working() => Window::Working,
+            true => Window::Open,
+        };
+        let game = system::fullscreen_app().filter(App::is_game);
+        match self.window.follow(game.as_ref().map(|game| game.process_id), window, system::is_alive) {
+            Some(Action::Close) => {
+                let name = game.map_or_else(String::new, |game| game.executable);
+                log::info!("{name} is in front, closing the window");
+                services.close_interface();
+            }
+            Some(Action::Open) => {
+                log::info!("The game has ended, back to what was going on");
+                system::open_interface(None);
+            }
+            None => {}
+        }
     }
 
     /// `None` until an encoder works.
@@ -686,6 +714,7 @@ mod tests {
             class: String::new(),
             executable: executable.into(),
             covers_screen: true,
+            title_bar: false,
             hidden: false,
         };
         assert_eq!(application_name(Some(&app("osu!.exe"))), "osu!");
