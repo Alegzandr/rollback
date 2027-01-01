@@ -29,11 +29,11 @@ A version that cannot be applied is dropped until the next launch.
 
 ## Release
 
-1. Set the version in `engine/Cargo.toml`, in a pull request.
+1. Set the version in `engine/Cargo.toml` and `ui/package.json`, and in their lock files, in a pull request.
 2. Wait for the `release` workflow to be green on `main`: it installs the packages, updates them and removes them for real.
 3. On GitHub, open [Actions, release](https://github.com/Alegzandr/rollback/actions/workflows/release.yml), click "Run workflow" on `main`, tick "Publish" and confirm. Or push the tag by hand: `git tag v0.1.0 && git push origin v0.1.0`.
 
-Nothing else is manual. The workflow builds, publishes the release with its notes, then installs the release before it and checks that it updates itself to the new one from GitHub. A version such as `0.2.0-rc.1` is published as a pre-release, which installed copies ignore.
+Nothing else is manual. The workflow builds, refuses OBS files that the OBS Project did not sign, seals the package with its checksums before any test runs, publishes the release with its notes, then installs the release before it and checks that it updates itself to the new one from GitHub. A version such as `0.2.0-rc.1` is published as a pre-release, which installed copies ignore.
 
 Installed copies only go up. To stop a bad version from spreading, `gh release edit v0.1.1 --prerelease` hides it, then the next version fixes it for those who have it.
 

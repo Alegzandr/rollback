@@ -1,0 +1,59 @@
+# Architecture
+
+| Process | Life | Role |
+|---|---|---|
+| `Rollback.exe` | Always, from the start of Windows | Records, and does all the heavy work: previews, cuts, exports, cleanup, settings, updates. An icon next to the clock, no window |
+| `Rollback-UI.exe` | While its window is visible | Displays and sends orders, through a named pipe. Never runs FFmpeg, never opens the database |
+| `ffmpeg.exe` | The time of a cut, a preview or an export | At idle priority, one at a time |
+
+The engine never depends on the interface. The pipe and its messages are described in [`services`](../services/README.md), the recording in [recording.md](recording.md).
+
+## Rules that hold everywhere
+
+- **Good defaults before settings.** Rollback picks what suits the PC and says why. Nothing is asked at first launch. Only choices that are useful to a player are offered: the codec and HDR are not.
+- **Nothing over a game.** No overlay, no popup, no notification: a sound says that the clip is saved, another one that it is not.
+- **Nothing in a game**, except OBS's own signed capture, in exclusive fullscreen and outside the list of excluded games. The memory of a game is never read.
+- **Window closed: no Electron process.** Closing or minimizing ends it all. The engine keeps the state of the screen, so the next launch opens where the last one stopped.
+- **A game that comes to the front closes the window too**, to get its memory. It comes back once the game has ended only if the user was adjusting a clip, or waiting for an export or a move.
+- **Never lose a clip.** If the chosen folder cannot be reached, the clip goes to the default one. Files that Rollback did not create are never touched.
+- **English and French**, like Windows, without a setting. No text is written in a component.
+
+## Network
+
+Nothing about the user is sent. Rollback connects to:
+
+- GitHub, for updates and, when the engine was not installed, for the files of OBS,
+- https://rollback.alegzandr.com, for the list of games that the game capture never enters.
+
+The only port it opens is the one that hands a clip to [SelfCut](https://selfcut.alegzandr.com): on this PC only, on 47821, 47822 or 47823, for one complete transfer or five minutes, with a ticket that only the opened page holds. The exact exchange is in `ui/src/main/selfcut.ts`.
+
+## Adjusting a clip
+
+- "Keep this moment" copies the recording without encoding it again. The moment takes the place of the recording, which goes to the recycle bin. If Windows refuses, nothing changes, and a power cut never loses both.
+- A copy can only begin at a key frame, one per second. The start only stops there, so what is shown is what is cut.
+- A clip narrower than 16:9 is played stretched to 16:9, and a button brings its shape back. The picture in the file never changes, only the format it asks to be shown in. Differences under 2% are ignored.
+
+## Exports
+
+| Site | File |
+|---|---|
+| Discord | Under 20 MB, 10 minutes at most. The picture gets smaller when the clip is long |
+| YouTube | The picture of the clip as it is, or its size, up to 60 frames per second |
+| TikTok, Reels, Shorts | 1080 x 1920, the middle of the picture, 3 minutes at most |
+| X | 720p, 2 min 20 s at most |
+
+The two tracks are mixed in one, as sites and phones only play the first. The picture is only encoded when the site needs it, in H.264 and SDR, and quality for a given size comes before speed. Files go to `Exports`, next to the clips. They belong to the user: they are not in the gallery, and the cleanup leaves them alone.
+
+## Cleanup
+
+- One limit for every folder, in GB or TB. By default 10% of the disk, between 25 and 200 GB, less when 20 GB would not stay free.
+- Clips leave for the recycle bin, never for good: first those without a kept moment, then the adjusted ones, each from the oldest. Favorites never leave, nor do the most recent clips, up to 10% of the limit. Never during a game.
+- When favorites take more than 90% of the limit, the cleanup pauses and the gallery says so. Clips are still saved.
+- Above the limit, each save sends at most twice its own size to the recycle bin, and at least one clip, so that the clips of a pause do not vanish all at once.
+- 5 GB always stay free on the disk: below, a clip is not saved. A clip in the recycle bin still takes its space.
+
+## Moving the clips to another folder
+
+- One clip at a time, each playable during the whole move. Paused while something covers the screen.
+- On the same disk, a rename. On another one: a copy under a temporary name, compared with the original, then the library is updated, and only then is the original deleted. At any time, each clip exists in full in one of the two folders.
+- A name already taken gets a number. Nothing is overwritten.

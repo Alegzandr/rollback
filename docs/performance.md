@@ -1,6 +1,6 @@
-# Results
+# Performance
 
-What Rollback's engine costs. The interface has its own figures in `BUDGETS.md`.
+What the engine costs. The interface has its own figures in [interface-budgets.md](interface-budgets.md).
 
 ## GitHub runner, 2026-12-30
 
@@ -88,7 +88,7 @@ When the encoder refuses pictures, Rollback lowers the rate after 20 seconds. Th
 
 The same test, later the same day, without the TV: 24 good starts out of 24, 6 of them as shipped and 18 with other settings of the capture, and the game itself ran at about 580 frames per second instead of 350 to 405. The TV is thus the likely cause, but it was not plugged back to prove it, and nothing was changed in Rollback for it at the time.
 
-Since then, a capture stuck on one picture is noticed and replaced by the game capture, which never froze above (`src/frozen.rs`). Only its parts are tested: no test machine can show a game in exclusive fullscreen on two screens, and nobody tried it on this PC again. The repeated pictures, which OBS has as well, remain.
+Since then, a capture stuck on one picture is noticed and replaced by the game capture, which never froze above (`engine/src/frozen.rs`). Only its parts are tested: no test machine can show a game in exclusive fullscreen on two screens, and nobody tried it on this PC again. The repeated pictures, which OBS has as well, remain.
 
 ### A graphics card with nothing left
 
