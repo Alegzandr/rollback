@@ -14,4 +14,4 @@ node site/build.mjs     # writes site/dist
 
 A push to `main` that touches `site`, that list or `brand/logo` puts it online, through `.github/workflows/site.yml`.
 
-Two rules for the texts: promise nothing on behalf of an anti-cheat, and give no figure that nobody measured. Those of the site come from `RESULTS.md`, with the PC that gave them next to them.
+Two rules for the texts: promise nothing on behalf of an anti-cheat, and give no figure that nobody measured. Those of the documentation come from `RESULTS.md`, with the PC that gave them next to them. The home page has none.
