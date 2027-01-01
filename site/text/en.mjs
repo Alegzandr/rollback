@@ -127,7 +127,7 @@ export default {
 </ul>
 <p>Rollback films your main screen, desktop included. The PC sound and your microphone are on two separate tracks.</p>
 <h3>The icon next to the clock</h3>
-<p>Double-click it to open the gallery. A right click opens or closes Rollback, and updates it when a version is ready. Closing the window does not stop the recording. Closing from the icon does.</p>
+<p>Double-click it to open the gallery. A right click opens or closes Rollback, and updates it when a version is ready. Closing the window does not stop the recording. Closing from the icon does, and closes the window too.</p>
 <p>The window closes by itself when a game comes to the front, to leave it the memory. If you were adjusting a clip, it comes back after the game.</p>`],
       ['adjust', 'Keep the right moment', `
 {adjust}
@@ -141,10 +141,11 @@ export default {
 <tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>Put the start or the end here</td></tr>
 <tr><td><kbd>Enter</kbd></td><td>Keep this moment</td></tr>
 <tr><td><kbd>F</kbd></td><td>Add to favorites</td></tr>
+<tr><td><kbd>Del</kbd></td><td>Delete the clip</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>Back to the gallery</td></tr>
 </tbody></table>
 <h3>For Discord, TikTok, YouTube and X</h3>
-<p>Once the moment is kept, “Export for socials” makes a file ready to post: under 20 MB for Discord, vertical for TikTok, Reels and Shorts. The game and your microphone are mixed, so everyone hears both. The file goes in the <code>Exports</code> folder, next to your clips, and your clip does not change.</p>
+<p>Once the moment is kept, “Export for socials” makes a file ready to post: under 20 MB for Discord, vertical for TikTok, Reels and Shorts. The game and your microphone are mixed, so everyone hears both. The file goes in the <code>Exports</code> folder, next to your clips, and your clip does not change. Ask for the same export again and Rollback gives it back at once, without making a second file.</p>
 <h3>To edit it</h3>
 <p>“Edit in SelfCut” opens your clip in <a href="https://selfcut.alegzandr.com">SelfCut</a>, an editor that runs in your browser. The clip goes straight from Rollback to the page, without leaving your PC. Allow the access if your browser asks.</p>
 <h3>If you play in 4:3</h3>
@@ -157,7 +158,11 @@ export default {
 <li>The arrow keys go from clip to clip.</li>
 <li>The star makes a clip a favorite: the cleanup will never delete it.</li>
 <li>“Open folder” shows the file in Explorer. It is a regular MP4, to send wherever you like.</li>
-</ul>`],
+<li>A right click on a clip brings up everything you can do with it.</li>
+</ul>
+<h3 id="delete">Delete and select</h3>
+<p>The bin under a clip or the <kbd>Del</kbd> key deletes it at once. You have about ten seconds to change your mind, with “Undo” or <kbd>Ctrl</kbd> <kbd>Z</kbd>, then it goes to the Windows recycle bin. Only favorites ask you first.</p>
+<p>To take care of several clips together, tick the box in the corner of each picture, or use <kbd>Ctrl</kbd> and <kbd>Shift</kbd> as in Windows. <kbd>Ctrl</kbd> <kbd>A</kbd> selects everything, <kbd>Esc</kbd> clears the selection.</p>`],
       ['settings', 'Change a setting', `
 <table class="stack">
 <thead><tr><th>Setting</th><th>At first</th><th>Good to know</th></tr></thead>
@@ -167,6 +172,7 @@ export default {
 <tr><td>Resolution</td><td>1080p</td><td>Up to that of your screen, never enlarged. An ultrawide screen keeps its shape.</td></tr>
 <tr><td>Frame rate</td><td>60</td><td>Up to 120, or the refresh rate of your screen if it is lower.</td></tr>
 <tr><td>Sound and microphone</td><td>Same as Windows</td><td>If the device you chose is unplugged, the one of Windows takes over.</td></tr>
+<tr><td>Sound on save</td><td>50%</td><td>You hear it while you set it. At 0%, Rollback stays silent, even when a clip could not be saved.</td></tr>
 <tr><td>Clips folder</td><td>Videos\\Rollback</td><td>If you change it, Rollback offers to move your clips.</td></tr>
 <tr><td>Maximum space</td><td>10% of the disk</td><td>Between 25 and 200 GB at first.</td></tr>
 <tr><td>Start with Windows</td><td>On</td><td>No window, just the icon.</td></tr>
