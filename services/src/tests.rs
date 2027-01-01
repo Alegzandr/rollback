@@ -497,6 +497,27 @@ fn the_interface_leaves_when_a_game_starts() {
 }
 
 #[test]
+fn a_message_cut_by_an_event_is_still_read() {
+    let desktop = Desktop::new("cut-message");
+    let mut client = desktop.connect();
+    client.snapshot();
+    let (start, end) = br#"{"id":1000,"method":"snapshot"}"#.split_at(12);
+    client.reader.get_mut().write_all(start).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    desktop.services().close_interface();
+    let mut line = String::new();
+    while !line.contains("\"leave\"") {
+        line.clear();
+        assert!(client.reader.read_line(&mut line).unwrap() > 0, "disconnected");
+    }
+    client.reader.get_mut().write_all(&[end, b"\n"].concat()).unwrap();
+    while !line.contains("\"id\":1000") {
+        line.clear();
+        assert!(client.reader.read_line(&mut line).unwrap() > 0, "disconnected");
+    }
+}
+
+#[test]
 fn an_export_that_ends_without_the_interface_is_told_later() {
     let desktop = Desktop::new("unseen");
     let mut client = desktop.connect();

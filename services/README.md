@@ -6,6 +6,7 @@ What the interface asks of the engine, apart from recording: the library of clip
 |---|---|
 | `lib.rs` | What the engine sees: `Services`, and the `Host` trait for what only the engine knows |
 | `server.rs` | The named pipe the interface talks to |
+| `pipe.rs` | Who may open that pipe |
 | `core.rs` | The state shared by everything, and the snapshot sent to the interface |
 | `library.rs`, `db.rs`, `probe.rs` | The clips on the disk, the SQLite database, and reading MP4 files |
 | `preview.rs` | Thumbnail, strip of pictures, waveforms and the microphone track |
@@ -18,7 +19,7 @@ FFmpeg is a separate program at idle priority, one at a time. `packaging/ffmpeg.
 
 ## The pipe
 
-`\\.\pipe\rollback-` followed by the name of the user in lowercase, as hexadecimal UTF-8. Nobody else on the PC can send anything through it. One JSON message per line:
+`\\.\pipe\rollback-` followed by the name of the user in lowercase, as hexadecimal UTF-8. Only the programs of this user can open it, and not the sandboxed ones: see `pipe.rs`. One JSON message per line:
 
 ```text
 {"id": 1, "method": "clip.favorite", "params": {"id": 12, "favorite": true}}

@@ -13,6 +13,8 @@ mod ffmpeg;
 mod library;
 mod moments;
 mod moving;
+#[cfg(windows)]
+mod pipe;
 mod preview;
 mod probe;
 mod server;

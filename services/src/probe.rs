@@ -28,6 +28,9 @@ pub struct Media {
     pub key_frames: Vec<f64>,
 }
 
+/// Seconds. Far more than any buffer holds: what is made of a clip grows with the length it announces.
+const MAX_DURATION: f64 = 7.0 * 24.0 * 3600.0;
+
 /// Under this difference, a picture counts as 16:9: 1360 x 768 is one in practice.
 const TOLERANCE: f64 = 0.02;
 
@@ -137,6 +140,7 @@ fn parse_moov(moov: &[u8]) -> Result<Media> {
     ensure!(has_video, "no video track");
     let (scale, duration) = find(moov, &[b"mvhd"]).and_then(scale_and_duration).context("no duration")?;
     media.duration = duration / scale;
+    ensure!(media.duration <= MAX_DURATION, "the announced length is not one of a clip");
     Ok(media)
 }
 
@@ -149,7 +153,8 @@ fn parse_video(track: &[u8], media: &mut Media) -> Option<()> {
         b"av01" => "av1".into(),
         b"hvc1" | b"hev1" => "hevc".into(),
         b"avc1" | b"avc3" => "h264".into(),
-        other => String::from_utf8_lossy(other).into_owned(),
+        // Rollback writes no other, and FFmpeg must not open what comes from elsewhere.
+        _ => return None,
     };
     media.width = u16::from_be_bytes(entry.get(24..26)?.try_into().ok()?).into();
     media.height = u16::from_be_bytes(entry.get(26..28)?.try_into().ok()?).into();
@@ -185,7 +190,7 @@ fn parse_video(track: &[u8], media: &mut Media) -> Option<()> {
                 media.key_frames.push(((time + offset - shift) as f64 / scale).max(0.0));
             }
             sample = sample.checked_add(1)?;
-            time += i64::from(delta);
+            time = time.checked_add(delta.into())?;
         }
     }
     media.fps = if time > 0 { f64::from(sample - 1) * scale / time as f64 } else { 0.0 };
@@ -226,5 +231,26 @@ mod tests {
         assert!(read(b"not a video at all").is_err());
         assert!(read(&[0, 0, 0, 8, b'm', b'o', b'o', b'v']).is_err());
         assert!(read(&[0, 0, 0, 200, b'm', b'o', b'o', b'v', 1, 2]).is_err());
+    }
+
+    #[test]
+    fn only_what_rollback_writes_is_read() {
+        let folder = testing::Folder::new("probe");
+        let path = folder.join("clip.mp4");
+        testing::make_clip(&path, 1, "320x240", 30);
+        let clip = std::fs::read(&path).unwrap();
+        let read = |data: &[u8]| read(&mut std::io::Cursor::new(data), data.len() as u64);
+        // The last one: the start of the file names the codec too.
+        let at = |name: &[u8]| clip.windows(4).rposition(|found| found == name).unwrap();
+        assert!(read(&clip).is_ok());
+
+        let mut codec = clip.clone();
+        codec[at(b"avc1")..][..4].copy_from_slice(b"M8RG");
+        assert!(read(&codec).is_err());
+
+        // Version 0: its duration comes 20 bytes after its name.
+        let mut endless = clip.clone();
+        endless[at(b"mvhd") + 20..][..4].copy_from_slice(&[0xFF; 4]);
+        assert!(read(&endless).is_err());
     }
 }

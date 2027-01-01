@@ -5,7 +5,7 @@
 //! the buffer matters. A copy that was not installed never updates.
 
 use std::{
-    io,
+    io::{self, Read},
     path::Path,
     sync::{
         Arc, Mutex, PoisonError,
@@ -256,7 +256,9 @@ struct Feed {
 pub fn get(address: &str, timeout: Duration) -> Result<ureq::Body, ureq::Error> {
     // The certificates of Windows, which an antivirus or a company may add to.
     let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier);
-    let agent = ureq::Agent::config_builder().tls_config(tls.build()).timeout_global(Some(timeout)).build();
+    let agent = ureq::Agent::config_builder().tls_config(tls.build()).timeout_global(Some(timeout));
+    // Wherever it redirects to. Only the tests start from something else, on this PC.
+    let agent = agent.https_only(!address.starts_with("http://127.0.0.1:")).build();
     Ok(ureq::Agent::from(agent).get(address).call()?.into_body())
 }
 
@@ -281,7 +283,8 @@ impl UpdateSource for Releases {
         log::info!("Downloading {}, {} MB", asset.FileName, asset.Size / 1_000_000);
         // Velopack then checks the size and the hash.
         let mut body = self.get(&asset.FileName, PACKAGE_TIMEOUT)?;
-        io::copy(&mut body.as_reader(), &mut std::fs::File::create(file)?)?;
+        // Nothing longer than announced goes to the disk, where one byte too many is enough to refuse it.
+        io::copy(&mut body.as_reader().take(asset.Size.saturating_add(1)), &mut std::fs::File::create(file)?)?;
         Ok(())
     }
 }

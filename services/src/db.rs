@@ -195,10 +195,19 @@ impl Db {
         let (folder, name) = folder_and_name(clip.path)?;
         let media = clip.media;
         let change = self.0.transaction()?;
+        // Never the number of a clip that left: its pictures could show again under the new one.
+        let id: i64 = change.query_row(
+            "SELECT 1 + MAX((SELECT IFNULL(MAX(id), 0) FROM clips),
+                            IFNULL((SELECT CAST(value AS INTEGER) FROM memory WHERE key = 'last_clip'), 0))",
+            [],
+            |row| row.get(0),
+        )?;
+        change.execute("INSERT OR REPLACE INTO memory (key, value) VALUES ('last_clip', ?1)", [id.to_string()])?;
         change.execute(
-            "INSERT INTO clips (app, taken_at, duration, width, height, fps, codec, hdr, audio_tracks)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO clips (id, app, taken_at, duration, width, height, fps, codec, hdr, audio_tracks)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
+                id,
                 clip.app,
                 clip.taken_at,
                 media.duration,
@@ -210,7 +219,6 @@ impl Db {
                 media.audio_tracks as i64
             ],
         )?;
-        let id = change.last_insert_rowid();
         change.execute(
             "INSERT INTO files (clip_id, folder, name, size) VALUES (?1, ?2, ?3, ?4)",
             params![id, folder, name, clip.size as i64],
@@ -385,6 +393,19 @@ pub mod tests {
         db.remove_clip(old).unwrap();
         assert_eq!(db.files().unwrap().len(), 1);
         assert!(!db.has_file(Path::new("/clips/a.mp4")).unwrap());
+    }
+
+    #[test]
+    fn a_number_is_never_given_twice() {
+        let mut db = memory();
+        let (first, last) = (add(&mut db, "/clips/a.mp4", 1, 10), add(&mut db, "/clips/b.mp4", 2, 10));
+        db.remove_clip(last).unwrap();
+        let next = add(&mut db, "/clips/c.mp4", 3, 10);
+        assert!(first < last && last < next);
+        for id in [first, next] {
+            db.remove_clip(id).unwrap();
+        }
+        assert!(next < add(&mut db, "/clips/d.mp4", 4, 10));
     }
 
     #[test]
