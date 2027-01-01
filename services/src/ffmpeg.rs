@@ -57,6 +57,11 @@ static GPU: [Encoder; 8] = [
     Encoder { name: "Intel, plain", settings: "-c:v h264_qsv -preset slower" },
 ];
 
+/// Changes with the settings of any encoder, whichever one this PC uses.
+pub fn every_setting() -> String {
+    std::iter::once(&CPU).chain(&GPU).map(|encoder| encoder.settings).collect::<Vec<_>>().join("\n")
+}
+
 impl Encoder {
     pub fn arguments(&self) -> Vec<&'static str> {
         self.settings.split_ascii_whitespace().collect()
