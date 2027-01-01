@@ -495,3 +495,26 @@ fn the_interface_leaves_when_a_game_starts() {
         assert!(client.reader.read_line(&mut line).unwrap() > 0, "disconnected");
     }
 }
+
+#[test]
+fn an_export_that_ends_without_the_interface_is_told_later() {
+    let desktop = Desktop::new("unseen");
+    let mut client = desktop.connect();
+    desktop.save(1);
+    let clip = client.wait("the clip", |s| count(s) == 1)["clips"][0]["id"].clone();
+    client.call("export.start", json!({ "clipId": clip, "destination": "vertical", "stretch": true })).unwrap();
+    // Worth coming back to, even from the gallery.
+    assert!(desktop.services().is_interface_working());
+    drop(client);
+
+    let start = Instant::now();
+    while desktop.services().has_interface() || desktop.services().is_busy() {
+        assert!(start.elapsed() < Duration::from_secs(20), "the export goes on alone, then ends");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let mut client = desktop.connect();
+    let export = client.snapshot()["export"].clone();
+    assert_eq!((&export["state"], &export["unseen"]), (&json!("done"), &json!(true)));
+    client.call("export.seen", Value::Null).unwrap();
+    assert_eq!(client.snapshot()["export"]["unseen"], json!(false));
+}

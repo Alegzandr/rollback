@@ -126,7 +126,7 @@ async function open(selector) {
     await Promise.race([ended, sleep(5000).then(() => Promise.reject(new Error('The interface did not end')))]);
     return Date.now() - asked;
   };
-  return { page, close, launch: drawn - started };
+  return { page, close, ended, launch: drawn - started };
 }
 
 // --- What is measured
@@ -273,6 +273,22 @@ async function scenario(engine) {
   const exported = readdirSync(path.join(clips, 'Exports'));
   assert.equal(exported.length, 1);
   assert.ok(exported[0].endsWith('_discord.mp4') && statSync(path.join(clips, 'Exports', exported[0])).size < 20_000_000);
+
+  // A game starts during an export: the window ends, the export does not, and the window says so later.
+  await page.locator('.large-picture').click();
+  await page.getByRole('button', { name: french ? 'Exporter pour les réseaux' : 'Export for socials' }).first().click();
+  await page.getByRole('button', { name: /^TikTok/ }).click();
+  await page.locator('.toast.progress').waitFor();
+  engine.stdin.write('leave\n');
+  await Promise.race([app.ended, sleep(5000).then(() => assert.fail('The window stayed during the game'))]);
+  const finished = () => readdirSync(path.join(clips, 'Exports')).some((name) => name.endsWith('_vertical.mp4'));
+  assert.ok(!finished(), 'The export ended too early to tell anything');
+  await until('The export without the window', finished, 120_000);
+  await sleep(500);
+  app = await open('.toast');
+  page = app.page;
+  await page.getByText(french ? 'Prêt pour TikTok' : 'Ready for TikTok').waitFor({ timeout: 5000 });
+  await page.keyboard.press('Escape');
 
   // The clip that was just saved is there without asking.
   const fresh = path.join(clips, `${stamp(Date.now())}_osu!.mp4`);

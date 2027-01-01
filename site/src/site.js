@@ -38,6 +38,13 @@
     });
   }
 
+  // An answer can be linked to, and most browsers open what hides it, but not all.
+  const answer = location.hash && document.getElementById(location.hash.slice(1))?.closest('details');
+  if (answer && !answer.open) {
+    answer.open = true;
+    answer.scrollIntoView();
+  }
+
   const links = [...document.querySelectorAll('.contents a')];
   if (links.length) {
     const sections = links.map((link) => document.querySelector(link.hash));

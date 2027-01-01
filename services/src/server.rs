@@ -210,6 +210,10 @@ impl Server {
                 core.exports.cancel();
                 Value::Null
             }
+            "export.seen" => {
+                core.exports.seen();
+                Value::Null
+            }
             "export.path" => json!(core.exports.path()),
 
             "settings.set" => {

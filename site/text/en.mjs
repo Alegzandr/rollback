@@ -63,6 +63,19 @@ export default {
     ],
   },
 
+  measured: {
+    title: 'The same frame rate|as with OBS Studio.',
+    text: 'With the same settings, the gap stays within 0.2%. And here is what Rollback takes from your game.',
+    figures: [
+      ['0.6%', 'of the processor'],
+      ['3 to 11%', 'fewer frames per second, depending on what limits your game'],
+      ['0 frames', 'lost in 30 minutes of play'],
+      ['< 3 s', 'to save 5 minutes'],
+    ],
+    note: 'Measured on a Ryzen 7 9850X3D and an RTX 4080 SUPER, with a test game, clips in 1080p at 60 frames per second and OBS Studio 33.0.1. Your PC will give other figures.',
+    link: 'The cost in detail',
+  },
+
   quiet: {
     title: 'While you play,|you forget it’s there.',
     points: [
@@ -189,7 +202,7 @@ export default {
 <details><summary>A Vulkan game gives an empty picture</summary><p>Exclusive fullscreen in Vulkan is not supported. Switch the game to borderless.</p></details>
 <details><summary>The clip is shorter than expected</summary><p>The memory starts from zero when Rollback starts, when the screen changes resolution and when the PC wakes up. It also never goes over a quarter of the PC’s memory.</p></details>
 <details><summary>My editing software does not open the clip</summary><p>Your clip is probably in AV1, which some programs do not read yet, Premiere among them. Convert it to H.264, with HandBrake for example.</p></details>
-<details><summary>Do I lose frames per second?</summary><p>Encoding goes through the video chip of your graphics card, apart from the one that draws the game. The cost is not zero, and we have no measurement to publish yet. Without a compatible card, the processor does the encoding, and you will feel it.</p></details>
+<details><summary>Do I lose frames per second?</summary><p id="cost">A few, as many as with OBS Studio with the same settings. On our test PC, that is about 3% fewer frames per second when the processor limits the game, and about 11% when the graphics card is already at its limit. Keeping 5 minutes also takes memory: 1.4 GB in our 30 minute test.</p><p>These figures come from a Ryzen 7 9850X3D and an RTX 4080 SUPER, with a test game and clips in 1080p at 60 frames per second. We have not measured real games yet, nor an AMD or Intel card. <a href="https://github.com/Alegzandr/rollback/blob/main/RESULTS.md">Every measure</a> is public. Without a compatible card, the processor encodes, and then you can feel it.</p></details>
 <details><summary>Where are the logs?</summary><p>In <code>%LOCALAPPDATA%\\Rollback\\logs</code>. Attach <code>engine.log</code> and <code>obs.log</code> when you <a href="{issues}">report a problem</a>.</p></details>`],
     ],
   },
