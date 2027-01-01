@@ -14,7 +14,7 @@ use crate::{
     cleanup::RESERVE,
     core::{Core, PART, Part, Refusal, free_path, lock},
     db::Clip,
-    ffmpeg::text,
+    ffmpeg::{CLIP, text},
     probe::{Media, probe},
 };
 
@@ -126,8 +126,9 @@ fn cut(core: &Core, request: &Request, clip: &Clip, output: &Path) -> Result<u64
     // begin at a key frame: the interface only offers those.
     let (start, length) = (format!("{:.6}", request.start), format!("{length:.6}"));
     let source = clip.path();
-    let mut args = vec!["-seek_timestamp", "1", "-ss", &start, "-t", &length, "-i", text(&source)?];
-    args.extend(["-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-map_metadata", "0"]);
+    let mut args = vec!["-seek_timestamp", "1", "-ss", &start, "-t", &length];
+    args.extend(CLIP);
+    args.extend([text(&source)?, "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-map_metadata", "0"]);
     if request.stretch && clip.media.is_narrow() {
         args.extend(["-aspect:v", "16:9"]);
     }

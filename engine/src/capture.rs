@@ -610,7 +610,8 @@ impl Recorder {
             // Never "any fullscreen": that mode enters every game.
             .set_capture_mode(ObsGameCaptureMode::CaptureSpecificWindow)
             .set_window_raw(id)
-            .set_priority(ObsWindowPriority::Class)
+            // Whatever happens to its window, never the program of another one.
+            .set_priority(ObsWindowPriority::Executable)
             .set_capture_cursor(true)
             .set_anti_cheat_hook(true)
             // See HOOK_LOADED_AFTER.

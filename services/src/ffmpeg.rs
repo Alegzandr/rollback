@@ -181,6 +181,10 @@ fn lock(child: &Mutex<Child>) -> std::sync::MutexGuard<'_, Child> {
     child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Before the path of a clip. FFmpeg would otherwise go by the content, and some formats only name other
+/// files or addresses to open.
+pub const CLIP: [&str; 3] = ["-f", "mov", "-i"];
+
 /// A path as an argument.
 pub fn text(path: &Path) -> Result<&str> {
     path.to_str().with_context(|| format!("path that FFmpeg cannot read: {}", path.display()))

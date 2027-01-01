@@ -2,6 +2,7 @@
 // tray icon opens the interface again.
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Memory, Snapshot } from '../shared/types.ts';
 import { Engine } from './engine.ts';
@@ -130,7 +131,10 @@ function run(): void {
   });
   ipcMain.on('show-folder', async () => {
     const snapshot = await engine.ask<Snapshot>('snapshot');
-    if (snapshot) void shell.openPath(snapshot.folder.missing ? snapshot.folder.default : snapshot.folder.path);
+    if (!snapshot) return;
+    const folder = snapshot.folder.missing ? snapshot.folder.default : snapshot.folder.path;
+    // Windows would start a program the same way.
+    if ((await stat(folder).catch(() => null))?.isDirectory()) void shell.openPath(folder);
   });
   ipcMain.handle('pick-folder', async (_, current: string) => {
     if (!window) return null;
@@ -213,6 +217,7 @@ function run(): void {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.session.setPermissionRequestHandler((_, __, answer) => answer(false));
+    window.webContents.session.setPermissionCheckHandler(() => false);
     void window.loadURL(`${ORIGIN}/`);
   });
 }

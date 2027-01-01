@@ -29,6 +29,9 @@ const POLICY = [
   "img-src 'self'",
   "media-src 'self'",
   "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
 ].join('; ');
 
 const PREVIEWS = new Set(['thumbnail.jpg', 'poster.jpg', 'strip.jpg', 'waves.bin', 'microphone.m4a']);

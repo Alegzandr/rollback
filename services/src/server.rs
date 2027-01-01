@@ -59,12 +59,18 @@ impl Server {
     /// Accepts one interface after the other, and several at once.
     #[cfg(windows)]
     pub async fn listen(self: Arc<Self>, name: &str) -> Result<()> {
-        use tokio::net::windows::named_pipe::ServerOptions;
+        let access = crate::pipe::Access::current_user()?;
         // Fails when another program already holds the name, instead of sharing it.
-        let mut pipe = ServerOptions::new().first_pipe_instance(true).create(name)?;
+        let mut pipe = access.create(name, true)?;
         loop {
-            pipe.connect().await?;
-            let next = ServerOptions::new().create(name)?;
+            // A program that came and left at once must not close the door to the next ones.
+            if let Err(error) = pipe.connect().await {
+                log::debug!("Nobody came through the pipe: {error}");
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                pipe = access.create(name, false)?;
+                continue;
+            }
+            let next = access.create(name, false)?;
             let client = std::mem::replace(&mut pipe, next);
             tokio::spawn(Arc::clone(&self).serve(client));
         }
@@ -96,17 +102,17 @@ impl Server {
 
         let (reader, mut writer) = tokio::io::split(client);
         let mut reader = BufReader::new(reader.take(MAX_LINE));
-        let mut line = String::new();
+        let mut line = Vec::new();
         let (finished, mut answers) = tokio::sync::mpsc::unbounded_channel();
         loop {
             let mut answer = tokio::select! {
                 // The bytes already read stay in `line` when an event comes first.
-                read = reader.read_line(&mut line) => {
+                read = reader.read_until(b'\n', &mut line) => {
                     if read? == 0 {
                         return Ok(());
                     }
                     reader.get_mut().set_limit(MAX_LINE);
-                    let message: Message = serde_json::from_str(&line).context("not a message")?;
+                    let message: Message = serde_json::from_slice(&line).context("not a message")?;
                     line.clear();
                     // Reads and writes a whole clip: the other calls do not wait for it.
                     if message.method.starts_with("moment.") {

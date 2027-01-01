@@ -11,7 +11,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use crate::{
-    ffmpeg::{Ffmpeg, text},
+    ffmpeg::{CLIP, Ffmpeg, text},
     probe::Media,
 };
 
@@ -93,8 +93,8 @@ impl Preview<'_> {
         // The thumbnail comes last: once it is there, both are.
         produce(&self.folder, THUMBNAIL, |thumbnail| {
             produce(&self.folder, POSTER, |poster| {
-                let input = ["-ss", &time, "-i", text(&self.clip)?, "-filter_complex", &filter];
-                let args = [&KEY_FRAME_ONLY[..], &input].concat();
+                let input = [text(&self.clip)?, "-filter_complex", &filter];
+                let args = [&KEY_FRAME_ONLY[..], &["-ss", &time], &CLIP, &input].concat();
                 let outputs =
                     [&["-map", "[poster]"][..], &end, &[text(poster)?, "-map", "[small]"], &end, &[text(thumbnail)?]];
                 self.ffmpeg.read(&[&args[..], &outputs.concat()].concat())?;
@@ -116,8 +116,8 @@ impl Preview<'_> {
 
     fn make_microphone(&self) -> Result<()> {
         produce(&self.folder, MICROPHONE, |part| {
-            let args = ["-i", text(&self.clip)?, "-map", "0:a:1", "-c", "copy", "-movflags", "+faststart"];
-            self.ffmpeg.read(&[&args[..], &["-f", "mp4", "-y", text(part)?]].concat())?;
+            let args = [text(&self.clip)?, "-map", "0:a:1", "-c", "copy", "-movflags", "+faststart"];
+            self.ffmpeg.read(&[&CLIP[..], &args, &["-f", "mp4", "-y", text(part)?]].concat())?;
             Ok(())
         })
     }
@@ -133,7 +133,9 @@ impl Preview<'_> {
         let mut row = String::new();
         for (i, time) in times.iter().enumerate() {
             args.extend(KEY_FRAME_ONLY);
-            args.extend(["-ss", time, "-threads", "1", "-i", clip]);
+            args.extend(["-ss", time, "-threads", "1"]);
+            args.extend(CLIP);
+            args.push(clip);
             // On a wide picture, only the center is kept.
             let shape = if self.media.is_narrow() { "scale=228:128" } else { "scale=-2:128,crop='min(iw,228)':128" };
             filter += &format!(
@@ -155,8 +157,8 @@ impl Preview<'_> {
         let steps = (self.media.duration * WAVES_PER_SECOND as f64).ceil() as usize;
         for track in 0..self.media.audio_tracks.min(2) {
             let (map, rate) = (format!("0:a:{track}"), WAVE_RATE.to_string());
-            let args = ["-i", text(&self.clip)?, "-map", &map, "-ac", "1", "-ar", &rate, "-f", "s16le", "-"];
-            let mut wave = peaks(&self.ffmpeg.read(&args)?);
+            let args = [text(&self.clip)?, "-map", &map, "-ac", "1", "-ar", &rate, "-f", "s16le", "-"];
+            let mut wave = peaks(&self.ffmpeg.read(&[&CLIP[..], &args].concat())?);
             wave.resize(steps, 0);
             waves.extend(wave);
         }

@@ -21,7 +21,7 @@ use crate::{
     cleanup::RESERVE,
     core::{Core, PART, Part, Refusal, free_path, lock},
     db::Clip,
-    ffmpeg::{CPU, Encoder, text},
+    ffmpeg::{CLIP, CPU, Encoder, text},
     preview::finish,
     probe::Media,
 };
@@ -394,7 +394,8 @@ impl Plan {
         let mut args: Vec<String> = Vec::new();
         let mut add = |list: &[&str]| args.extend(list.iter().map(|arg| (*arg).to_owned()));
         add(encoder.map_or(&[], Encoder::decoding));
-        add(&["-i", input]);
+        add(&CLIP);
+        add(&[input]);
         let filters: Vec<String> =
             encoder.map(|_| self.picture(media)).into_iter().chain(sound(media).map(Into::into)).collect();
         if !filters.is_empty() {

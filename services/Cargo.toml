@@ -16,6 +16,11 @@ serde_json = "1"
 tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt", "sync"] }
 toml_edit = { version = "0.25", default-features = false, features = ["display", "parse"] }
 
+# Already used by tokio.
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.61"
+features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading"]
+
 # Runs the services without recording, on any system. See the README.
 [[example]]
 name = "standalone"
