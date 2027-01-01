@@ -84,6 +84,9 @@ mod app {
         update::{self, Restarted, Updater},
     };
 
+    /// Not 1, which the task manager gives to what it ends: see `system::ended_by_hand`.
+    const FAILED: u8 = 3;
+
     pub fn main() -> ExitCode {
         let restarted = update::answer_installer();
         // Without a console, texts only show when the output goes to a file or another program.
@@ -99,6 +102,10 @@ mod app {
             }
         };
 
+        if let Some(process) = args.ended_by_hand {
+            return if system::ended_by_hand(process) { ExitCode::SUCCESS } else { ExitCode::from(FAILED) };
+        }
+
         match run(&args, restarted) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
@@ -108,7 +115,7 @@ mod app {
                 play(Sound::Failure);
                 // The sound stops with the process.
                 std::thread::sleep(std::time::Duration::from_secs(2));
-                ExitCode::FAILURE
+                ExitCode::from(FAILED)
             }
         }
     }

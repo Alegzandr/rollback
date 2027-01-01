@@ -217,6 +217,12 @@ impl Services {
         self.core.send("leave", &Value::Null);
     }
 
+    /// The same, when Rollback itself ends: call it while the services still answer. An interface that loses
+    /// the engine without this stays open and offers to start it again.
+    pub fn quit_interface(&self) {
+        self.core.send("quit", &Value::Null);
+    }
+
     fn send(&self, task: Task) {
         let _ = self.tasks.send(task);
         self.core.library_signal.notify();

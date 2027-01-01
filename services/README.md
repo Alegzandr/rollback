@@ -28,7 +28,7 @@ FFmpeg is a separate program at idle priority, one at a time. `packaging/ffmpeg.
 {"event": "changed", "data": null}
 ```
 
-After `changed`, the interface asks for the whole `snapshot` again. The methods are in `server.rs`, and their types on the other side in `ui/src/shared/types.ts`.
+`leave` asks the window to close, and `quit` says that Rollback itself ends. After `changed`, the interface asks for the whole `snapshot` again. The methods are in `server.rs`, and their types on the other side in `ui/src/shared/types.ts`.
 
 ## Work on it
 

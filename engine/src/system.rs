@@ -4,7 +4,8 @@ use std::{
     cell::RefCell,
     ffi::c_void,
     path::{Path, PathBuf},
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -42,11 +43,12 @@ use windows::{
             },
             SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX},
             Threading::{
-                CreateMutexW, GetCurrentProcess, GetCurrentThread, OpenEventW, OpenProcess, PROCESS_NAME_WIN32,
-                PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+                CreateMutexW, GetCurrentProcess, GetCurrentThread, GetExitCodeProcess, OpenEventW, OpenProcess,
+                PROCESS_NAME_WIN32, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
                 PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
-                PROCESS_QUERY_LIMITED_INFORMATION, ProcessPowerThrottling, QueryFullProcessImageNameW,
-                SYNCHRONIZATION_SYNCHRONIZE, SetProcessInformation, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
+                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, ProcessPowerThrottling,
+                QueryFullProcessImageNameW, SYNCHRONIZATION_SYNCHRONIZE, SetProcessInformation, SetThreadPriority,
+                THREAD_PRIORITY_ABOVE_NORMAL, TerminateProcess, WaitForSingleObject,
             },
         },
         UI::{
@@ -416,19 +418,24 @@ fn program_of(window: HWND, process_id: u32) -> Option<String> {
         {
             return Some(path.clone());
         }
-        let mut path = [0u16; 1024];
-        let mut length = path.len() as u32;
-        // SAFETY: the buffer is local and passed with its length, and the handle is closed once.
-        unsafe {
-            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
-            let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
-            let _ = CloseHandle(process);
-            named.ok()?;
-        }
-        let path = wide_to_string(&path);
+        let path = path_of(process_id)?;
         *known = Some((window.0 as isize, process_id, path.clone()));
         Some(path)
     })
+}
+
+/// The file that a process runs.
+fn path_of(process_id: u32) -> Option<String> {
+    let mut path = [0u16; 1024];
+    let mut length = path.len() as u32;
+    // SAFETY: the buffer is local and passed with its length, and the handle is closed once.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
+        let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
+        let _ = CloseHandle(process);
+        named.ok()?;
+    }
+    Some(wide_to_string(&path))
 }
 
 /// The program in front, if it covers the primary screen.
@@ -501,7 +508,7 @@ pub fn is_alive(process_id: u32) -> bool {
     any_process(|process| process.th32ProcessID == process_id)
 }
 
-fn any_process(fits: impl Fn(&PROCESSENTRY32W) -> bool) -> bool {
+fn any_process(mut fits: impl FnMut(&PROCESSENTRY32W) -> bool) -> bool {
     let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
     // SAFETY: the structure is local and declares its size, and the handle is closed exactly once.
     unsafe {
@@ -514,6 +521,25 @@ fn any_process(fits: impl Fn(&PROCESSENTRY32W) -> bool) -> bool {
         }
         let _ = CloseHandle(list);
         found
+    }
+}
+
+/// Whether someone ended this process, from the task manager for example. It did not crash, and did not end by
+/// itself. Only known while another program holds it, and waits for its very end.
+pub fn ended_by_hand(process_id: u32) -> bool {
+    const LAST_MOMENTS_MS: u32 = 5000;
+    let mut code = 0;
+    // SAFETY: the result is local, and the handle is closed once.
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, false, process_id)
+        else {
+            return false;
+        };
+        let _ = WaitForSingleObject(process, LAST_MOMENTS_MS);
+        let known = GetExitCodeProcess(process, &mut code).is_ok();
+        let _ = CloseHandle(process);
+        // The task manager and `taskkill` give 1, PowerShell gives -1. A crash gives its own code.
+        known && matches!(code, 1 | u32::MAX)
     }
 }
 
@@ -660,10 +686,57 @@ pub fn share_foreground() {
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
 }
 
+/// The interface that comes with this engine.
+fn interface() -> Result<PathBuf> {
+    Ok(program_dir()?.join("ui").join("Rollback-UI.exe"))
+}
+
+/// Returns once no interface runs. It was asked to end: past `patience`, it is not given the choice.
+pub fn end_interface(patience: Duration) {
+    let Ok(program) = interface() else { return };
+    let start = Instant::now();
+    loop {
+        let left = processes_of(&program);
+        if left.is_empty() {
+            return;
+        }
+        if start.elapsed() >= patience {
+            log::warn!("The interface does not end by itself");
+            for process_id in left {
+                // SAFETY: the handle is closed once. Files are not its business, so nothing is cut short.
+                unsafe {
+                    let Ok(process) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, process_id) else {
+                        continue;
+                    };
+                    let _ = TerminateProcess(process, 0);
+                    let _ = WaitForSingleObject(process, 500);
+                    let _ = CloseHandle(process);
+                }
+            }
+            return;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Another copy of Rollback may run under the same name, for another user for example.
+fn processes_of(program: &Path) -> Vec<u32> {
+    let name = program.file_name().unwrap_or_default().to_string_lossy();
+    let mut found = Vec::new();
+    any_process(|process| {
+        if wide_to_string(&process.szExeFile).eq_ignore_ascii_case(&name) {
+            found.push(process.th32ProcessID);
+        }
+        false
+    });
+    let program = program.to_string_lossy();
+    found.retain(|process| path_of(*process).is_some_and(|path| path.eq_ignore_ascii_case(&program)));
+    found
+}
+
 /// Starts the interface, or brings it to the front when it runs. Without it, shows `instead`.
 pub fn open_interface(instead: Option<&Path>) {
-    let program = std::env::current_exe().map(|engine| engine.with_file_name("ui").join("Rollback-UI.exe"));
-    let target = match program {
+    let target = match interface() {
         Ok(program) if program.exists() => program,
         _ => match instead {
             Some(folder) => folder.to_owned(),
@@ -735,6 +808,11 @@ fn wide_to_string(wide: &[u16]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        os::windows::io::AsRawHandle,
+        process::{Command, Stdio},
+    };
+
     use super::*;
 
     #[test]
@@ -751,5 +829,23 @@ mod tests {
         assert!(starts_with_windows());
         leave_startup();
         assert!(!starts_with_windows());
+    }
+
+    #[test]
+    fn a_process_ended_by_hand_is_not_a_crash() {
+        // Held by `child` after its end, as the interface holds the engine.
+        let end = |code: u32| {
+            let mut command = Command::new("cmd");
+            let mut child = command.args(["/c", "pause"]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+            // SAFETY: the handle is open.
+            unsafe { TerminateProcess(HANDLE(child.as_raw_handle()), code) }.unwrap();
+            child.wait().unwrap();
+            ended_by_hand(child.id())
+        };
+        assert!(end(1));
+        assert!(end(u32::MAX));
+        for crash in [0, 3, 101, 0xC000_0005, 0xC000_0409] {
+            assert!(!end(crash), "{crash:x}");
+        }
     }
 }

@@ -10,6 +10,8 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -112,7 +114,14 @@ fn main() -> Result<()> {
     services.set_status(status.clone());
     for line in std::io::stdin().lines() {
         match line?.trim() {
-            "quit" => break,
+            "quit" => {
+                services.quit_interface();
+                let asked = Instant::now();
+                while services.has_interface() && asked.elapsed() < Duration::from_secs(2) {
+                    thread::sleep(Duration::from_millis(20));
+                }
+                break;
+            }
             "full" => services.save_failed(Problem::DiskFull),
             "leave" => services.close_interface(),
             command @ ("game" | "desktop") => {
