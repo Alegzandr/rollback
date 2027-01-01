@@ -127,7 +127,8 @@ export default {
 </ul>
 <p>Rollback filme ton écran principal, bureau compris. Le son du PC et ton micro sont sur deux pistes séparées.</p>
 <h3>L’icône près de l’horloge</h3>
-<p>Double-clique dessus pour ouvrir la galerie. Un clic droit permet d’ouvrir ou de fermer Rollback, et de le mettre à jour quand une version est prête. Fermer la fenêtre n’arrête pas l’enregistrement, fermer Rollback depuis l’icône l’arrête.</p>`],
+<p>Double-clique dessus pour ouvrir la galerie. Un clic droit permet d’ouvrir ou de fermer Rollback, et de le mettre à jour quand une version est prête. Fermer la fenêtre n’arrête pas l’enregistrement, fermer Rollback depuis l’icône l’arrête.</p>
+<p>La fenêtre se ferme toute seule quand un jeu passe devant, pour lui laisser la mémoire. Si tu ajustais un clip, elle revient après la partie.</p>`],
       ['adjust', 'Garder le bon moment', `
 {adjust}
 <p>Ouvre un clip : ses 30 dernières secondes sont déjà sélectionnées. Déplace le début et la fin, puis clique sur « Garder ce moment ». Le moment prend la place de l’enregistrement, qui part à la corbeille.</p>
