@@ -13,6 +13,8 @@ Windows Server, 4 threads, no graphics card: the processor also draws the pictur
 | Pictures made in time, every core kept busy by other programs, average of three runs | 67 % | 78 % |
 | Speed taken from those other programs, average of three runs | 18.4 % | 23.1 % |
 
+Since 2027-01-01 the loop looks at the screen two to four times per second instead of ten: 0 and 0.08 % of a core, for 0 to 0.20 % in the four runs before. One tick of Windows's own clock makes 0.04 %, so there is nothing left to measure.
+
 The second and third lines are low because the processor does the work of a graphics card. The last line goes up for the same reason: more pictures in time are more pictures to draw and encode, on the processor here.
 
 | Buffer of 5 minutes, 17 minutes in a row, clips in 960 x 720 | |
