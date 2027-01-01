@@ -90,7 +90,8 @@ No italics. No uppercase.
 - Timeline of the re-cut screen: the selection is yellow, with a handle at each end. The playhead is white with a dark outline, over everything, and its head stands above the strip, where no handle covers it.
 - List: text left, numbers right, horizontal `--border` separators only, no zebra. The whole row is clickable.
 - Banner: one line above the gallery, `--warning-soft`, with the action that fixes it.
-- Actions of a clip: adjust, delete, favorite, in this order, the same on every clip. A clip too narrow for them opens under the mouse. Under small pictures, they only show under the mouse.
+- Order, the same in every row and every menu: what the screen is for first, then export and edit elsewhere, favorite, open folder, and delete last, set apart where there is room. What changes the view comes before what leaves the app. In a dialog, cancel on the left and the answer on the right. The Tab key follows the screen.
+- Actions of a clip: adjust, favorite, delete, the same on every clip. A clip too narrow for them opens under the mouse. Under small pictures, they only show under the mouse.
 - Selection: a box in the corner of the picture, under the mouse. Once a clip is picked, a click picks too, and the bar above the gallery becomes the one of the selection. Ctrl, Shift, Ctrl + A and Escape work as in Windows.
 - Right click: a short menu on a clip, on the selection or on the video, only with what the app does elsewhere. It follows the arrows.
 - Popover, menu, toast, dialog: surface, `--radius-lg`, `--shadow-pop`, border.
