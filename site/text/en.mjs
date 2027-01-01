@@ -127,7 +127,8 @@ export default {
 </ul>
 <p>Rollback films your main screen, desktop included. The PC sound and your microphone are on two separate tracks.</p>
 <h3>The icon next to the clock</h3>
-<p>Double-click it to open the gallery. A right click opens or closes Rollback, and updates it when a version is ready. Closing the window does not stop the recording. Closing from the icon does.</p>`],
+<p>Double-click it to open the gallery. A right click opens or closes Rollback, and updates it when a version is ready. Closing the window does not stop the recording. Closing from the icon does.</p>
+<p>The window closes by itself when a game comes to the front, to leave it the memory. If you were adjusting a clip, it comes back after the game.</p>`],
       ['adjust', 'Keep the right moment', `
 {adjust}
 <p>Open a clip: its last 30 seconds are already selected. Move the start and the end, then click “Keep this moment”. The moment takes the place of the recording, which goes to the recycle bin.</p>
