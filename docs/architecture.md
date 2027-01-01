@@ -14,6 +14,7 @@ The engine never depends on the interface. The pipe and its messages are describ
 - **Nothing over a game.** No overlay, no popup, no notification: a sound says that the clip is saved, another one that it is not.
 - **Nothing in a game**, except OBS's own signed capture, in exclusive fullscreen and outside the list of excluded games. The memory of a game is never read.
 - **Window closed: no Electron process.** Closing or minimizing ends it all. The engine keeps the state of the screen, so the next launch opens where the last one stopped.
+- **Quitting ends everything.** The menu of the icon, the end of the session, an update, the uninstallation or the task manager: the window goes with the engine, and FFmpeg too. An export is cancelled without leaving a file, a move goes on at the next start. Only a crash leaves the window open, to offer a new start.
 - **A game that comes to the front closes the window too**, to get its memory. It comes back once the game has ended only if the user was adjusting a clip, or waiting for an export or a move.
 - **Never lose a clip.** If the chosen folder cannot be reached, the clip goes to the default one. Files that Rollback did not create are never touched.
 - **English and French**, like Windows, without a setting. No text is written in a component.

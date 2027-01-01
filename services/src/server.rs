@@ -77,6 +77,9 @@ impl Server {
             }
             let next = access.create(name, false)?;
             let client = std::mem::replace(&mut pipe, next);
+            if let Err(error) = crate::pipe::let_client_see_the_end(&client) {
+                log::warn!("The interface will not know how this program ends: {error}");
+            }
             tokio::spawn(Arc::clone(&self).serve(client));
         }
     }
@@ -159,6 +162,7 @@ impl Server {
             "hello" => json!({
                 "protocol": PROTOCOL,
                 "version": env!("CARGO_PKG_VERSION"),
+                "process": std::process::id(),
                 "previews": core.cache,
             }),
             "snapshot" => core.snapshot()?,

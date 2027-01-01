@@ -110,13 +110,20 @@ impl Ffmpeg {
 
     /// Runs to the end and gives what it wrote on its output.
     pub fn read(&self, args: &[&str]) -> Result<Vec<u8>> {
-        let output = self.command().args(args).output().with_context(|| self.missing())?;
+        let mut command = self.command();
+        command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let output = self.start(&mut command)?.wait_with_output()?;
         ensure!(output.status.success(), "FFmpeg failed: {}", String::from_utf8_lossy(&output.stderr).trim());
         Ok(output.stdout)
     }
 
-    fn missing(&self) -> String {
-        format!("starting {}", self.program.display())
+    fn start(&self, command: &mut Command) -> Result<Child> {
+        let child = command.spawn().with_context(|| format!("starting {}", self.program.display()))?;
+        #[cfg(windows)]
+        if let Err(error) = job::end_with_this_program(&child) {
+            log::warn!("FFmpeg may outlive Rollback: {error}");
+        }
+        Ok(child)
     }
 
     /// Runs to the end, or until `cancel`, which gives `Ok(false)`. `progress` gets the seconds
@@ -124,8 +131,7 @@ impl Ffmpeg {
     pub fn write(&self, args: &[String], cancel: &AtomicBool, mut progress: impl FnMut(f64)) -> Result<bool> {
         let mut command = self.command();
         command.args(["-progress", "pipe:1", "-nostats"]).args(args);
-        let mut child =
-            command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().with_context(|| self.missing())?;
+        let mut child = self.start(command.stdout(Stdio::piped()).stderr(Stdio::piped()))?;
         let output = child.stdout.take().context("no output")?;
         let mut errors = child.stderr.take().context("no error output")?;
         // Read on the side: FFmpeg would wait forever once this pipe is full.
@@ -179,6 +185,36 @@ impl Ffmpeg {
             log::info!("Exports use {}", found.name);
             found
         })
+    }
+}
+
+/// Windows ends FFmpeg with this program, even when the task manager ends it.
+#[cfg(windows)]
+mod job {
+    use std::{io, os::windows::io::AsRawHandle, process::Child, ptr, sync::OnceLock};
+
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+    };
+
+    pub fn end_with_this_program(child: &Child) -> io::Result<()> {
+        // A handle that only Windows closes, when this process ends.
+        static JOB: OnceLock<usize> = OnceLock::new();
+        let job = *JOB.get_or_init(|| {
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            // SAFETY: the structure is local and passed with its size. Without a job, both calls only fail.
+            unsafe {
+                let job = CreateJobObjectW(ptr::null(), ptr::null());
+                let size = size_of_val(&limits) as u32;
+                SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const limits).cast(), size);
+                job as usize
+            }
+        });
+        // SAFETY: both handles are open.
+        let done = unsafe { AssignProcessToJobObject(job as _, child.as_raw_handle()) };
+        if done == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
     }
 }
 

@@ -35,6 +35,41 @@ wait_for() {
   fail "never logged: $1"
 }
 logged() { grep -qF "$1" "$log"; }
+script() { powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$github/$1")" "${@:2}"; }
+
+programs() { tasklist //fo csv //nh | tr -d '\r' | cut -d '"' -f 2 | grep -iE '^(Rollback|Rollback-UI|ffmpeg)\.exe$' | sort -u; }
+# everything_ends AFTER
+everything_ends() {
+  for _ in $(seq 20); do
+    if [ -z "$(programs)" ]; then
+      ok "nothing runs after $1"
+      return
+    fi
+    sleep 0.5
+  done
+  fail "after $1, still running: $(programs | xargs)"
+}
+open_window() {
+  "$root/current/Rollback.exe" &> /dev/null &
+  wait_for "The interface is connected" 60
+  sleep 3
+}
+start_both() {
+  rm -f "$log"
+  "$root/current/Rollback.exe" --background &> /dev/null &
+  wait_for "Press F8" 60
+  open_window
+}
+exports="$(cygpath "$USERPROFILE")/Videos/Rollback/Exports"
+start_export() {
+  python "$(cygpath -w "$github/start-export.py")"
+  for _ in $(seq 120); do
+    if ls "$exports"/.rollback-export-* &> /dev/null; then return; fi
+    sleep 0.25
+  done
+  fail "the export does not start"
+}
+no_export() { if ls "$exports"/*.mp4 &> /dev/null; then fail "the export ended too early, or was cut short"; fi; }
 
 taskkill //f //im Rollback.exe &> /dev/null || true
 mkdir -p "$data"
@@ -83,14 +118,43 @@ fi
 MSYS_NO_PATHCONV=1 reg query "$startup_choices" /v Rollback | grep -qF "$off" || fail "the update turned the startup on"
 ok "$from became $to by itself"
 
-sleep 5
-powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$github/key.ps1")" 0x77
+# Long enough for its export to last.
+sleep 18
+script key.ps1 0x77
 wait_for "Saved" 30
 ok "it saves clips"
 
-# As from the settings of Windows, while it runs.
-"$root/Update.exe" --uninstall --silent
+# "Quit" in the menu of the icon does the same.
+open_window
+start_export
+script window-message.ps1 0x10
+everything_ends "quitting during an export"
+no_export
+if ls "$exports"/.rollback-* &> /dev/null; then fail "a part of the export is left"; fi
+
+start_both
+start_export
+taskkill //f //im Rollback.exe > /dev/null
+everything_ends "the task manager ended it during an export"
+no_export
+
+start_both
+script end-process.ps1 Rollback
 sleep 5
+test "$(programs)" = Rollback-UI.exe || fail "the window did not stay to offer a new start: $(programs | xargs)"
+ok "the window stays after a crash"
+# It finds the next engine, and goes with it at the end of the session.
+rm -f "$log"
+"$root/current/Rollback.exe" --background &> /dev/null &
+wait_for "The interface is connected" 60
+wait_for "Press F8" 60
+script window-message.ps1 0x16 1
+everything_ends "the end of the session"
+
+# As from the settings of Windows, while it runs.
+start_both
+"$root/Update.exe" --uninstall --silent
+everything_ends "the uninstallation"
 test ! -e "$root/current" || fail "the program is still there"
 if MSYS_NO_PATHCONV=1 reg query "$startup" /v Rollback &> /dev/null; then fail "still starts with Windows"; fi
 if MSYS_NO_PATHCONV=1 reg query "$startup_choices" /v Rollback &> /dev/null; then fail "the startup choice is still there"; fi

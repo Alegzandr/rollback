@@ -11,6 +11,10 @@ Rollback [options]
   --background        do not open the interface, when Windows starts for example
   --help              show this help
 
+For the interface:
+  --ended-by-hand PROCESS
+                      succeed if someone ended this process, and it did not crash
+
 For tests:
   --run-for SECONDS   quit after this long
   --watch-picture     report a black or frozen picture, which slows the capture down
@@ -33,6 +37,7 @@ pub struct Args {
     pub codec: Option<Codec>,
     pub background: bool,
     pub install_obs: bool,
+    pub ended_by_hand: Option<u32>,
     pub updates_from: Option<String>,
     pub exclusions_from: Option<String>,
 }
@@ -46,6 +51,10 @@ impl Args {
                 "--run-for" => {
                     let value = raw.next().ok_or("--run-for needs a value")?;
                     args.run_for = Some(value.parse().map_err(|_| format!("invalid number of seconds: {value}"))?);
+                }
+                "--ended-by-hand" => {
+                    let value = raw.next().ok_or("--ended-by-hand needs a value")?;
+                    args.ended_by_hand = Some(value.parse().map_err(|_| format!("invalid process: {value}"))?);
                 }
                 "--watch-picture" => args.watch_picture = true,
                 BACKGROUND => args.background = true,
@@ -104,7 +113,14 @@ mod tests {
 
     #[test]
     fn mistakes_are_reported() {
-        for raw in [&["--run-for"][..], &["--run-for", "x"], &["--codec", "mpeg"], &["--updates-from"], &["--foo"]] {
+        for raw in [
+            &["--run-for"][..],
+            &["--run-for", "x"],
+            &["--codec", "mpeg"],
+            &["--ended-by-hand", "x"],
+            &["--updates-from"],
+            &["--foo"],
+        ] {
             assert!(parse(raw).is_err(), "{raw:?}");
         }
         for address in ["https://example.com/", "http://127.0.0.1:80@example.com/", "http://127.0.0.1.example.com/"] {

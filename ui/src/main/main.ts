@@ -1,5 +1,5 @@
 // One window. Closing or minimizing it ends every process: the engine keeps recording, and its
-// tray icon opens the interface again.
+// tray icon opens the interface again. When the engine quits, the window goes with it.
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
 import { stat } from 'node:fs/promises';
@@ -64,6 +64,8 @@ function run(): void {
   const engine = new Engine((event, data) => {
     // A game starts: its memory comes first. The engine opens the window again if something was going on.
     if (event === 'leave') void leave();
+    // Rollback itself ends, and nothing of it may stay.
+    else if (event === 'quit') void leave(true);
     else window?.webContents.send('event', event, data);
   });
   setTimeout(() => engine.start(), ENGINE_MS);
@@ -76,7 +78,8 @@ function run(): void {
   };
 
   /** Hides at once, then ends as soon as the state of the window is safe. */
-  const leave = async () => {
+  const leave = async (quitting = false) => {
+    if (quitting) handover?.close();
     if (leaving) return;
     leaving = true;
     savePlace();
@@ -95,7 +98,7 @@ function run(): void {
     window?.show();
     window?.focus();
   });
-  app.on('window-all-closed', leave);
+  app.on('window-all-closed', () => void leave());
 
   ipcMain.handle('call', (_, method: string, params: unknown) => engine.call(method, params));
   ipcMain.on('remember', (_, value: Memory) => {
@@ -207,7 +210,7 @@ function run(): void {
       event.preventDefault();
       void leave();
     });
-    window.on('minimize', leave);
+    window.on('minimize', () => void leave());
     window.on('closed', () => {
       window = null;
     });

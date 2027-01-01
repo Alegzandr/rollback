@@ -152,8 +152,9 @@ async function main() {
   try {
     await scenario(engine);
   } finally {
-    const ended = new Promise((resolve) => engine.on('exit', resolve));
-    engine.stdin.end('quit\n');
+    const ended = engine.exitCode === null ? new Promise((resolve) => engine.on('exit', resolve)) : null;
+    if (engine.exitCode === null) engine.stdin.end('quit\n');
+    else engine.stdin.destroy();
     if (last?.exitCode === null) last.kill();
     // Its files cannot be deleted before.
     await Promise.race([ended, sleep(10_000)]);
@@ -311,6 +312,12 @@ async function scenario(engine) {
   if (windows) await minimize(app);
   else await app.close();
   await until('The deleted clip in the recycle bin', () => !existsSync(fresh) && existsSync(path.join(folder, 'data', 'bin', path.basename(fresh))));
+
+  // Rollback quits: the window goes with it, and does not start it again.
+  app = await open('.clip');
+  engine.stdin.write('quit\n');
+  await Promise.race([app.ended, sleep(5000).then(() => assert.fail('The window stayed without Rollback'))]);
+  await until('The end after quitting', () => usage().count === 0, 5000);
 }
 
 /** Minimizing ends everything too. */

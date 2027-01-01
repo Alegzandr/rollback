@@ -26,6 +26,8 @@ export class Engine {
   #waiting = new Map<number, (answer: Answer) => void>();
   #next = 0;
   #closed = false;
+  /** The identifier of the engine, for Windows. */
+  #process: number | null = null;
   #onEvent: (event: string, data: unknown) => void;
 
   constructor(onEvent: (event: string, data: unknown) => void) {
@@ -46,6 +48,7 @@ export class Engine {
       this.#socket = socket;
       this.#connected = true;
       this.#onEvent('connected', true);
+      void this.ask<{ process: number }>('hello').then((hello) => (this.#process = hello?.process ?? null));
     });
     socket.on('data', (text: string) => {
       const lines = (rest + text).split('\n');
@@ -60,8 +63,21 @@ export class Engine {
       this.#connected = false;
       for (const answer of this.#waiting.values()) answer(disconnected);
       this.#waiting.clear();
-      if (wasConnected) this.#onEvent('connected', false);
+      if (wasConnected) {
+        this.#onEvent('connected', false);
+        this.#explainEnd();
+      }
       setTimeout(() => this.#connect(), RETRY_MS);
+    });
+  }
+
+  /** Ended from the task manager, the engine could not say that it quits. After a crash, the window stays. */
+  #explainEnd(): void {
+    if (!this.#process || this.#closed || !existsSync(program())) return;
+    const question = spawn(program(), ['--ended-by-hand', String(this.#process)], { stdio: 'ignore' });
+    question.on('error', () => {});
+    question.on('exit', (code) => {
+      if (code === 0) this.#onEvent('quit', null);
     });
   }
 

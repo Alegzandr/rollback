@@ -2,19 +2,24 @@
 //!
 //! By default, Windows lets every user of the PC read from a pipe, and the sandboxed programs of this one.
 
-use std::{ffi::c_void, io, ptr};
+use std::{ffi::c_void, io, os::windows::io::AsRawHandle, ptr};
 
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use windows_sys::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE, LocalFree},
+        Foundation::{CloseHandle, DuplicateHandle, HANDLE, LocalFree},
         Security::{
             Authorization::{
                 ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
             },
             GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
         },
-        System::Threading::{GetCurrentProcess, OpenProcessToken},
+        System::{
+            Pipes::GetNamedPipeClientProcessId,
+            Threading::{
+                GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_DUP_HANDLE, PROCESS_QUERY_LIMITED_INFORMATION,
+            },
+        },
     },
     core::PWSTR,
 };
@@ -60,6 +65,26 @@ impl Drop for Access {
     }
 }
 
+/// Windows forgets how a process ended once nobody holds it. The interface gets a hold on this one, which
+/// only allows such questions: `Rollback.exe --ended-by-hand` then asks it.
+pub fn let_client_see_the_end(client: &NamedPipeServer) -> io::Result<()> {
+    let mut process = 0;
+    let mut hold = ptr::null_mut();
+    // SAFETY: the pipe is open and the results are local. The handle of the client is closed once. The new
+    // one belongs to the client, and goes with it.
+    unsafe {
+        check(GetNamedPipeClientProcessId(client.as_raw_handle(), &mut process))?;
+        let client = OpenProcess(PROCESS_DUP_HANDLE, 0, process);
+        if client.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let this = GetCurrentProcess();
+        let given = check(DuplicateHandle(this, this, client, &mut hold, PROCESS_QUERY_LIMITED_INFORMATION, 0, 0));
+        CloseHandle(client);
+        given
+    }
+}
+
 fn check(result: i32) -> io::Result<()> {
     if result == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
@@ -89,8 +114,6 @@ fn current_user() -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::windows::io::AsRawHandle;
-
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::windows::named_pipe::ClientOptions,
@@ -149,6 +172,7 @@ mod tests {
 
             let mut client = ClientOptions::new().open(&name).unwrap();
             server.connect().await.unwrap();
+            let_client_see_the_end(&server).unwrap();
             client.write_all(b"a").await.unwrap();
             assert_eq!(server.read_u8().await.unwrap(), b'a');
             // As when an interface follows another one.

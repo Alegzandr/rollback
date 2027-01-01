@@ -63,6 +63,9 @@ const LOSS_TICK: Duration = Duration::from_secs(10);
 /// An encoder that loses more than this for two looks in a row cannot follow.
 const MAX_REFUSED: f64 = 0.05;
 
+/// For the window to remember where it is, then end. Less than what Windows leaves when the session ends.
+const WINDOW_END: Duration = Duration::from_secs(2);
+
 /// How the engine ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exit {
@@ -146,7 +149,7 @@ fn application_name(app: Option<&App>) -> String {
     }
 }
 
-/// Returns once the clips asked for are written. The icon goes last.
+/// Returns once the clips asked for are written. The icon goes last. When the user quits, the window goes with it.
 pub fn run(args: &Args, updater: &Arc<Updater>, data_dir: &Path, log_dir: &Path) -> Result<Exit> {
     let clips = system::videos_dir()?.join("Rollback");
     let tray = Tray::start(clips.clone(), updater.clone())?;
@@ -154,11 +157,13 @@ pub fn run(args: &Args, updater: &Arc<Updater>, data_dir: &Path, log_dir: &Path)
         system::open_interface(None);
     }
     let Some(mut engine) = Engine::start(args, &tray, &clips, data_dir, log_dir)? else {
+        // Opened above, and told nothing: there are no services yet.
+        system::end_interface(Duration::ZERO);
         return Ok(Exit::Quit);
     };
     match engine.run(&tray, updater) {
         Ok(exit) => {
-            engine.finish()?;
+            engine.finish(exit)?;
             Ok(exit)
         }
         Err(error) if engine.worked => {
@@ -555,9 +560,15 @@ impl<'a> Engine<'a> {
         self.setup.format.rate.per_second() > CPU_MAX
     }
 
-    fn finish(self) -> Result<()> {
+    fn finish(self, exit: Exit) -> Result<()> {
         log::info!("Quitting");
-        let Self { worker, mut recorder, shortcut, .. } = self;
+        let Self { worker, services, mut recorder, shortcut, .. } = self;
+        let asked = Instant::now();
+        // Otherwise the next engine finds the window where it was.
+        let closes_window = exit == Exit::Quit;
+        if closes_window && let Some(services) = &services {
+            services.quit_interface();
+        }
         drop(shortcut);
         drop(worker);
         if let Some(picture) = recorder.stop_buffer()? {
@@ -566,6 +577,11 @@ impl<'a> Engine<'a> {
                 log::warn!("{problem}");
             }
         }
+        if closes_window {
+            system::end_interface(WINDOW_END.saturating_sub(asked.elapsed()));
+        }
+        // The window no longer needs answers.
+        drop(services);
         Ok(())
     }
 }
