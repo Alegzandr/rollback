@@ -8,70 +8,52 @@ Calm, dense, readable. UI recedes, data stands out. When unsure: go plainer.
 3. Small text, sharp hierarchy: 13px body, 12px muted labels, large bold figures.
 
 ## Tokens
-No hardcoded color, size, radius or spacing in components.
+No hardcoded color, size, radius or spacing in components. One theme, dark: players live in the dark.
 
 ```css
 :root {
   --accent: #FFDD14;            /* Rollback yellow, from the logo */
   --accent-hover: #F0CD00;
-  --accent-soft: #FFF6C2;
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
   --on-accent: #14161A;         /* never white on yellow */
-  --focus: #14161A;             /* yellow is invisible on white */
+  --focus: #FFDD14;
 
-  --canvas: #F7F8FA;            /* page bg */
-  --surface: #FFF;              /* cards, sidebar, tables */
-  --surface-muted: #F3F4F6;     /* table head, selected item */
-  --hover: #E9EBEF;             /* anything a click acts on, under the mouse */
-  --border: #E6E8EC;
-  --border-strong: #D3D7DE;     /* inputs */
-  --text: #14161A;
-  --text-muted: #5E6470;
-  --text-subtle: #6B717C;
+  --canvas: #0E0F12;            /* page bg */
+  --surface: #16181D;              /* cards, sidebar, tables */
+  --surface-muted: #1D2026;     /* table head, selected item */
+  --hover: #282C35;             /* anything a click acts on, under the mouse */
+  --border: #272A31;
+  --border-strong: #353942;     /* inputs */
+  --text: #ECEEF1;
+  --text-muted: #A0A6B1;
+  --text-subtle: #8B919D;
 
-  --success: #17804A; --success-soft: #E7F6EE;
-  --danger: #C8322B;  --danger-soft: #FDECEA;
-  --warning: #965900; --warning-soft: #FDF3E1;
+  --success: #4CC38A; --success-soft: rgba(23,128,74,.18);
+  --danger: #FF7F78;  --danger-soft: rgba(200,50,43,.18);
+  --warning: #F5A04C; --warning-soft: rgba(168,100,0,.20);
 
   --radius-sm: 6px;             /* badges, tags */
   --radius: 8px;                /* buttons, inputs, cards */
   --radius-lg: 12px;            /* popovers, modals */
-  --shadow-pop: 0 8px 24px rgba(20,22,26,.10);
+  --shadow-pop: 0 8px 24px rgba(0,0,0,.5);
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
 }
-
-[data-theme="dark"] {
-  --canvas: #0E0F12;
-  --surface: #16181D;
-  --surface-muted: #1D2026;
-  --border: #272A31;
-  --border-strong: #353942;
-  --text: #ECEEF1;
-  --text-muted: #A0A6B1;
-  --text-subtle: #8B919D;
-  --focus: #FFDD14;
-  --success: #4CC38A; --danger: #FF7F78; --warning: #F5A04C;
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --success-soft: rgba(23,128,74,.18);
-  --danger-soft: rgba(200,50,43,.18);
-  --warning-soft: rgba(168,100,0,.20);
-  --shadow-pop: 0 8px 24px rgba(0,0,0,.5);
-}
 ```
 
-Accent: yellow, only as a fill, a bar or an outline. Light theme: never as text, key figures stay in `--text`.
+Accent: yellow, only as a fill, a bar or an outline.
 
 ## Type
 Mona Sans, single family, bundled with the app (SIL Open Font License). Plain and wide on purpose: the ROLLBACK lettering is the only drawn one, the text never imitates it. Fallback: Segoe UI. Numbers: `tabular-nums`.
 
-Four weights, a little lighter in dark theme, where light text looks bolder than it is:
+Four weights, a little lighter than usual: light text on dark looks bolder than it is.
 
-| Weight | Light | Dark | For |
-| --- | --- | --- | --- |
-| regular | 400 | 380 | text, help |
-| medium | 520 | 500 | controls, navigation, names, times, labels |
-| title | 620 | 600 | titles and key figures: size already sets them apart |
-| strong | 680 | 660 | the primary button, an alert |
+| Weight | Value | For |
+| --- | --- | --- |
+| regular | 380 | text, help |
+| medium | 500 | controls, navigation, names, times, labels |
+| title | 600 | titles and key figures: size already sets them apart |
+| strong | 660 | the primary button, an alert |
 
 An active or selected item keeps its weight: color, background and accent bar say it. Nothing moves when it changes.
 

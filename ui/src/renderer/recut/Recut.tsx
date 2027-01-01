@@ -170,11 +170,8 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
     };
     const observer = new ResizeObserver(redraw);
     observer.observe(element);
-    const theme = matchMedia('(prefers-color-scheme: dark)');
-    theme.addEventListener('change', redraw);
     return () => {
       observer.disconnect();
-      theme.removeEventListener('change', redraw);
       created.close();
     };
   }, [curve, details.keyFrames, show]);

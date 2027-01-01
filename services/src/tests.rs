@@ -473,3 +473,25 @@ fn a_folder_that_cannot_be_written_is_refused() {
     assert_eq!(client.call("startup.get", Value::Null).unwrap(), json!(false));
     assert!(client.call("nothing", Value::Null).is_err());
 }
+
+#[test]
+fn the_interface_leaves_when_a_game_starts() {
+    let desktop = Desktop::new("leaves");
+    assert!(!desktop.services().has_interface());
+    let mut client = desktop.connect();
+    desktop.save(0);
+    let clip = client.wait("the clip", |s| count(s) == 1)["clips"][0]["id"].clone();
+    assert!(desktop.services().has_interface());
+    assert!(!desktop.services().is_interface_working());
+
+    // Adjusting a clip is worth coming back to.
+    client.call("clip.open", json!({ "id": clip })).unwrap();
+    assert!(desktop.services().is_interface_working());
+
+    desktop.services().close_interface();
+    let mut line = String::new();
+    while !line.contains("\"leave\"") {
+        line.clear();
+        assert!(client.reader.read_line(&mut line).unwrap() > 0, "disconnected");
+    }
+}

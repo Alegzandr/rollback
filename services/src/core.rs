@@ -179,9 +179,14 @@ impl Core {
 
     /// Nothing is sent when no interface listens.
     pub fn send(&self, event: &str, data: &Value) {
-        if self.events.receiver_count() > 0 {
+        if self.is_watched() {
             let _ = self.events.send(json!({ "event": event, "data": data }).to_string());
         }
+    }
+
+    /// Whether an interface listens.
+    pub fn is_watched(&self) -> bool {
+        self.events.receiver_count() > 0
     }
 
     /// The interface asks for the whole picture again.

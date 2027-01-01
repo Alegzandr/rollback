@@ -51,6 +51,8 @@ mod system;
 mod tray;
 #[cfg(windows)]
 mod update;
+#[cfg(windows)]
+mod window;
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {

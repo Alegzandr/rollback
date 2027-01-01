@@ -68,7 +68,7 @@ export class Strip {
     this.#ask();
   }
 
-  /** The size, the theme or the content changed. */
+  /** The size or the content changed. */
   redraw(): void {
     this.#colors = colors();
     this.#stale = true;
