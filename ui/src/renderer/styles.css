@@ -515,20 +515,20 @@ option {
 .banner > svg {
   color: var(--warning);
 }
-.toast-area {
+/* A narrow card: it takes the least of the lines under it. */
+.notices {
   position: fixed;
   right: var(--s4);
   bottom: var(--s4);
   z-index: 10;
 }
-.toast-area > * + * {
-  margin-top: var(--s3);
+/* Never over the timeline. */
+.recut + .notices {
+  bottom: calc(anchor(--editor top) + var(--s2));
 }
-.outcomes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s3);
-  margin-top: var(--s3);
+/* What scrolls keeps its size, so nothing moves, and can always end above the card. */
+.shell:has(+ .notices > *) > .content > :is(.timeline, .settings) {
+  padding-bottom: 176px;
 }
 .export > button {
   anchor-name: --export;
@@ -582,45 +582,64 @@ option {
 .export-menu button:disabled {
   opacity: 0.5;
 }
-.toast {
+.notice {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: var(--s3);
-  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  flex-direction: column;
+  gap: var(--s2);
+  width: 232px;
+  padding: var(--s3);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
   animation: appear var(--short) var(--land);
 }
-/* Out of the way: what comes next takes its place. */
-.toast.leaving {
-  position: absolute;
-  inset: auto 0 0 auto;
-  width: max-content;
-  opacity: 0;
-  translate: 0 4px;
-  transition:
-    opacity var(--fast) ease-out,
-    translate var(--fast) ease-out;
+.notice .said {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 0 var(--s2);
+  /* The cross is next to the title. */
+  padding-right: var(--s5);
+  overflow-wrap: anywhere;
 }
-.toast.progress {
-  width: 320px;
-  margin-left: auto;
-}
-.toast > svg {
+.said > svg {
   color: var(--success);
 }
-.toast.pending > svg {
+.said > .muted {
+  grid-column: 2;
+}
+.notice.pending .said > svg {
   color: var(--text-muted);
 }
-.toast.failure > svg {
+.notice.failure .said > svg {
   color: var(--danger);
+}
+.notice.leaving {
+  opacity: 0;
+  transition: opacity var(--fast) ease-out;
+}
+.notice .button {
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+}
+.notice .icon-button {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+.notice .gauge {
+  margin: 0;
 }
 @keyframes appear {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
 }
 dialog {
@@ -1327,14 +1346,6 @@ img[data-arriving] {
 }
 
 /* Re-cut */
-/* Never over the timeline. */
-.recut + .toast-area {
-  top: 72px;
-  bottom: auto;
-}
-.recut + .toast-area .leaving {
-  inset: 0 0 auto auto;
-}
 .recut {
   display: flex;
   flex-direction: column;
@@ -1389,6 +1400,7 @@ img[data-arriving] {
   flex: none;
   min-height: 256px;
   padding: var(--s4) var(--s6) var(--s4);
+  anchor-name: --editor;
   background: var(--surface);
   border-top: 1px solid var(--border);
 }

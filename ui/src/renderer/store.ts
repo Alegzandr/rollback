@@ -3,21 +3,28 @@
 
 import { useSyncExternalStore } from 'react';
 import type { Calls, Clip, Events, Memory, SettingChange, Settings, Snapshot } from '../shared/types.ts';
+import type { Offer } from './history.ts';
 import { preload } from './Picture.tsx';
 
 const bridge = window.rollback;
 
-export interface Toast {
-  /** `pending`: replaced by its outcome. */
-  kind: 'success' | 'failure' | 'pending';
+/** What does not show by itself. */
+export interface News {
   title: string;
   text: string;
+  /** Replaced by its outcome. */
+  pending?: boolean;
   /** The clip that was just adjusted. */
   kept?: number;
-  /** Clips that can still come back. */
-  deleted?: number[];
-  /** The file of the last export can be shown. */
-  exported?: boolean;
+  /** Opens the folder where the result is. */
+  folder?: () => void;
+}
+
+export interface Failure {
+  title: string;
+  text: string;
+  /** When it may work the next time. */
+  retry?: () => void;
 }
 
 export interface State {
@@ -27,7 +34,10 @@ export interface State {
   /** The engine did not answer for a while. */
   lost: boolean;
   ui: Memory;
-  toast: Toast | null;
+  /** The line at the bottom shows the first of these three. */
+  failure: Failure | null;
+  offer: Offer | null;
+  news: News | null;
   /** Clips picked in the gallery. */
   picked: ReadonlySet<number>;
   /** Deleting these waits for a yes. */
@@ -50,7 +60,9 @@ let state: State = {
   connected: false,
   lost: false,
   ui: FIRST_TIME,
-  toast: null,
+  failure: null,
+  offer: null,
+  news: null,
   picked: new Set(),
   asking: null,
 };

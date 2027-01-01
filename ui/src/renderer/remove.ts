@@ -2,6 +2,7 @@
 // offer to bring them back is over.
 
 import type { Clip } from '../shared/types.ts';
+import { type Act, did, forget } from './history.ts';
 import { fade } from './motion.ts';
 import { leaveClip } from './open.ts';
 import { call, getState, go, Refused, reload, setState } from './store.ts';
@@ -28,6 +29,30 @@ export function confirmDelete(): void {
 
 async function remove(clips: Clip[], around: Clip[]): Promise<void> {
   const ids = clips.map((clip) => clip.id);
+  const act: Act = {
+    done: { title: t.deleted(ids.length), text: t.deletedHelp(ids.length) },
+    undone: { title: t.undeleted, text: t.undeletedHelp(ids.length) },
+    undo: async () => {
+      await call('clips.restore', { ids });
+      await reload(fade);
+    },
+    redo: () => take(ids, around),
+    settle: () => void call('clips.settle', { ids }).catch(() => {}),
+  };
+  did(act);
+  // Nothing more to offer for a moment that leaves.
+  if (ids.includes(getState().news?.kept ?? -1)) setState({ news: null });
+  try {
+    await take(ids, around);
+  } catch (error) {
+    forget(act);
+    const missing = error instanceof Refused && error.code === 'clipMissing';
+    setState({ failure: { title: missing ? t.clipMissing : t.deleteFailed, text: '' } });
+  }
+}
+
+/** They leave the screen, then the library. */
+async function take(ids: number[], around: Clip[]): Promise<void> {
   const gone = new Set(ids);
   const hide = () => {
     const { snapshot, picked } = getState();
@@ -54,35 +79,13 @@ async function remove(clips: Clip[], around: Clip[]): Promise<void> {
   }
   try {
     await call('clips.delete', { ids });
-    setState({ toast: { kind: 'success', title: t.deleted(ids.length), text: t.deletedHelp(ids.length), deleted: ids } });
-  } catch (error) {
-    const missing = error instanceof Refused && error.code === 'clipMissing';
-    setState({ toast: { kind: 'failure', title: missing ? t.clipMissing : t.deleteFailed, text: '' } });
+  } finally {
+    void reload();
   }
-  void reload();
 }
 
 /** The clip after the last one that leaves, or the one before them all. */
 function nextTo(around: Clip[], gone: Set<number>): Clip | undefined {
   const last = around.findLastIndex((clip) => gone.has(clip.id));
   return around[last + 1] ?? around.findLast((clip) => !gone.has(clip.id));
-}
-
-/** Brings back what the toast is about. */
-export async function undoDelete(): Promise<void> {
-  const ids = getState().toast?.deleted;
-  if (!ids) return;
-  try {
-    await call('clips.restore', { ids });
-  } catch {
-    setState({ toast: { kind: 'failure', title: t.undoFailed, text: t.undoFailedHelp } });
-    return;
-  }
-  await reload(fade);
-  setState({ toast: null });
-}
-
-/** The offer to bring them back left the screen. */
-export function settleDelete(ids: number[]): void {
-  void call('clips.settle', { ids }).catch(() => {});
 }

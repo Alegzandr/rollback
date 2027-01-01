@@ -3,6 +3,7 @@ import { type Clip, type ClipDetails, CURVE, type Moment as Kept } from '../../s
 import { clock, decimal, duration, size } from '../format.ts';
 import { DeleteButton } from '../Delete.tsx';
 import { Export } from '../Export.tsx';
+import { settle } from '../history.ts';
 import { Icon } from '../Icon.tsx';
 import { toggleFavorite } from '../Star.tsx';
 import { Selfcut } from '../Selfcut.tsx';
@@ -320,8 +321,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
   const kept = clip.adjusted && isSame([0, length], chosen);
   const run = () => {
     if (kept) return;
-    const whole = isSame([0, length], chosen);
-    void keep(moment(), whole ? t.clipIntact : t.keptHelp);
+    void keep(moment(), isSame([0, length], chosen) ? t.clipIntact : t.keptHelp);
     onLeave();
   };
 
@@ -455,7 +455,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
             <button
               type="button"
               className="button primary"
-              title={kept ? t.alreadyKept : undefined}
+              title={kept ? t.alreadyKept : isSame([0, length], chosen) ? undefined : t.keepHelp}
               disabled={kept}
               onClick={run}
             >
@@ -498,12 +498,13 @@ const isSame = ([start, end]: [number, number], selection: Selection) =>
 
 /** Goes on once the screen is closed. */
 async function keep(moment: Kept, outcome: string): Promise<void> {
+  // What was offered before is behind: the line is for this moment.
+  settle();
   // Usually over before anyone wonders: nothing flashes then.
-  const pending = { kind: 'pending', title: t.keeping, text: t.keepingHelp } as const;
-  const timer = setTimeout(() => setState({ toast: pending }), PATIENCE_MS);
+  const timer = setTimeout(() => setState({ news: { title: t.keeping, text: t.keepingHelp, pending: true } }), PATIENCE_MS);
   try {
     const bytes = await call('moment.keep', moment);
-    setState({ toast: { kind: 'success', title: t.kept(bytes), text: outcome, kept: moment.clipId } });
+    setState({ news: { title: t.kept(bytes), text: outcome, kept: moment.clipId } });
   } catch (error) {
     const reasons: Record<string, string> = {
       diskFull: t.keepDiskFull,
@@ -511,8 +512,9 @@ async function keep(moment: Kept, outcome: string): Promise<void> {
       clipBusy: t.clipBusy,
       recycleFailed: t.recycleFailed,
     };
-    const title = reasons[error instanceof Refused ? error.code : ''] ?? t.keepFailed;
-    setState({ toast: { kind: 'failure', title, text: t.clipIntact } });
+    const code = error instanceof Refused ? error.code : '';
+    const again = code !== 'clipMissing' && { retry: () => void keep(moment, outcome) };
+    setState({ failure: { title: reasons[code] ?? t.keepFailed, text: again ? t.clipIntact : '', ...again }, news: null });
   } finally {
     clearTimeout(timer);
   }

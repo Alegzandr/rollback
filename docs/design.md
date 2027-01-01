@@ -94,7 +94,8 @@ No italics. No uppercase.
 - Actions of a clip: adjust, favorite, delete, the same on every clip. A clip too narrow for them opens under the mouse. Under small pictures, they only show under the mouse.
 - Selection: a box in the corner of the picture, under the mouse. Once a clip is picked, a click picks too, and the bar above the gallery becomes the one of the selection. Ctrl, Shift, Ctrl + A and Escape work as in Windows.
 - Right click: a short menu on a clip, on the selection or on the video, only with what the app does elsewhere. It follows the arrows.
-- Popover, menu, toast, dialog: surface, `--radius-lg`, `--shadow-pop`, border.
+- Notice: a narrow card at the bottom right, 232px wide: icon and title, one line of help, then its buttons, one under the other. One at a time. What scrolls can always end above it. On the re-cut screen, it stays above the timeline.
+- Popover, menu, dialog: surface, `--radius-lg`, `--shadow-pop`, border.
 - Icons: Lucide only, 1.5px stroke, 16 or 18px.
 
 ## States
@@ -102,8 +103,11 @@ Every screen handles all four:
 - Loading: content-shaped skeletons, no full-page spinner.
 - Empty: one sentence on what to do + primary action.
 - Error: plain language, no technical code, retry button.
-- Success: toast bottom right.
-- Deleted: the same toast, with the button that undoes it. Undoing is better than asking first.
+- Success: what shows by itself is not said. The notice is for the rest: what can be undone and is easy to regret, what went on out of sight, what failed.
+- Undone: the same card offers to redo, from the same place. Ctrl + Z and Ctrl + Y do it too, also for what was not said, such as a star.
+- A notice carries what comes next when there is something: undo, open the folder, export, try again. One button, two at most, and never one that the screen already shows.
+- A notice leaves after 10 seconds, never under the mouse. A failure stays until it is closed.
+- Confirm: only what would be lost for good or was protected, such as a favorite, or an export that quitting would stop. The button says what it does, and Escape cancels. Everything else is undone, not asked.
 
 ## Movement
 Rollback decides for the player: it must look sure of itself. Nothing blinks, nothing jumps, nothing waits without saying so.

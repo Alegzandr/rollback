@@ -1,20 +1,14 @@
-import { type ComponentType, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useLayoutEffect, useState } from 'react';
 import { ClipMenu } from './ClipMenu.tsx';
 import { DeleteDialog } from './Delete.tsx';
-import { Export, ExportProgress, tellUnseen } from './Export.tsx';
+import { tellUnseen } from './Export.tsx';
 import { Gallery } from './Gallery.tsx';
-import { Icon } from './Icon.tsx';
-import { settleDelete, undoDelete } from './remove.ts';
+import { Notices } from './Notice.tsx';
 import { useRestart } from './restart.ts';
-import { Selfcut } from './Selfcut.tsx';
 import { SettingsScreen } from './Settings.tsx';
-import { getState, on, setState, useStore } from './store.ts';
+import { call, getState, on, reload, setState, useStore } from './store.ts';
 import { t } from './text.ts';
 import { TopBar } from './TopBar.tsx';
-
-const TOAST_MS = 4000;
-/** With something to click. */
-const OFFER_MS = 10_000;
 
 /** The gallery is all that the first picture needs: the rest is loaded right after. */
 const loadRecut = () => import('./recut/Recut.tsx');
@@ -53,6 +47,10 @@ export function App() {
     void first.then(() => requestAnimationFrame(() => void complete().then(() => window.rollback.ready())));
   }, [ready, lost]);
   useEffect(() => tellUnseen(getState().snapshot?.export), [ready]);
+  const moved = useStore((s) => s.snapshot?.move?.over === true);
+  useEffect(() => {
+    if (moved) tellMoved();
+  }, [moved]);
 
   return (
     <>
@@ -64,11 +62,23 @@ export function App() {
           {lost && !ready ? <NoEngine /> : screen === 'settings' && ready ? <SettingsScreen /> : <Gallery />}
         </div>
       )}
-      <ToastArea />
+      <Notices />
       <DeleteDialog />
       <ClipMenu />
     </>
   );
+}
+
+/** The clips are in their new folder. What stayed behind is said where the folder is chosen. */
+function tellMoved(): void {
+  const { snapshot, ui } = getState();
+  const move = snapshot?.move;
+  const partly = move?.stopped || (move?.failed ?? 0) > 0;
+  if (!move || (partly && ui.screen === 'settings' && !ui.open)) return;
+  const title = move.stopped ? t.moveStopped : t.moved(move.done, move.failed);
+  setState({ news: { title, text: snapshot.folder.path, folder: () => window.rollback.showFolder() } });
+  // The settings show the folder again.
+  void call('move.acknowledge').then(() => reload(), () => {});
 }
 
 function NoEngine() {
@@ -84,82 +94,3 @@ function NoEngine() {
     </div>
   );
 }
-
-/** As long as a toast takes to leave, in styles.css. */
-const LEAVE_MS = 120;
-
-function ToastArea() {
-  const toast = useStore((s) => s.toast);
-  // The last one, still there while it leaves.
-  const [shown, setShown] = useState(toast);
-  if (toast && toast !== shown) setShown(toast);
-  const area = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (toast) return;
-    const timer = window.setTimeout(() => setShown(null), LEAVE_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
-  useEffect(() => {
-    // A failure stays until it is read.
-    if (toast?.kind !== 'success') return;
-    // Nor does one under the mouse, or whose menu is open.
-    const hide = () => {
-      if (area.current?.querySelector('.toast:hover, .toast :popover-open')) timer = window.setTimeout(hide, 1000);
-      else setState({ toast: null });
-    };
-    let timer = window.setTimeout(hide, toast.kept === undefined && !toast.exported && !toast.deleted ? TOAST_MS : OFFER_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
-  const deleted = toast?.deleted;
-  useEffect(() => {
-    if (!deleted) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === 'z' && event.ctrlKey && !event.repeat) void undoDelete();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      settleDelete(deleted);
-    };
-  }, [deleted]);
-  return (
-    <div className="toast-area" role="status" ref={area}>
-      <ExportProgress />
-      {shown && (
-        <div className={['toast', shown.kind, !toast && 'leaving'].filter(Boolean).join(' ')} inert={!toast}>
-          <Icon name={ICONS[shown.kind]} />
-          <div>
-            <div className="strong">{shown.title}</div>
-            {shown.text && <div className="muted">{shown.text}</div>}
-            {shown.kept !== undefined && (
-              <div className="outcomes">
-                <Export id={shown.kept} />
-                <Selfcut id={shown.kept} />
-              </div>
-            )}
-            {shown.exported && (
-              <div className="outcomes">
-                <button type="button" className="button secondary" onClick={() => window.rollback.showExport()}>
-                  <Icon name="folder-open" size={16} />
-                  {t.showFile}
-                </button>
-              </div>
-            )}
-          </div>
-          {shown.deleted && (
-            <button type="button" className="button secondary" title={t.undoHelp} onClick={() => void undoDelete()}>
-              {t.undo}
-            </button>
-          )}
-          {shown.kind !== 'pending' && (
-            <button type="button" className="icon-button" aria-label={t.close} onClick={() => setState({ toast: null })}>
-              <Icon name="x" size={16} />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-const ICONS = { success: 'circle-check', failure: 'circle-alert', pending: 'scissors' } as const;

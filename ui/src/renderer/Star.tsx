@@ -1,4 +1,5 @@
 import type { Clip } from '../shared/types.ts';
+import { type Act, did } from './history.ts';
 import { Icon } from './Icon.tsx';
 import { pop } from './motion.ts';
 import { setFavorite } from './store.ts';
@@ -7,7 +8,18 @@ import { t } from './text.ts';
 /** Several clips all become favorites, unless they all are already. */
 export function toggleFavorite(...clips: Clip[]): void {
   const favorite = !clips.every((clip) => clip.favorite);
-  setFavorite(clips.filter((clip) => clip.favorite !== favorite).map((clip) => clip.id), favorite);
+  const ids = clips.filter((clip) => clip.favorite !== favorite).map((clip) => clip.id);
+  const added = { title: t.favorited(ids.length), text: t.favoritedHelp };
+  const removed = { title: t.unfavorited(ids.length), text: t.unfavoritedHelp };
+  const act: Act = {
+    done: favorite ? added : removed,
+    undone: favorite ? { ...removed, title: t.favoriteUndone } : { ...added, title: t.unfavoriteUndone },
+    undo: async () => setFavorite(ids, !favorite),
+    redo: async () => setFavorite(ids, favorite),
+  };
+  act.redo();
+  // The star of a single clip says it all.
+  did(act, clips.length === 1);
 }
 
 /** `small`: next to the name of a clip, where it only shows on a favorite or under the mouse. */

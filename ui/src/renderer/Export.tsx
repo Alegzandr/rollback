@@ -27,11 +27,7 @@ export function Export({ id, blocked, disabled }: Props) {
   };
   const run = (destination: Destination) => {
     menu.current?.hidePopover();
-    const stretch = isNarrow(clip) && !getState().ui.unstretched.includes(sizeOf(clip));
-    setState({ toast: null });
-    call('export.start', { clipId: id, destination, stretch }).catch((error) =>
-      showFailure(error instanceof Refused ? error.code : null),
-    );
+    start(id, destination);
   };
   return (
     <div className="export" onKeyDown={onKey}>
@@ -61,41 +57,49 @@ export function Export({ id, blocked, disabled }: Props) {
   );
 }
 
+function start(clipId: number, destination: Destination): void {
+  const clip = getState().snapshot?.clips.find((other) => other.id === clipId);
+  const stretch = clip !== undefined && isNarrow(clip) && !getState().ui.unstretched.includes(sizeOf(clip));
+  setState({ news: null, failure: null });
+  call('export.start', { clipId, destination, stretch }).catch((error) =>
+    showFailure(error instanceof Refused ? error.code : null, clipId, destination),
+  );
+}
+
 /** Goes on wherever the user is, and when the window is closed. */
 export function ExportProgress() {
   const now = useStore((s) => s.snapshot?.export);
   if (now?.state !== 'running') return null;
   const title = t.exporting(t[now.destination]);
   return (
-    <div className="toast progress">
-      <div className="grow">
-        <div className="strong">{title}</div>
-        <div className="gauge" role="progressbar" aria-label={title} aria-valuenow={Math.round(now.progress * 100)}>
-          <div style={{ width: `${now.progress * 100}%` }} />
-        </div>
+    <div className="notice progress">
+      <div className="strong">{title}</div>
+      <div className="gauge" role="progressbar" aria-label={title} aria-valuenow={Math.round(now.progress * 100)}>
+        <div style={{ width: `${now.progress * 100}%` }} />
       </div>
-      <button type="button" className="button ghost" onClick={() => void call('export.cancel').catch(() => {})}>
+      <button type="button" className="button secondary" onClick={() => void call('export.cancel').catch(() => {})}>
         {t.cancel}
       </button>
     </div>
   );
 }
 
-function showFailure(code: string | null): void {
+function showFailure(code: string | null, clipId: number, destination: Destination): void {
   const reasons: Record<string, string> = {
     diskFull: t.exportDiskFull,
     clipMissing: t.clipMissing,
     clipBusy: t.clipBusy,
     exportBusy: t.exportBusy,
   };
-  setState({ toast: { kind: 'failure', title: reasons[code ?? ''] ?? t.exportFailed, text: t.clipIntact } });
+  // Without its clip, it would only fail again.
+  const again = code !== 'clipMissing' && { retry: () => start(clipId, destination) };
+  setState({ failure: { title: reasons[code ?? ''] ?? t.exportFailed, text: again ? t.clipIntact : '', ...again } });
 }
 
 function tellEnd(now: Exported): void {
-  if (now.state === 'failed') showFailure(now.code);
+  if (now.state === 'failed') showFailure(now.code, now.clipId, now.destination);
   if (now.state !== 'done') return;
-  const title = t.exported(t[now.destination], now.size);
-  setState({ toast: { kind: 'success', title, text: t.exportedHelp, exported: true } });
+  setState({ news: { title: t.exported(t[now.destination], now.size), text: t.exportedHelp, folder: () => window.rollback.showExport() } });
 }
 on('export', tellEnd);
 
