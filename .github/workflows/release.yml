@@ -120,6 +120,22 @@ jobs:
       - name: Pack
         run: packaging/pack.sh stage "${{ steps.version.outputs.version }}" release ${{ steps.previous.outputs.package }}
 
+      # Sealed here: the tests below install other programs, which must not touch what is published.
+      - name: Checksums
+        id: sums
+        run: |
+          cp install.ps1 release/
+          (cd release && sha256sum --text -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          cat release/SHA256SUMS
+          echo "sums=$(sha256sum < release/SHA256SUMS | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
       # Not for a tag, which is put on a commit of main that has been through this already.
       - name: Install it, let it update itself, remove it
         if: github.ref_type != 'tag'
@@ -141,21 +157,6 @@ jobs:
           ../.github/engine-test.sh game
           # Its encoder is in another library than the one of H.264.
           ../.github/engine-test.sh av1
-
-      - name: Checksums
-        id: sums
-        run: |
-          cp install.ps1 release/
-          (cd release && sha256sum --text -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
-          cat release/SHA256SUMS
-          echo "sums=$(sha256sum < release/SHA256SUMS | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: release/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
 
   # The only job that can write, and it runs no code of the repository.
   publish:

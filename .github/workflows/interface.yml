@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths: ["services/**", "ui/**", "packaging/ffmpeg.sh", ".github/workflows/interface.yml"]
 
+# Actions are pinned to a commit: a tag can be moved to other code.
 permissions:
   contents: read
 
@@ -27,8 +28,10 @@ jobs:
       run:
         working-directory: services
     steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: services
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null
@@ -45,11 +48,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: services
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm

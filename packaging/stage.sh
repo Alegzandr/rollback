@@ -18,6 +18,8 @@ cp "$engine" "$out/Rollback.exe"
 cp "$engine" "$obs/"
 "$obs/Rollback.exe" --install-obs
 
+powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$packaging/check-obs.ps1")" "$(cygpath -w "$obs")"
+
 # A third of what it fetched. Every library here is needed by another one, down to the plugins.
 cp "$obs"/{obs,libobs-d3d11,libobs-winrt,w32-pthreads,zlib,libcurl,librist,srt,libx264-164}.dll "$out/"
 cp "$obs"/{avcodec-61,avdevice-61,avfilter-10,avformat-61,avutil-59,swresample-5,swscale-8}.dll "$out/"
