@@ -332,7 +332,7 @@ svg {
 .secondary:not(:disabled):hover,
 .ghost:not(:disabled):hover,
 select:hover {
-  background: var(--hover);
+  background-color: var(--hover);
 }
 .secondary:not(:disabled):active,
 .ghost:not(:disabled):active {
@@ -448,7 +448,11 @@ select {
   padding: 0 var(--s3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  background: var(--surface);
+  /* As far from the edge as the text on the other side. */
+  padding-right: 36px;
+  background: url('./chevron.svg?no-inline') no-repeat right var(--s3) center / 16px var(--surface);
+  text-overflow: ellipsis;
+  appearance: none;
 }
 .page-header select {
   width: auto;
@@ -694,6 +698,112 @@ img[data-arriving] {
   color: var(--text-muted);
 }
 
+/* Picking clips */
+.check {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  transition: opacity var(--fast) ease-out;
+}
+.check > span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.check:hover > span {
+  border-color: var(--text);
+  background: var(--hover);
+}
+.check[aria-checked='true'] > span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.picking .check,
+.check:focus-visible,
+:is(.slice, .clip, .line):hover > .check {
+  opacity: 1;
+}
+/* The picture of a slice starts after its point. */
+.slice:not(:first-child) .check {
+  left: var(--point);
+}
+.line .check {
+  top: 8px;
+  left: var(--s3);
+}
+/* What is done now is about all of them: the bar has it. */
+.picking :is(.actions, .small-actions) {
+  visibility: hidden;
+}
+.picked .thumbnail-picture {
+  opacity: 0.5;
+}
+.line.picked .columns {
+  background: var(--accent-soft);
+}
+
+/* The right click. Its layer takes the click that closes it, which must not open a clip. */
+.menu-layer {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  app-region: no-drag;
+}
+.menu {
+  position: absolute;
+  min-width: 220px;
+  padding: var(--s1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  animation: appear var(--fast) ease-out;
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--hover);
+}
+.menu button:focus-visible {
+  outline: 0;
+}
+.menu button:active {
+  background: var(--pressed);
+}
+.menu hr {
+  margin: var(--s1) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
 /* Where the mouse is in a clip */
 .moment {
   position: absolute;
@@ -770,8 +880,11 @@ img[data-arriving] {
 .clip-button {
   width: 100%;
 }
-.small-star {
+.small-actions {
   position: absolute;
+  display: flex;
+}
+.small-action {
   display: grid;
   place-items: center;
   width: 28px;
@@ -784,43 +897,38 @@ img[data-arriving] {
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
-.small-star:hover {
+.small-action:not(:disabled):hover {
   background: var(--hover);
   color: var(--text);
 }
-.small-star[aria-pressed='true'] {
+.small-action[aria-pressed='true'] {
   color: var(--text);
 }
-.small-star[aria-pressed='true'],
-.small-star:focus-visible,
-.slice:hover .small-star,
-.clip:hover .small-star,
-.line:hover .small-star {
+.small-action[aria-pressed='true'],
+.small-action:focus-visible,
+:is(.clip, .line):hover .small-action {
   opacity: 1;
+}
+.small-action:disabled {
+  visibility: hidden;
 }
 .slice {
   position: relative;
 }
-.slice .small-star {
-  top: calc(var(--reel) + var(--s2));
-  right: var(--s3);
-}
-.clip .small-star {
+.clip .small-actions {
   top: var(--picture);
   right: 0;
 }
-.line .small-star {
+.line .small-actions {
   top: 16px;
   right: var(--s2);
 }
-.slice,
-.large {
+.slice {
   flex: none;
   min-width: 0;
   transition: width var(--short) ease-out;
 }
-.slice + .slice,
-.slice + .large {
+.slice + .slice {
   margin-left: calc(var(--s1) - var(--point));
 }
 .reel .thumbnail {
@@ -839,26 +947,58 @@ img[data-arriving] {
 .slice:first-child .thumbnail {
   clip-path: polygon(0 0, 100% 0, calc(100% - var(--point)) 50%, 100% 100%, 0 100%);
 }
-.large .thumbnail {
+.slice.latest .thumbnail {
   clip-path: polygon(var(--point) 0, 100% 0, 100% 100%, var(--point) 100%, 0 50%);
 }
 .large-picture {
   width: 100%;
 }
 .slice-text {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 48px;
   padding: var(--s3) var(--point) 0;
 }
 .slice:first-child .slice-text {
   padding-left: 0;
 }
-.slice b {
+.slice.latest .slice-text {
+  padding-right: 0;
+}
+.slice {
+  container-type: inline-size;
+}
+.actions {
+  display: flex;
+  gap: var(--s2);
+}
+/* The button says it when there is room for it. */
+.slice-text .name {
   display: flex;
   align-items: center;
   gap: var(--s1);
 }
-.slice .muted {
-  display: block;
+@container (width >= 240px) {
+  .slice-text .name > svg {
+    display: none;
+  }
+}
+/* The same for every clip, as far as its width goes. A narrow one opens under the mouse. */
+@container (width < 320px) {
+  .actions .adjust {
+    width: 36px;
+    padding: 0;
+  }
+  .actions .adjust > span {
+    display: none;
+  }
+}
+@container (width < 240px) {
+  .details,
+  .actions {
+    display: none;
+  }
 }
 .large-text {
   display: flex;
@@ -870,12 +1010,7 @@ img[data-arriving] {
   margin-right: var(--s2);
 }
 .reel.alone .thumbnail {
-  width: calc(var(--reel) * 16 / 9);
   clip-path: none;
-}
-.reel.alone .large-text {
-  padding-left: 0;
-  width: calc(var(--reel) * 16 / 9);
 }
 .clip-button:focus-visible .thumbnail,
 .large-picture:focus-visible .thumbnail {
@@ -958,6 +1093,10 @@ img[data-arriving] {
   opacity: 0.4;
 }
 
+/* Room for what the mouse brings. */
+.clip:hover .clip-text {
+  padding-right: 88px;
+}
 .clip-text b {
   white-space: nowrap;
 }
@@ -981,10 +1120,10 @@ img[data-arriving] {
   gap: var(--s3);
   align-items: center;
 }
-/* The end of the line is for the star. */
+/* The end of the line is for its actions. */
 .columns {
   width: 100%;
-  padding: 0 44px 0 var(--s3);
+  padding: 0 72px 0 var(--s3);
 }
 .list .table-head {
   /* As wide as the lines under it, whose scroll bar takes some room. */
@@ -992,7 +1131,7 @@ img[data-arriving] {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   background: none;
-  padding: 0 44px 0 var(--s3);
+  padding: 0 72px 0 var(--s3);
 }
 .number {
   text-align: right;
@@ -1118,11 +1257,11 @@ img[data-arriving] {
 }
 .setting .button,
 .setting select {
-  background: var(--surface-muted);
+  background-color: var(--surface-muted);
 }
 .setting .button:hover,
 .setting select:hover {
-  background: var(--hover);
+  background-color: var(--hover);
 }
 .slider {
   display: flex;

@@ -4,8 +4,10 @@ import { pop } from './motion.ts';
 import { setFavorite } from './store.ts';
 import { t } from './text.ts';
 
-export function toggleFavorite(clip: Clip): void {
-  setFavorite(clip.id, !clip.favorite);
+/** Several clips all become favorites, unless they all are already. */
+export function toggleFavorite(...clips: Clip[]): void {
+  const favorite = !clips.every((clip) => clip.favorite);
+  setFavorite(clips.filter((clip) => clip.favorite !== favorite).map((clip) => clip.id), favorite);
 }
 
 /** `small`: next to the name of a clip, where it only shows on a favorite or under the mouse. */
@@ -13,7 +15,7 @@ export function Star({ clip, small = false }: { clip: Clip; small?: boolean }) {
   return (
     <button
       type="button"
-      className={small ? 'small-star' : 'button secondary square'}
+      className={small ? 'small-action' : 'button secondary square'}
       aria-pressed={clip.favorite}
       aria-label={t.favorite}
       title={t.favoriteHelp}

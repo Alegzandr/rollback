@@ -472,6 +472,73 @@ fn old_clips_leave_when_the_space_runs_out() {
 }
 
 #[test]
+fn deleted_clips_leave_once_it_cannot_be_undone() {
+    let mut desktop = Desktop::new("delete");
+    let mut client = desktop.connect();
+    let paths: Vec<_> = (1..=4).map(|minute| desktop.save(minute)).collect();
+    let snapshot = client.wait("four clips", |s| {
+        count(s) == 4 && s["clips"].as_array().unwrap().iter().all(|clip| clip["thumbnail"] == true)
+    });
+    // From the oldest, like the paths.
+    let ids: Vec<_> = (0..4).rev().map(|index| snapshot["clips"][index]["id"].clone()).collect();
+    let in_bin = |desktop: &Desktop, path: &Path| desktop.folder.join("bin").join(path.file_name().unwrap()).exists();
+    let until = |what: &str, done: &dyn Fn() -> bool| {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed() < Duration::from_secs(5), "never happened: {what}");
+            thread::sleep(Duration::from_millis(20));
+        }
+    };
+
+    // Hidden at once, and brought back as it was.
+    client.call("clips.delete", json!({ "ids": [ids[0], ids[1]] })).unwrap();
+    let hidden = client.snapshot();
+    assert_eq!(count(&hidden), 2);
+    assert!(hidden["space"]["used"].as_u64() < snapshot["space"]["used"].as_u64());
+    desktop.services().core.library_signal.notify();
+    thread::sleep(Duration::from_millis(200));
+    assert!(paths[0].exists() && paths[1].exists());
+    client.call("clips.restore", json!({ "ids": [ids[0], ids[1]] })).unwrap();
+    assert_eq!(client.snapshot()["clips"], snapshot["clips"]);
+
+    // Only what was settled leaves, and it cannot come back.
+    client.call("clips.delete", json!({ "ids": [ids[0]] })).unwrap();
+    client.call("clips.delete", json!({ "ids": [ids[1]] })).unwrap();
+    client.call("clips.settle", json!({ "ids": [ids[0]] })).unwrap();
+    until("the first one leaves", &|| in_bin(&desktop, &paths[0]));
+    assert!(paths[1].exists());
+    assert_eq!(client.call("clips.restore", json!({ "ids": [ids[0]] })), Err("clipMissing".into()));
+    assert_eq!(client.call("clips.delete", json!({ "ids": [ids[0], ids[2]] })), Err("clipMissing".into()));
+    assert_eq!(count(&client.snapshot()), 2);
+
+    // The window closes for a game: the file waits for its end.
+    desktop.game(true);
+    drop(client);
+    thread::sleep(Duration::from_millis(200));
+    assert!(paths[1].exists());
+    desktop.game(false);
+    until("the second one leaves", &|| in_bin(&desktop, &paths[1]));
+
+    // A clip that Windows keeps comes back.
+    let mut client = desktop.connect();
+    let bin = desktop.folder.join("bin");
+    fs::rename(&bin, desktop.folder.join("away")).unwrap();
+    client.call("clips.delete", json!({ "ids": [ids[2]] })).unwrap();
+    client.call("clips.settle", json!({ "ids": [ids[2]] })).unwrap();
+    client.wait("the refusal", |s| count(s) == 2 && s["space"]["recycleFailed"] == true);
+    fs::rename(desktop.folder.join("away"), &bin).unwrap();
+
+    // A PC that stops in between.
+    client.call("clips.delete", json!({ "ids": [ids[3]] })).unwrap();
+    desktop.services = None;
+    drop(client);
+    assert!(paths[3].exists());
+    desktop.start();
+    until("the last one leaves", &|| in_bin(&desktop, &paths[3]));
+    assert_eq!(count(&desktop.connect().snapshot()), 1);
+}
+
+#[test]
 fn clips_follow_the_folder_when_asked() {
     // Usually another disk than the temporary folder, so that the copy is tested too.
     let other = PathBuf::from(format!("/dev/shm/rollback-move-{}", std::process::id()));

@@ -1,4 +1,5 @@
 import { type RefObject, useEffect } from 'react';
+import { pickBetween } from './pick.ts';
 
 /** The arrows go from a clip to the one next to it, or to the closest one above or below. */
 export function useArrows(ref: RefObject<HTMLElement | null>): void {
@@ -10,7 +11,7 @@ export function useArrows(ref: RefObject<HTMLElement | null>): void {
       const clips = [...ref.current!.querySelectorAll<HTMLElement>('[data-clip]:not(:disabled)')];
       const current = clips.find((clip) => clip === document.activeElement);
       // The first press lands on the clip that was just saved.
-      if (!current) return ref.current!.querySelector<HTMLElement>('.large [data-clip]')?.focus();
+      if (!current) return ref.current!.querySelector<HTMLElement>('.slice.latest [data-clip]')?.focus();
       const from = current.getBoundingClientRect();
       const [dx, dy] = way as [number, number];
       let best: HTMLElement | undefined;
@@ -23,7 +24,9 @@ export function useArrows(ref: RefObject<HTMLElement | null>): void {
         const distance = dx !== 0 ? Math.abs(right) : Math.abs(down) * 100 + Math.abs(right);
         if (distance < shortest) [best, shortest] = [clip, distance];
       }
-      best?.focus();
+      if (!best) return;
+      if (event.shiftKey) pickBetween(Number(current.dataset.clip), Number(best.dataset.clip));
+      best.focus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

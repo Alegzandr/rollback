@@ -1,6 +1,7 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Clip, type ClipDetails, CURVE, type Moment as Kept } from '../../shared/types.ts';
 import { clock, decimal, duration, size } from '../format.ts';
+import { DeleteButton } from '../Delete.tsx';
 import { Export } from '../Export.tsx';
 import { Icon } from '../Icon.tsx';
 import { toggleFavorite } from '../Star.tsx';
@@ -8,6 +9,7 @@ import { Selfcut } from '../Selfcut.tsx';
 import { isNarrow, sizeOf, WIDE } from '../shape.ts';
 import { closed, leaveClip, openingOf, SUGGESTED_SECONDS } from '../open.ts';
 import { Picture, preload } from '../Picture.tsx';
+import { askToDelete } from '../remove.ts';
 import { call, getState, go, on, Refused, setState, useStore } from '../store.ts';
 import { appName, t } from '../text.ts';
 import { Moment } from '../Thumbnail.tsx';
@@ -119,6 +121,7 @@ function Header({ clip, onLeave, changed = false }: HeaderProps) {
         <Icon name="star" size={16} filled={clip.favorite} />
         {t.favorite}
       </button>
+      <DeleteButton clip={clip} />
     </header>
   );
 }
@@ -330,6 +333,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
     start: () => (moveEdge('start', selection.current.position), settle()),
     end: () => (moveEdge('end', selection.current.position), settle()),
     favorite: () => toggleFavorite(clip),
+    remove: () => askToDelete([clip]),
     run,
   };
   const latest = useRef(act);
@@ -345,6 +349,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
         i: () => latest.current.start(),
         o: () => latest.current.end(),
         f: () => latest.current.favorite(),
+        Delete: () => latest.current.remove(),
         Enter: () => latest.current.run(),
         Escape: onLeave,
       }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
@@ -362,6 +367,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
     <div className="recut">
       <Header clip={clip} onLeave={onLeave} changed={!kept} />
       <Stage
+        clip={clip.id}
         video={video}
         src={`/clip/${clip.id}?${clip.preview}`}
         shape={shape}

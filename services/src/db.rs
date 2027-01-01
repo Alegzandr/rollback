@@ -70,6 +70,10 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX exports_by_clip ON exports (clip_id);
 ",
+    "
+    -- The user deleted it: hidden, until its file goes to the recycle bin.
+    ALTER TABLE clips ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 pub struct Db(Connection);
@@ -246,9 +250,11 @@ impl Db {
         Ok(())
     }
 
-    /// From the most recent to the oldest.
+    /// From the most recent to the oldest, without those that the user deleted.
     pub fn clips(&self) -> Result<Vec<Clip>> {
-        let mut query = self.0.prepare_cached(&format!("{SELECT_CLIPS} ORDER BY c.taken_at DESC, c.id DESC"))?;
+        let mut query = self
+            .0
+            .prepare_cached(&format!("{SELECT_CLIPS} WHERE c.deleted = 0 ORDER BY c.taken_at DESC, c.id DESC"))?;
         Ok(query.query_map([], read_clip)?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -266,6 +272,22 @@ impl Db {
     pub fn files(&self) -> Result<Vec<ClipFile>> {
         let mut query = self.0.prepare_cached("SELECT * FROM files ORDER BY clip_id, id")?;
         Ok(query.query_map([], ClipFile::read)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Hides clips, or brings them back.
+    pub fn set_deleted(&mut self, ids: &[i64], deleted: bool) -> Result<()> {
+        let change = self.0.transaction()?;
+        for id in ids {
+            change.execute("UPDATE clips SET deleted = ?2 WHERE id = ?1", params![id, deleted])?;
+        }
+        change.commit()?;
+        Ok(())
+    }
+
+    /// The clips that the user deleted, whose file is still there.
+    pub fn deleted(&self) -> Result<Vec<Clip>> {
+        let mut query = self.0.prepare_cached(&format!("{SELECT_CLIPS} WHERE c.deleted = 1"))?;
+        Ok(query.query_map([], read_clip)?.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn remove_clip(&self, id: i64) -> Result<()> {

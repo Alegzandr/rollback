@@ -1,7 +1,7 @@
 //! What every part of the services shares.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -104,6 +104,8 @@ pub struct Core {
     pub hidden_game: Mutex<Option<String>>,
     /// Windows refused to put a clip in the recycle bin.
     pub recycle_failed: AtomicBool,
+    /// Deleted a moment ago: the interface still offers to bring them back.
+    pub undoable: Mutex<HashSet<i64>>,
     /// Whether each folder can be read. Asking a missing disk may take seconds.
     reachable: Mutex<HashMap<PathBuf, bool>>,
     /// The clip open in the interface.
@@ -134,6 +136,7 @@ impl Core {
             problem: Mutex::default(),
             hidden_game: Mutex::default(),
             recycle_failed: AtomicBool::new(false),
+            undoable: Mutex::default(),
             reachable: Mutex::default(),
             viewed: Mutex::default(),
             events: broadcast::channel(64).0,

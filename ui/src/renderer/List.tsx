@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { Clip } from '../shared/types.ts';
 import type { Day } from './days.ts';
+import { SmallActions } from './Actions.tsx';
+import { Check } from './Delete.tsx';
 import { clock, duration, exact, size } from './format.ts';
 import { LargeClip } from './LargeClip.tsx';
 import { openClip } from './open.ts';
 import { preload } from './Picture.tsx';
-import { Star } from './Star.tsx';
-import { go, useStore } from './store.ts';
+import { pickBetween, picksWith, startFrom, useIsPicked } from './pick.ts';
+import { getState, go, useStore } from './store.ts';
 import { appName, t } from './text.ts';
 import { Thumbnail } from './Thumbnail.tsx';
 import { dayLine } from './Timeline.tsx';
@@ -69,6 +71,7 @@ export function ClipList({ clips, ...shown }: Shown & { clips: Clip[] }) {
       if (step) {
         event.preventDefault();
         const next = clips[clips.indexOf(current) + step];
+        if (next && event.shiftKey) pickBetween(current.id, next.id);
         if (next) show(next);
       } else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
         openClip(current);
@@ -126,14 +129,18 @@ export function ClipList({ clips, ...shown }: Shown & { clips: Clip[] }) {
 }
 
 function ClipLine({ clip, top, selected }: { clip: Clip; top: number; selected: boolean }) {
+  const picked = useIsPicked(clip.id);
   return (
-    <div className={clip.missing ? 'line missing' : 'line'} style={{ top }}>
+    <div className={['line', clip.missing && 'missing', picked && 'picked'].filter(Boolean).join(' ')} style={{ top }} data-menu={clip.id}>
       <button
         type="button"
         className="columns"
         aria-pressed={selected}
-        onClick={() => go({ selected: clip.id })}
-        onDoubleClick={() => openClip(clip)}
+        onClick={(event) => {
+          if (!picksWith(clip, event)) startFrom(clip);
+          go({ selected: clip.id });
+        }}
+        onDoubleClick={() => getState().picked.size === 0 && openClip(clip)}
       >
         <Thumbnail clip={clip} />
         <span className="grow">
@@ -146,7 +153,8 @@ function ClipLine({ clip, top, selected }: { clip: Clip; top: number; selected: 
         </span>
         <span className="number">{size(clip.size)}</span>
       </button>
-      <Star clip={clip} small />
+      <Check clip={clip} />
+      <SmallActions clip={clip} />
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Clip } from '../shared/types.ts';
 import { type Day, hourOf, nearDay, placesOf, positionOf, scaleOf, ticksOf, tickTime } from './days.ts';
+import { SmallActions } from './Actions.tsx';
+import { Check } from './Delete.tsx';
 import { clock, date, exact } from './format.ts';
-import { openClip } from './open.ts';
-import { Star } from './Star.tsx';
+import { clickClip, useIsPicked } from './pick.ts';
 import { appName, t } from './text.ts';
 import { Reel, reelShape } from './Reel.tsx';
 import { Thumbnail } from './Thumbnail.tsx';
@@ -21,6 +22,7 @@ const LABEL = 136;
 /** Room needed for the time alone ("23:42" or "11:42 PM"), then for the star next to it. */
 const TIME_ROOM = clock(0).length > 5 ? 60 : 40;
 const STAR_ROOM = TIME_ROOM + 24;
+const CHECK_ROOM = 36;
 
 /** The most recent day in large, then every other day on a line, each clip at its time. */
 export function Timeline(shown: Shown) {
@@ -142,6 +144,7 @@ interface CardProps {
 function Card({ clip, left, width, card, end }: CardProps) {
   const [over, setOver] = useState(false);
   const [focused, setFocused] = useState(false);
+  const picked = useIsPicked(clip.id);
   const time = clock(clip.takenAt);
   const app = appName(clip.app);
   const state = clip.missing ? t.missing.toLowerCase() : clip.adjusted ? exact(clip.duration) : null;
@@ -149,8 +152,9 @@ function Card({ clip, left, width, card, end }: CardProps) {
   const shown = over ? card : width;
   return (
     <div
-      className={['clip', clip.missing && 'missing', width < card && 'narrowed'].filter(Boolean).join(' ')}
+      className={['clip', clip.missing && 'missing', picked && 'picked', width < card && 'narrowed'].filter(Boolean).join(' ')}
       style={{ left: Math.min(left, end - shown), width: shown, zIndex: over ? 1 : undefined }}
+      data-menu={clip.id}
       onMouseEnter={() => setOver(true)}
       onMouseLeave={() => setOver(false)}
       onFocus={() => (setOver(true), setFocused(true))}
@@ -162,7 +166,7 @@ function Card({ clip, left, width, card, end }: CardProps) {
         aria-label={[t.clipName(app, time), state].filter(Boolean).join(', ')}
         data-clip={clip.id}
         disabled={clip.missing}
-        onClick={() => openClip(clip)}
+        onClick={(event) => clickClip(clip, event)}
       >
         <Thumbnail clip={clip} focused={focused} browsable />
         {shown >= TIME_ROOM && (
@@ -172,7 +176,8 @@ function Card({ clip, left, width, card, end }: CardProps) {
           </span>
         )}
       </button>
-      {shown >= STAR_ROOM && <Star clip={clip} small />}
+      {shown >= CHECK_ROOM && <Check clip={clip} />}
+      {shown >= STAR_ROOM && <SmallActions clip={clip} adjust />}
     </div>
   );
 }

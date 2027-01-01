@@ -175,6 +175,11 @@ export interface Calls {
   'clip.open': [{ id: number }, ClipDetails];
   'clip.close': [undefined, null];
   'clip.favorite': [{ id: number; favorite: boolean }, null];
+  /** Hides them. Their files wait for `clips.settle`, or for the window to close. */
+  'clips.delete': [{ ids: number[] }, null];
+  /** Brings them back, until they are settled. */
+  'clips.restore': [{ ids: number[] }, null];
+  'clips.settle': [{ ids: number[] }, null];
   /** Replaces the recording. Returns the size of the clip. */
   'moment.keep': [Moment, number];
   /** Returns once it has started. */
