@@ -77,6 +77,8 @@ export interface Settings {
   /** Identifiers of Windows. */
   soundDevice: string | null;
   microphoneDevice: string | null;
+  /** Of Rollback's own sounds, from 0 to 100. */
+  alertVolume: number;
 }
 
 export type SettingChange = { [K in Exclude<keyof Settings, 'folder'>]: { key: K; value: Settings[K] } }[Exclude<
@@ -175,6 +177,11 @@ export interface Calls {
   'clip.open': [{ id: number }, ClipDetails];
   'clip.close': [undefined, null];
   'clip.favorite': [{ id: number; favorite: boolean }, null];
+  /** Hides them. Their files wait for `clips.settle`, or for the window to close. */
+  'clips.delete': [{ ids: number[] }, null];
+  /** Brings them back, until they are settled. */
+  'clips.restore': [{ ids: number[] }, null];
+  'clips.settle': [{ ids: number[] }, null];
   /** Replaces the recording. Returns the size of the clip. */
   'moment.keep': [Moment, number];
   /** Returns once it has started. */
@@ -183,6 +190,8 @@ export interface Calls {
   'export.seen': [undefined, null];
   'settings.set': [SettingChange, null];
   'sound.devices': [undefined, SoundDevices];
+  /** Plays the sound of a saved clip at this volume. */
+  'alert.preview': [number, null];
   /** Whether the engine starts with Windows. */
   'startup.get': [undefined, boolean];
   'startup.set': [boolean, boolean];

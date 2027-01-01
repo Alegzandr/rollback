@@ -1,6 +1,7 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Clip, type ClipDetails, CURVE, type Moment as Kept } from '../../shared/types.ts';
 import { clock, decimal, duration, size } from '../format.ts';
+import { DeleteButton } from '../Delete.tsx';
 import { Export } from '../Export.tsx';
 import { Icon } from '../Icon.tsx';
 import { toggleFavorite } from '../Star.tsx';
@@ -8,6 +9,7 @@ import { Selfcut } from '../Selfcut.tsx';
 import { isNarrow, sizeOf, WIDE } from '../shape.ts';
 import { closed, leaveClip, openingOf, SUGGESTED_SECONDS } from '../open.ts';
 import { Picture, preload } from '../Picture.tsx';
+import { askToDelete } from '../remove.ts';
 import { call, getState, go, on, Refused, setState, useStore } from '../store.ts';
 import { appName, t } from '../text.ts';
 import { Moment } from '../Thumbnail.tsx';
@@ -17,7 +19,7 @@ import { Curve, ticksFor } from './curve.ts';
 import { cutNear, lastOf, SHORTEST } from './cuts.ts';
 import { Player } from './player.ts';
 import { Stage } from './Stage.tsx';
-import { HANDLE, HEIGHT, type Selection, Strip } from './strip.ts';
+import { HANDLE, HEAD, HEIGHT, OVER, type Selection, Strip } from './strip.ts';
 
 const STEP = 0.1;
 /** Pixels around a handle that still catch it. */
@@ -97,12 +99,10 @@ function Header({ clip, onLeave, changed = false }: HeaderProps) {
         <Icon name="chevron-left" size={16} />
         {t.back}
       </button>
-      <h2>{appName(clip.app)}</h2>
-      <span className="grow muted">{`${dayLine(dayOf(clip.takenAt))}, ${clock(clip.takenAt)}`}</span>
-      <button type="button" className="button ghost" onClick={() => window.rollback.showClip(clip.id)}>
-        <Icon name="folder-open" size={16} />
-        {t.openFolder}
-      </button>
+      <div className="heading">
+        <h2 className="ellipsis">{appName(clip.app)}</h2>
+        <span className="muted ellipsis">{`${dayLine(dayOf(clip.takenAt))}, ${clock(clip.takenAt)}`}</span>
+      </div>
       {clip.adjusted && (
         <>
           <Export id={clip.id} blocked={changed ? t.exportKeepFirst : undefined} />
@@ -119,6 +119,16 @@ function Header({ clip, onLeave, changed = false }: HeaderProps) {
         <Icon name="star" size={16} filled={clip.favorite} />
         {t.favorite}
       </button>
+      <button
+        type="button"
+        className="button secondary square"
+        aria-label={t.openFolder}
+        title={t.openFolder}
+        onClick={() => window.rollback.showClip(clip.id)}
+      >
+        <Icon name="folder-open" />
+      </button>
+      <DeleteButton clip={clip} />
     </header>
   );
 }
@@ -258,30 +268,35 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
     current.play(end);
   };
 
-  /** What the mouse would catch there. */
-  const under = (x: number, width: number): 'position' | 'start' | 'end' => {
-    const { start, end } = selection.current;
-    const away = (time: number, inner: number) => Math.abs(x - (curve.position(time) * width + (inner * HANDLE) / 2));
+  /** What the mouse would catch there. Nowhere: the playhead comes to it. */
+  const under = (event: PointerEvent, area: DOMRect): 'position' | 'start' | 'end' | null => {
+    const { start, end, position } = selection.current;
+    const x = event.clientX - area.left;
+    const away = (time: number, inner = 0) => Math.abs(x - (curve.position(time) * area.width + (inner * HANDLE) / 2));
+    const onPlayhead = away(position) <= HEAD / 2 + GRAB / 2;
+    // Above the strip, the playhead is alone: it can be caught even in front of a handle.
+    if (event.clientY - area.top < OVER) return onPlayhead ? 'position' : null;
     const [toStart, toEnd] = [away(start, 1), away(end, -1)];
-    if (Math.min(toStart, toEnd) > HANDLE / 2 + GRAB) return 'position';
-    return toStart < toEnd ? 'start' : 'end';
+    if (Math.min(toStart, toEnd) <= HANDLE / 2 + GRAB) return toStart < toEnd ? 'start' : 'end';
+    return onPlayhead ? 'position' : null;
   };
 
   const point = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.buttons !== 0) return;
-    const area = event.currentTarget.getBoundingClientRect();
-    const caught = under(event.clientX - area.left, area.width);
-    event.currentTarget.style.cursor = caught === 'position' ? '' : 'ew-resize';
+    const caught = under(event, event.currentTarget.getBoundingClientRect());
+    event.currentTarget.style.cursor = caught ? 'ew-resize' : '';
+    strip.current?.catch(caught === 'position');
   };
 
   const grab = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
     const target = event.currentTarget;
     const area = target.getBoundingClientRect();
-    const x = event.clientX - area.left;
-    const kind = under(x, area.width);
-    // The handle stays under the mouse where it was caught.
-    const offset = kind === 'position' ? 0 : x - curve.position(selection.current[kind]) * area.width;
+    const caught = under(event, area);
+    const kind = caught ?? 'position';
+    strip.current?.catch(kind === 'position');
+    // What is caught stays under the mouse where it was caught.
+    const offset = caught ? event.clientX - area.left - curve.position(selection.current[caught]) * area.width : 0;
     const move = (clientX: number, exact: boolean) => {
       const time = curve.time((clientX - area.left - offset) / area.width);
       if (kind === 'position') seek(time, exact);
@@ -325,6 +340,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
     start: () => (moveEdge('start', selection.current.position), settle()),
     end: () => (moveEdge('end', selection.current.position), settle()),
     favorite: () => toggleFavorite(clip),
+    remove: () => askToDelete([clip]),
     run,
   };
   const latest = useRef(act);
@@ -340,6 +356,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
         i: () => latest.current.start(),
         o: () => latest.current.end(),
         f: () => latest.current.favorite(),
+        Delete: () => latest.current.remove(),
         Enter: () => latest.current.run(),
         Escape: onLeave,
       }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
@@ -357,6 +374,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
     <div className="recut">
       <Header clip={clip} onLeave={onLeave} changed={!kept} />
       <Stage
+        clip={clip.id}
         video={video}
         src={`/clip/${clip.id}?${clip.preview}`}
         shape={shape}
@@ -367,13 +385,15 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
       <section className="editor" aria-label={t.chooseSelection}>
         <div className="tools">
           <div className="tools-side">
-            {/* As wide as its longest value: what follows stays still while the handles move. */}
-            <div
-              className="key-figure"
-              ref={figure}
-              style={{ minWidth: `calc(${decimal(length).replace(/\D/g, '').length}ch + 1.1em)` }}
-            />
-            <div className="weight muted" ref={weight} />
+            <div className="figures">
+              {/* As wide as its longest value: what follows stays still while the handles move. */}
+              <div
+                className="key-figure"
+                ref={figure}
+                style={{ minWidth: `calc(${decimal(length).replace(/\D/g, '').length}ch + 1.1em)` }}
+              />
+              <div className="weight muted" ref={weight} />
+            </div>
             <div className="segments" role="group" aria-label={t.lastSeconds}>
               {PRESETS.filter((seconds) => seconds < length * 0.9).map((seconds) => (
                 <button key={seconds} type="button" aria-pressed={isLast(seconds)} onClick={() => pick(seconds)}>
@@ -451,7 +471,14 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
               </span>
             ))}
         </div>
-        <canvas ref={canvas} className="strip" style={{ height: HEIGHT }} onPointerDown={grab} onPointerMove={point} />
+        <canvas
+          ref={canvas}
+          className="strip"
+          style={{ height: HEIGHT }}
+          onPointerDown={grab}
+          onPointerMove={point}
+          onPointerLeave={() => strip.current?.catch(false)}
+        />
       </section>
     </div>
   );

@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use chrono::{Local, NaiveDateTime, TimeZone};
 
 use crate::{
@@ -66,6 +66,9 @@ pub fn run(core: &Core, tasks: &Receiver<Task>) {
         }
         if let Err(error) = clean_after_saves(core) {
             log::error!("Cleanup failed: {error:#}");
+        }
+        if let Err(error) = recycle_deleted(core) {
+            log::error!("The deleted clips stay: {error:#}");
         }
         core.library_signal.wait(ROUND);
     }
@@ -209,6 +212,73 @@ pub fn clean(core: &Core, budget: Option<u64>) -> Result<()> {
     }
     core.recycle_failed.store(failed, Ordering::Relaxed);
     core.changed();
+    Ok(())
+}
+
+/// Hides clips at once. Their files only go to the recycle bin once `settle` says that the user
+/// will not change their mind.
+pub fn delete(core: &Core, ids: &[i64]) -> Result<()> {
+    let mut undoable = lock(&core.undoable);
+    for id in ids {
+        let clip = core.db().clip(*id)?.ok_or(Refusal("clipMissing"))?;
+        ensure!(core.is_reachable(&clip.folder), Refusal("clipMissing"));
+    }
+    core.db().set_deleted(ids, true)?;
+    undoable.extend(ids);
+    drop(undoable);
+    core.changed();
+    Ok(())
+}
+
+/// Brings back the clips that were just deleted.
+pub fn restore(core: &Core, ids: &[i64]) -> Result<()> {
+    let mut undoable = lock(&core.undoable);
+    ensure!(ids.iter().all(|id| undoable.contains(id)), Refusal("clipMissing"));
+    core.db().set_deleted(ids, false)?;
+    undoable.retain(|id| !ids.contains(id));
+    drop(undoable);
+    core.changed();
+    Ok(())
+}
+
+/// These deletions can no longer be undone. `None`: all of them, as the interface left.
+pub fn settle(core: &Core, ids: Option<&[i64]>) {
+    lock(&core.undoable).retain(|id| ids.is_some_and(|ids| !ids.contains(id)));
+    core.library_signal.notify();
+}
+
+/// Sends what the user deleted to the recycle bin. What cannot leave yet waits for the next round,
+/// even after a restart.
+fn recycle_deleted(core: &Core) -> Result<()> {
+    if core.is_playing() {
+        return Ok(());
+    }
+    let mut leaving = {
+        // Read together: a clip that comes back in between must stay.
+        let undoable = lock(&core.undoable);
+        let mut deleted = core.db().deleted()?;
+        deleted.retain(|clip| !undoable.contains(&clip.id));
+        deleted
+    };
+    if leaving.is_empty() {
+        return Ok(());
+    }
+    // A copy on its way to another folder would come back as a new clip.
+    let moves = core.db().moves()?;
+    leaving.retain(|clip| {
+        core.is_reachable(&clip.folder)
+            && !core.is_used(clip.id)
+            && !moves.iter().any(|step| step.file.clip_id == clip.id)
+    });
+    for clip in &leaving {
+        let result = recycle(core, clip);
+        core.recycle_failed.store(result.is_err(), Ordering::Relaxed);
+        if let Err(error) = result {
+            log::error!("{} stays: {error:#}", clip.path().display());
+            core.db().set_deleted(&[clip.id], false)?;
+            core.changed();
+        }
+    }
     Ok(())
 }
 

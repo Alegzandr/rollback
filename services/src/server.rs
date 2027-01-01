@@ -51,6 +51,11 @@ struct ClipId {
     id: i64,
 }
 
+#[derive(Deserialize)]
+struct ClipIds {
+    ids: Vec<i64>,
+}
+
 fn params<T: DeserializeOwned>(params: Value) -> Result<T> {
     serde_json::from_value(params).context("unexpected parameters")
 }
@@ -96,6 +101,8 @@ impl Server {
         }
         // Whatever it was showing is free again.
         self.core.view(None);
+        // And nobody can bring back what was deleted.
+        library::settle(&self.core, None);
     }
 
     async fn talk(self: &Arc<Self>, client: impl AsyncRead + AsyncWrite) -> Result<()> {
@@ -209,6 +216,20 @@ impl Server {
                 Value::Null
             }
 
+            "clips.delete" => {
+                library::delete(core, &params::<ClipIds>(input)?.ids)?;
+                Value::Null
+            }
+            "clips.restore" => {
+                library::restore(core, &params::<ClipIds>(input)?.ids)?;
+                Value::Null
+            }
+            // The offer to bring them back is over.
+            "clips.settle" => {
+                library::settle(core, Some(&params::<ClipIds>(input)?.ids));
+                Value::Null
+            }
+
             "moment.keep" => json!(moments::keep(core, &params(input)?)?),
 
             // Returns at once: the event "export" tells the rest.
@@ -236,6 +257,10 @@ impl Server {
                 Value::Null
             }
             "sound.devices" => json!(core.host.sound_devices()?),
+            "alert.preview" => {
+                core.host.preview_alert(params(input)?);
+                Value::Null
+            }
             "startup.get" => json!(core.host.starts_with_windows()),
             "startup.set" => {
                 core.host.start_with_windows(params(input)?)?;

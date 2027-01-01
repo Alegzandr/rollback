@@ -8,6 +8,8 @@ export function Dialog({ title, onCancel, children }: { title: string; onCancel:
     <dialog
       ref={ref}
       aria-labelledby="dialog-title"
+      // The keys of the screen behind it.
+      onKeyDown={(event) => event.stopPropagation()}
       onCancel={(event) => {
         event.preventDefault();
         onCancel();

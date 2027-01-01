@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -189,7 +189,7 @@ async function scenario(engine) {
 
   // The first clip, ready to trim: its picture, its handles, its images and its sounds.
   const opening = Date.now();
-  await page.locator('.large-picture').click();
+  await page.locator('.slice.latest .clip-button').click();
   await page.waitForFunction(() => document.querySelector('.recut video')?.readyState >= 2);
   budget('Opening the last clip, ready to trim', Date.now() - opening, 'ms', 1500);
   await sleep(1000);
@@ -276,7 +276,7 @@ async function scenario(engine) {
   assert.ok(exported[0].endsWith('_discord.mp4') && statSync(path.join(clips, 'Exports', exported[0])).size < 20_000_000);
 
   // A game starts during an export: the window ends, the export does not, and the window says so later.
-  await page.locator('.large-picture').click();
+  await page.locator('.slice.latest .clip-button').click();
   await page.getByRole('button', { name: french ? 'Exporter pour les réseaux' : 'Export for socials' }).first().click();
   await page.getByRole('button', { name: /^TikTok/ }).click();
   await page.locator('.toast.progress').waitFor();
@@ -297,8 +297,21 @@ async function scenario(engine) {
   engine.stdin.write(`save ${fresh}\n`);
   await page.locator('.top-bar nav', { hasText: String(2 * DAYS + 1) }).waitFor({ timeout: 5000 });
 
+  // Deleted from the keyboard, brought back, then deleted for real once the window is closed.
+  const counted = (count) => page.locator('.top-bar .count').filter({ hasText: new RegExp(`^${count}$`) }).first().waitFor({ timeout: 5000 });
+  await page.locator('.slice.latest').hover();
+  await page.keyboard.press('Delete');
+  await counted(2 * DAYS);
+  await page.keyboard.press('Control+z');
+  await counted(2 * DAYS + 1);
+  await page.locator('.slice.latest').hover();
+  await page.keyboard.press('Delete');
+  await counted(2 * DAYS);
+  assert.ok(existsSync(fresh), 'The clip left while it could still come back');
+
   if (windows) await minimize(app);
   else await app.close();
+  await until('The deleted clip in the recycle bin', () => !existsSync(fresh) && existsSync(path.join(folder, 'data', 'bin', path.basename(fresh))));
 
   // Rollback quits: the window goes with it, and does not start it again.
   app = await open('.clip');

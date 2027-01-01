@@ -45,6 +45,8 @@ The only port it opens is the one that hands a clip to [SelfCut](https://selfcut
 
 The two tracks are mixed in one, as sites and phones only play the first. The picture is only encoded when the site needs it, in H.264 and SDR, and quality for a given size comes before speed. Files go to `Exports`, next to the clips. They belong to the user: they are not in the gallery, and the cleanup leaves them alone.
 
+An export that was already made is given again at once, if the clip, the site and the encoding settings are the same, and if the user left the file as it was in `Exports`. Otherwise it is made again, and never over a file that is there.
+
 ## Cleanup
 
 - One limit for every folder, in GB or TB. By default 10% of the disk, between 25 and 200 GB, less when 20 GB would not stay free.
@@ -52,6 +54,12 @@ The two tracks are mixed in one, as sites and phones only play the first. The pi
 - When favorites take more than 90% of the limit, the cleanup pauses and the gallery says so. Clips are still saved.
 - Above the limit, each save sends at most twice its own size to the recycle bin, and at least one clip, so that the clips of a pause do not vanish all at once.
 - 5 GB always stay free on the disk: below, a clip is not saved. A clip in the recycle bin still takes its space.
+
+## Deleting a clip
+
+- Deleted clips leave the screen at once, without a question. Only a favorite asks first.
+- The library marks them, and their files stay where they are as long as the interface offers to undo. They go to the recycle bin when the offer ends or the window closes, after the game if there is one, even if the engine stopped in between.
+- If Windows refuses, the clip comes back and the gallery says so.
 
 ## Moving the clips to another folder
 

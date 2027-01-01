@@ -1,7 +1,10 @@
 import { type ComponentType, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ClipMenu } from './ClipMenu.tsx';
+import { DeleteDialog } from './Delete.tsx';
 import { Export, ExportProgress, tellUnseen } from './Export.tsx';
 import { Gallery } from './Gallery.tsx';
 import { Icon } from './Icon.tsx';
+import { settleDelete, undoDelete } from './remove.ts';
 import { useRestart } from './restart.ts';
 import { Selfcut } from './Selfcut.tsx';
 import { SettingsScreen } from './Settings.tsx';
@@ -62,6 +65,8 @@ export function App() {
         </div>
       )}
       <ToastArea />
+      <DeleteDialog />
+      <ClipMenu />
     </>
   );
 }
@@ -102,9 +107,21 @@ function ToastArea() {
       if (area.current?.querySelector('.toast:hover, .toast :popover-open')) timer = window.setTimeout(hide, 1000);
       else setState({ toast: null });
     };
-    let timer = window.setTimeout(hide, toast.kept === undefined && !toast.exported ? TOAST_MS : OFFER_MS);
+    let timer = window.setTimeout(hide, toast.kept === undefined && !toast.exported && !toast.deleted ? TOAST_MS : OFFER_MS);
     return () => clearTimeout(timer);
   }, [toast]);
+  const deleted = toast?.deleted;
+  useEffect(() => {
+    if (!deleted) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 'z' && event.ctrlKey && !event.repeat) void undoDelete();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      settleDelete(deleted);
+    };
+  }, [deleted]);
   return (
     <div className="toast-area" role="status" ref={area}>
       <ExportProgress />
@@ -113,7 +130,7 @@ function ToastArea() {
           <Icon name={ICONS[shown.kind]} />
           <div>
             <div className="strong">{shown.title}</div>
-            <div className="muted">{shown.text}</div>
+            {shown.text && <div className="muted">{shown.text}</div>}
             {shown.kept !== undefined && (
               <div className="outcomes">
                 <Export id={shown.kept} />
@@ -129,6 +146,11 @@ function ToastArea() {
               </div>
             )}
           </div>
+          {shown.deleted && (
+            <button type="button" className="button secondary" title={t.undoHelp} onClick={() => void undoDelete()}>
+              {t.undo}
+            </button>
+          )}
           {shown.kind !== 'pending' && (
             <button type="button" className="icon-button" aria-label={t.close} onClick={() => setState({ toast: null })}>
               <Icon name="x" size={16} />

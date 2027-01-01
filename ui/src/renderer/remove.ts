@@ -1,0 +1,88 @@
+// Deleting clips by hand. They leave the screen at once, and only go to the recycle bin once the
+// offer to bring them back is over.
+
+import type { Clip } from '../shared/types.ts';
+import { fade } from './motion.ts';
+import { leaveClip } from './open.ts';
+import { call, getState, go, Refused, reload, setState } from './store.ts';
+import { t } from './text.ts';
+
+/** Only a favorite asks first: its star was a promise. `around`: the clips shown with them, where
+ * the next one is found. */
+export function askToDelete(clips: Clip[], around: Clip[] = []): void {
+  const present = clips.filter((clip) => !clip.missing);
+  if (present.length === 0) return;
+  if (present.some((clip) => clip.favorite)) setState({ asking: { clips: present, around } });
+  else void remove(present, around);
+}
+
+export function cancelDelete(): void {
+  setState({ asking: null });
+}
+
+export function confirmDelete(): void {
+  const { asking } = getState();
+  setState({ asking: null });
+  if (asking) void remove(asking.clips, asking.around);
+}
+
+async function remove(clips: Clip[], around: Clip[]): Promise<void> {
+  const ids = clips.map((clip) => clip.id);
+  const gone = new Set(ids);
+  const hide = () => {
+    const { snapshot, picked } = getState();
+    if (!snapshot) return;
+    setState({
+      snapshot: { ...snapshot, clips: snapshot.clips.filter((clip) => !gone.has(clip.id)) },
+      picked: new Set([...picked].filter((id) => !gone.has(id))),
+    });
+  };
+  const { open } = getState().ui;
+  if (open && gone.has(open.id)) {
+    leaveClip(open.id, hide);
+  } else {
+    const focused = Number((document.activeElement as HTMLElement | null)?.dataset.clip);
+    const next = nextTo(around, gone);
+    fade(() => {
+      hide();
+      if (next && gone.has(getState().ui.selected ?? around[0]!.id)) go({ selected: next.id });
+    });
+    // The keyboard goes on from the next clip.
+    if (next && gone.has(focused)) {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-clip="${next.id}"]`)?.focus());
+    }
+  }
+  try {
+    await call('clips.delete', { ids });
+    setState({ toast: { kind: 'success', title: t.deleted(ids.length), text: t.deletedHelp(ids.length), deleted: ids } });
+  } catch (error) {
+    const missing = error instanceof Refused && error.code === 'clipMissing';
+    setState({ toast: { kind: 'failure', title: missing ? t.clipMissing : t.deleteFailed, text: '' } });
+  }
+  void reload();
+}
+
+/** The clip after the last one that leaves, or the one before them all. */
+function nextTo(around: Clip[], gone: Set<number>): Clip | undefined {
+  const last = around.findLastIndex((clip) => gone.has(clip.id));
+  return around[last + 1] ?? around.findLast((clip) => !gone.has(clip.id));
+}
+
+/** Brings back what the toast is about. */
+export async function undoDelete(): Promise<void> {
+  const ids = getState().toast?.deleted;
+  if (!ids) return;
+  try {
+    await call('clips.restore', { ids });
+  } catch {
+    setState({ toast: { kind: 'failure', title: t.undoFailed, text: t.undoFailedHelp } });
+    return;
+  }
+  await reload(fade);
+  setState({ toast: null });
+}
+
+/** The offer to bring them back left the screen. */
+export function settleDelete(ids: number[]): void {
+  void call('clips.settle', { ids }).catch(() => {});
+}

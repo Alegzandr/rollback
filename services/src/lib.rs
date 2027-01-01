@@ -60,6 +60,9 @@ pub trait Host: Send + Sync + 'static {
     /// What the settings can record instead of following Windows. Only what is plugged now.
     fn sound_devices(&self) -> Result<SoundDevices>;
 
+    /// Plays the sound of a saved clip, at a volume from 0 to 100. Returns at once.
+    fn preview_alert(&self, volume: u32);
+
     /// Kept by Windows, where the user can change it too: read each time, never remembered.
     fn starts_with_windows(&self) -> bool;
     fn start_with_windows(&self, start: bool) -> Result<()>;

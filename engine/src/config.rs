@@ -41,6 +41,9 @@ max_space = \"auto\"
 # lists. Empty: whatever Windows uses, which also takes over while a chosen device is unplugged.
 sound_device = ''
 microphone_device = ''
+
+# How loud Rollback's own sounds are, from 0 to 100.
+alert_volume = 50
 ";
 
 const FPS_COMMENT: &str = "# Any number up to 120, or to the refresh rate of the screen if it is lower.\n";
@@ -69,6 +72,7 @@ const OLD_DEFAULTS: [[&str; 4]; 4] = [
 pub const MIN_CLIP_SECONDS: u32 = 15;
 const DEFAULT_HEIGHT: u32 = 1080;
 const DEFAULT_FPS: u32 = 60;
+pub const DEFAULT_ALERT_VOLUME: u32 = 50;
 
 /// Past it, encoders refuse pictures on the best graphics cards of today, and clips get heavy for a
 /// difference that few screens show. `services` holds the same one.
@@ -97,6 +101,8 @@ pub struct Config {
     pub sound_device: Option<String>,
     #[serde(deserialize_with = "device")]
     pub microphone_device: Option<String>,
+    /// From 0 to 100.
+    pub alert_volume: u32,
 }
 
 impl Default for Config {
@@ -110,6 +116,7 @@ impl Default for Config {
             max_space: None,
             sound_device: None,
             microphone_device: None,
+            alert_volume: DEFAULT_ALERT_VOLUME,
         }
     }
 }
@@ -176,6 +183,7 @@ impl Config {
             log::warn!("fps is {}, using the maximum of {MAX_FPS}", config.fps);
             config.fps = MAX_FPS;
         }
+        config.alert_volume = config.alert_volume.min(100);
         Ok(config)
     }
 
@@ -262,6 +270,10 @@ mod tests {
         assert_eq!(config.shortcut, "ctrl+f9".parse().unwrap());
         assert_eq!((config.clip_seconds, config.resolution, config.fps), (MIN_CLIP_SECONDS, Some(1080), 120));
         assert_eq!(config.folder, Some(PathBuf::from("D:\\Clips")));
+        // A file from before this setting.
+        assert_eq!(config.alert_volume, 50);
+        assert_eq!(Config::parse("alert_volume = 0").unwrap().alert_volume, 0);
+        assert_eq!(Config::parse("alert_volume = 300").unwrap().alert_volume, 100);
         assert_eq!((config.sound_device.as_deref(), config.microphone_device), (Some("{0.0}"), None));
     }
 

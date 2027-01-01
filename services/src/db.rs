@@ -60,6 +60,20 @@ const MIGRATIONS: &[&str] = &[
     -- The user kept a moment of the recording, which is now the whole clip.
     ALTER TABLE clips ADD COLUMN adjusted INTEGER NOT NULL DEFAULT 0;
 ",
+    "
+    -- Files already exported, to give them again. They belong to the user, who may change or delete them.
+    CREATE TABLE exports (
+        path TEXT PRIMARY KEY,
+        clip_id INTEGER NOT NULL REFERENCES clips (id) ON DELETE CASCADE,
+        recipe TEXT NOT NULL,           -- Everything that decided of the content.
+        stamp TEXT NOT NULL             -- Of the file as it was written.
+    ) STRICT;
+    CREATE INDEX exports_by_clip ON exports (clip_id);
+",
+    "
+    -- The user deleted it: hidden, until its file goes to the recycle bin.
+    ALTER TABLE clips ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 pub struct Db(Connection);
@@ -236,9 +250,11 @@ impl Db {
         Ok(())
     }
 
-    /// From the most recent to the oldest.
+    /// From the most recent to the oldest, without those that the user deleted.
     pub fn clips(&self) -> Result<Vec<Clip>> {
-        let mut query = self.0.prepare_cached(&format!("{SELECT_CLIPS} ORDER BY c.taken_at DESC, c.id DESC"))?;
+        let mut query = self
+            .0
+            .prepare_cached(&format!("{SELECT_CLIPS} WHERE c.deleted = 0 ORDER BY c.taken_at DESC, c.id DESC"))?;
         Ok(query.query_map([], read_clip)?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -256,6 +272,22 @@ impl Db {
     pub fn files(&self) -> Result<Vec<ClipFile>> {
         let mut query = self.0.prepare_cached("SELECT * FROM files ORDER BY clip_id, id")?;
         Ok(query.query_map([], ClipFile::read)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Hides clips, or brings them back.
+    pub fn set_deleted(&mut self, ids: &[i64], deleted: bool) -> Result<()> {
+        let change = self.0.transaction()?;
+        for id in ids {
+            change.execute("UPDATE clips SET deleted = ?2 WHERE id = ?1", params![id, deleted])?;
+        }
+        change.commit()?;
+        Ok(())
+    }
+
+    /// The clips that the user deleted, whose file is still there.
+    pub fn deleted(&self) -> Result<Vec<Clip>> {
+        let mut query = self.0.prepare_cached(&format!("{SELECT_CLIPS} WHERE c.deleted = 1"))?;
+        Ok(query.query_map([], read_clip)?.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn remove_clip(&self, id: i64) -> Result<()> {
@@ -285,6 +317,23 @@ impl Db {
     pub fn forget(&self, key: &str) -> Result<()> {
         self.0.execute("DELETE FROM memory WHERE key = ?1", [key])?;
         Ok(())
+    }
+
+    pub fn add_export(&self, clip_id: i64, recipe: &str, path: &Path, stamp: &str) -> Result<()> {
+        self.0.execute(
+            "INSERT OR REPLACE INTO exports (path, clip_id, recipe, stamp) VALUES (?1, ?2, ?3, ?4)",
+            params![text(path)?, clip_id, recipe, stamp],
+        )?;
+        Ok(())
+    }
+
+    /// The files made from this clip with this recipe, and their stamps.
+    pub fn exports(&self, clip_id: i64, recipe: &str) -> Result<Vec<(PathBuf, String)>> {
+        let mut query = self.0.prepare_cached("SELECT path, stamp FROM exports WHERE clip_id = ?1 AND recipe = ?2")?;
+        let exports = query.query_map(params![clip_id, recipe], |row| {
+            Ok((PathBuf::from(row.get::<_, String>("path")?), row.get("stamp")?))
+        })?;
+        Ok(exports.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Asks for these files to go to other folders.
