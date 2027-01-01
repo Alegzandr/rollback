@@ -77,6 +77,7 @@ The engine has no window and no console, only an icon: a double click opens the 
 
 Since Windows 11 24H2, a game in true exclusive fullscreen ("Hardware: Legacy Flip" in PresentMon) hides from every screen capture. When such a game leaves the DXGI capture empty for 5 seconds, Rollback adds OBS's game capture on top of the screen, for that game only, and removes it when the game leaves. Every other game is filmed through the screen, and nothing is loaded in it.
 
+- Windows may also give the capture one picture, then nothing more: every clip would show it. When the picture stands still for 5 seconds while Windows says that a program took the whole screen, Rollback asks for the screen again. A capture that works gives the same picture. One that gives another picture, which then stands still too, twice in a row, missed what the game did: it is dead, and the game capture takes over, 10 seconds after the picture froze. A game that merely stands still costs its clip a picture or two per check, and is left alone twice as long after each.
 - Game capture loads OBS's signed hook in the game. When the game does not load it at the first try, or gives no picture after 10 seconds, Rollback removes it and never tries that game again until it restarts. OBS alone would try every few seconds. Programs listed in `no-game-capture.txt` are never entered: add a line there to exclude one. The website publishes that file from `main`, and installed copies read it when they start, then every 6 hours. What they read only adds to the list they were built with.
 - A fullscreen program can ask Windows to hide it from captures, and Valorant sometimes does. The screen then shows what is behind it. Rollback does not work around it: it says so in the log, and plays the failure sound when a clip is saved.
 - While the game capture works, the screen capture rests: OBS would ask Windows for the screen every 3 seconds, for nothing.
@@ -127,11 +128,12 @@ The installer and the updates are in [`packaging`](../packaging/README.md).
 | `src/rate.rs` | The automatic frame rate |
 | `src/estimate.rs` | What clips weigh |
 | `src/status.rs` | What the interface will show of the engine |
-| `src/gauge.rs` | Length and size of the buffer, which OBS does not tell |
+| `src/gauge.rs` | Length and size of the buffer, which OBS does not tell, and whether anything moves |
+| `src/exclusive.rs` | Notices a game that leaves the screen capture empty |
+| `src/frozen.rs` | Tells a capture stuck on one picture from a game that stands still |
 | `src/mp4.rs` | Tells a finished file from a cut one |
 | `src/exclusions.rs` | Games that the game capture never enters, built in and from the website |
-| `src/exclusive.rs` | Notices a game in exclusive fullscreen |
-| `src/picture.rs` | Notices a black or frozen picture, for the tests |
+| `src/picture.rs` | Looks at the points of some pictures, for the check above and for the tests |
 | `src/audio.rs` | Lists the sound devices, and captures the PC without Rollback |
 | `src/system.rs` | Windows calls: screen, program in front, folders, disk |
 | `src/update.rs` | Finds, downloads and applies updates, at the right time |

@@ -43,7 +43,7 @@ For the frame rate, the codec and HDR, log what was chosen and why.
 
 ### Video
 - Capture the main screen, with no injection, for the desktop and for every game that allows it.
-- Exception: since Windows 11 24H2, a game in true exclusive fullscreen hides from every screen capture. For such a game only, and only once the screen capture is confirmed empty, add OBS's game capture on top of the screen, then remove it when the game leaves. It is automatic, with no setting.
+- Exception: since Windows 11 24H2, a game in true exclusive fullscreen hides from every screen capture. For such a game only, and only once the screen capture is confirmed empty, or proven stuck on one picture while the game moves, add OBS's game capture on top of the screen, then remove it when the game leaves. It is automatic, with no setting.
 - Never use the game capture in CS2 or in games known to refuse it. The list is a text file in the repository, with a source for each entry. These games stay on the screen capture.
 - Test both OBS screen capture methods, DXGI and Windows Graphics Capture, then keep the better one based on measurements. Kept: DXGI. Both recorded 600 frames without a late or skipped one, but behind an exclusive game WGC freezes without a sign, while DXGI gives nothing, which can be detected.
 - 1080p and 60 frames per second by default (Alex, 2026-12-29). Keep the shape of the desktop, and never enlarge a smaller one: 2560 x 1440 gives 1920 x 1080, 3440 x 1440 gives 2580 x 1080.
