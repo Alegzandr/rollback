@@ -60,6 +60,8 @@ impl Host for Desk {
         Ok(SoundDevices::default())
     }
 
+    fn preview_alert(&self, _: u32) {}
+
     fn starts_with_windows(&self) -> bool {
         self.startup.load(Ordering::Relaxed)
     }
@@ -594,6 +596,9 @@ fn a_folder_that_cannot_be_written_is_refused() {
     assert_eq!(client.call("settings.set", set("shortcut", json!("F12"))), Err("settingRefused".into()));
     client.call("settings.set", set("clipSeconds", json!(60))).unwrap();
     client.call("settings.set", set("fps", json!(120))).unwrap();
+    client.call("alert.preview", json!(35)).unwrap();
+    client.call("settings.set", set("alertVolume", json!(35))).unwrap();
+    assert_eq!(client.snapshot()["settings"]["alertVolume"], 35);
     assert_eq!(client.snapshot()["settings"]["clipSeconds"], 60);
     assert_eq!(client.call("startup.set", json!(false)).unwrap(), json!(false));
     assert_eq!(client.call("startup.get", Value::Null).unwrap(), json!(false));

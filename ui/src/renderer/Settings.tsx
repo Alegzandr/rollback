@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { Calls, FolderQuestion, SettingChange, Snapshot, SoundDevice } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
-import { duration, gigabytes, rate } from './format.ts';
+import { duration, gigabytes, percent, rate } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { shortcutOf } from './keys.ts';
 import { call, Refused, setSetting, useStore } from './store.ts';
@@ -12,11 +12,14 @@ const GB = 1024 ** 3;
 const LENGTHS = [15, 30, 60, 120, 180, 300, 480, 600, 900, 1200, 1800, 2400, 3600];
 const SPACES = [10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000];
 const HEIGHTS = [2160, 1440, 1080, 720];
+const VOLUMES = Array.from({ length: 21 }, (_, step) => step * 5);
 const USUAL_FPS = 60;
 /** The same as in the engine. */
 const MAX_FPS = 120;
 /** A slider moves through many values: only the last one is written. */
 const WRITE_MS = 400;
+/** The sound is heard as soon as the thumb pauses. Any sooner, it would stutter. */
+const HEAR_MS = 100;
 
 type Asked = 'sound.devices' | 'startup.get';
 /** The last ones: the next visit starts with them. */
@@ -76,7 +79,7 @@ export function SettingsScreen() {
           <ResolutionRow snapshot={snapshot} write={write} problem={problem('resolution')} />
           <RateRow snapshot={snapshot} write={write} problem={problem('fps')} />
         </Section>
-        <SoundSection snapshot={snapshot} write={write} problem={problem} />
+        <SoundSection snapshot={snapshot} write={write} writeSoon={writeSoon} problem={problem} />
         <Section title={t.storage}>
           <FolderRow snapshot={snapshot} />
           <SpaceRow snapshot={snapshot} write={writeSoon} problem={problem('maxSpace')} />
@@ -271,10 +274,11 @@ function ResolutionRow({ snapshot, write, problem }: SettingProps) {
 interface SoundProps {
   snapshot: Snapshot;
   write: (change: SettingChange) => void;
+  writeSoon: (change: SettingChange) => void;
   problem: (key: SettingChange['key']) => string | false;
 }
 
-function SoundSection({ snapshot, write, problem }: SoundProps) {
+function SoundSection({ snapshot, write, writeSoon, problem }: SoundProps) {
   // A headset is often plugged after looking for it here.
   const [devices] = useAsked('sound.devices');
   const { soundDevice, microphoneDevice } = snapshot.settings;
@@ -294,7 +298,34 @@ function SoundSection({ snapshot, write, problem }: SoundProps) {
         problem={problem('microphoneDevice')}
         onChoose={(value) => write({ key: 'microphoneDevice', value })}
       />
+      <VolumeRow snapshot={snapshot} write={writeSoon} problem={problem('alertVolume')} />
     </Section>
+  );
+}
+
+/** Heard while it is chosen. The engine plays it, which keeps it out of the clips. */
+function VolumeRow({ snapshot, write, problem }: SettingProps) {
+  const id = useId();
+  const [volume, setVolume] = useDraft(snapshot.settings.alertVolume);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const steps = withValue(VOLUMES, volume);
+  return (
+    <Row id={id} name={t.alertVolume} help={t.alertVolumeHelp} failed={problem}>
+      <Slider
+        id={id}
+        text={percent(volume)}
+        max={steps.length - 1}
+        value={steps.indexOf(volume)}
+        onValue={(value) => {
+          const chosen = steps[value]!;
+          setVolume(chosen);
+          clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => void call('alert.preview', chosen).catch(() => {}), HEAR_MS);
+          write({ key: 'alertVolume', value: chosen });
+        }}
+      />
+    </Row>
   );
 }
 

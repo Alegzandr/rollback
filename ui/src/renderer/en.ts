@@ -189,6 +189,8 @@ export const en = {
   sound: 'Sound',
   soundDevice: 'Sound to record',
   microphoneDevice: 'Microphone',
+  alertVolume: 'Sound on save',
+  alertVolumeHelp: 'Played when you save a clip, and never in it',
   deviceUnplugged: (name: string | undefined) =>
     name ? `Your choice is unplugged. Meanwhile, Rollback records ${name}.` : 'Your choice is unplugged.',
   deviceMissing: 'Unplugged device',

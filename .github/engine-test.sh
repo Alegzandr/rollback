@@ -175,10 +175,10 @@ case "$1" in
 
   # Needs virtual-sound-card.ps1. The last of the first clips holds the sounds that confirmed the others.
   sound)
-    settings 'clip_seconds = 30'
+    settings 'clip_seconds = 30' 'alert_volume = 100'
     ffplay -v error -nodisp -f lavfi "sine=frequency=440:sample_rate=48000" < /dev/null &
     game=$!
-    $engine --run-for 80 < /dev/null &
+    $engine --run-for 120 < /dev/null &
     running=$!
     wait_for "Press F8" 1
     sleep 6
@@ -193,6 +193,15 @@ case "$1" in
       exit 1
     fi
 
+    # The same for the sound that the settings play, once the others are out of the buffer.
+    settings 'clip_seconds = 30' 'alert_volume = 0'
+    sleep 32
+    python "$github/preview-sound.py" 100 60 100
+    sleep 3
+    press_f8
+    wait_for "Saved" 6
+    python "$github/check-sound.py" "$(newest "")"
+
     # Another output, where nothing plays, and a microphone that is not there.
     other="$(grep "Sound output: CABLE In 16ch" "$log" | cut -d "'" -f 2)"
     settings 'clip_seconds = 30' "sound_device = '$other'" "microphone_device = '{0.0.1.00000000}.{gone}'"
@@ -201,10 +210,10 @@ case "$1" in
     # The first press also reports what came before the change.
     sleep 1
     press_f8
-    wait_for "Saved" 6
+    wait_for "Saved" 7
     sleep 3
     press_f8
-    wait_for "Saved" 7
+    wait_for "Saved" 8
     wait_for "PC sound is silent" 1
     # And back.
     settings 'clip_seconds = 30'

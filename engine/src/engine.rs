@@ -21,7 +21,7 @@ use crate::{
     rate::{CPU_MAX, Rate, nominal},
     save::{Request, Worker},
     shortcut::{self, Registration},
-    sound::{Sound, play},
+    sound::{self, Sound, play},
     status::{RateReason, Status},
     system::{self, App, Hdr, Screen},
     tray::{Event, Tray},
@@ -216,6 +216,7 @@ impl<'a> Engine<'a> {
             }
             None => Config::default(),
         };
+        sound::set_volume(config.alert_volume);
 
         let Some(setup) = wait_for_screen(args, tray, &config, memory) else { return Ok(None) };
         let options = Options {
@@ -422,6 +423,7 @@ impl<'a> Engine<'a> {
                 if new.shortcut != self.config.shortcut {
                     self.shortcut = None;
                 }
+                sound::set_volume(new.alert_volume);
                 self.config = new;
                 if self.shortcut.is_none() {
                     self.shortcut = register(&self.config, true);
