@@ -127,7 +127,7 @@ export default {
 </ul>
 <p>Rollback filme ton écran principal, bureau compris. Le son du PC et ton micro sont sur deux pistes séparées.</p>
 <h3>L’icône près de l’horloge</h3>
-<p>Double-clique dessus pour ouvrir la galerie. Un clic droit permet d’ouvrir ou de fermer Rollback, et de le mettre à jour quand une version est prête. Fermer la fenêtre n’arrête pas l’enregistrement, fermer Rollback depuis l’icône l’arrête.</p>
+<p>Double-clique dessus pour ouvrir la galerie. Un clic droit permet d’ouvrir ou de fermer Rollback, et de le mettre à jour quand une version est prête. Fermer la fenêtre n’arrête pas l’enregistrement, fermer Rollback depuis l’icône l’arrête, et ferme aussi la fenêtre.</p>
 <p>La fenêtre se ferme toute seule quand un jeu passe devant, pour lui laisser la mémoire. Si tu ajustais un clip, elle revient après la partie.</p>`],
       ['adjust', 'Garder le bon moment', `
 {adjust}
@@ -141,10 +141,11 @@ export default {
 <tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>Placer le début ou la fin ici</td></tr>
 <tr><td><kbd>Entrée</kbd></td><td>Garder ce moment</td></tr>
 <tr><td><kbd>F</kbd></td><td>Mettre en favori</td></tr>
+<tr><td><kbd>Suppr</kbd></td><td>Supprimer le clip</td></tr>
 <tr><td><kbd>Échap</kbd></td><td>Revenir à la galerie</td></tr>
 </tbody></table>
 <h3>Pour Discord, TikTok, YouTube et X</h3>
-<p>Une fois le moment gardé, « Exporter pour les réseaux » prépare un fichier prêt à poster : moins de 20 Mo pour Discord, vertical pour TikTok, Reels et Shorts. Le jeu et ton micro sont mixés, donc tout le monde entend les deux. Le fichier va dans le dossier <code>Exports</code>, à côté de tes clips, et ton clip ne change pas.</p>
+<p>Une fois le moment gardé, « Exporter pour les réseaux » prépare un fichier prêt à poster : moins de 20 Mo pour Discord, vertical pour TikTok, Reels et Shorts. Le jeu et ton micro sont mixés, donc tout le monde entend les deux. Le fichier va dans le dossier <code>Exports</code>, à côté de tes clips, et ton clip ne change pas. Si tu redemandes le même export, Rollback te le redonne aussitôt, sans refaire de fichier.</p>
 <h3>Pour le monter</h3>
 <p>« Monter dans SelfCut » ouvre ton clip dans <a href="https://selfcut.alegzandr.com">SelfCut</a>, un éditeur qui tourne dans ton navigateur. Le clip passe directement de Rollback à la page, sans quitter ton PC. Accepte l’accès si ton navigateur le demande.</p>
 <h3>Si tu joues en 4/3</h3>
@@ -157,7 +158,11 @@ export default {
 <li>Les flèches du clavier vont d’un clip à l’autre.</li>
 <li>L’étoile met un clip en favori : le nettoyage ne le supprimera jamais.</li>
 <li>« Ouvrir le dossier » montre le fichier dans l’Explorateur. C’est un MP4 normal, à envoyer où tu veux.</li>
-</ul>`],
+<li>Un clic droit sur un clip montre tout ce que tu peux en faire.</li>
+</ul>
+<h3 id="delete">Supprimer et sélectionner</h3>
+<p>La poubelle sous un clip ou la touche <kbd>Suppr</kbd> le supprime aussitôt. Tu as une dizaine de secondes pour changer d’avis, avec « Annuler » ou <kbd>Ctrl</kbd> <kbd>Z</kbd>, puis il part à la corbeille de Windows. Seuls les favoris demandent une confirmation.</p>
+<p>Pour t’occuper de plusieurs clips à la fois, coche la case dans le coin de leur image, ou sers-toi de <kbd>Ctrl</kbd> et <kbd>Maj</kbd> comme dans Windows. <kbd>Ctrl</kbd> <kbd>A</kbd> sélectionne tout, <kbd>Échap</kbd> désélectionne.</p>`],
       ['settings', 'Changer un réglage', `
 <table class="stack">
 <thead><tr><th>Réglage</th><th>Par défaut</th><th>Bon à savoir</th></tr></thead>
@@ -167,6 +172,7 @@ export default {
 <tr><td>Résolution</td><td>1080p</td><td>Jusqu’à celle de ton écran, jamais agrandie. Un écran ultra-large garde sa forme.</td></tr>
 <tr><td>Images par seconde</td><td>60</td><td>Jusqu’à 120, ou la fréquence de ton écran si elle est plus basse.</td></tr>
 <tr><td>Son et micro</td><td>Comme Windows</td><td>Si l’appareil choisi est débranché, celui de Windows prend le relais.</td></tr>
+<tr><td>Son de sauvegarde</td><td>50 %</td><td>Tu l’entends pendant que tu le règles. À 0 %, Rollback reste muet, même quand un clip n’a pas pu être sauvegardé.</td></tr>
 <tr><td>Dossier des clips</td><td>Vidéos\\Rollback</td><td>Si tu en changes, Rollback te propose de déplacer tes clips.</td></tr>
 <tr><td>Espace maximum</td><td>10 % du disque</td><td>Entre 25 et 200 Go selon ton disque.</td></tr>
 <tr><td>Lancer avec Windows</td><td>Activé</td><td>Sans fenêtre, juste l’icône.</td></tr>

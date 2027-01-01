@@ -19,6 +19,7 @@ irm https://github.com/Alegzandr/rollback/releases/latest/download/install.ps1 |
 - Picks the best encoder of your graphics card: AV1, then HEVC, then H.264.
 - Cuts a clip down to the right moment without encoding it again.
 - Exports a file ready for Discord, YouTube, TikTok or X, with your voice in it.
+- Deletes one clip or many at once, with a way back.
 - Keeps clips under a maximum space, through the recycle bin, and never removes a favorite.
 - Costs a game as many frames as OBS does with the same settings: [the measures](docs/performance.md).
 - Closing the window ends the whole interface. Only the engine stays, with its icon next to the clock.
