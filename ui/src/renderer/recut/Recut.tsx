@@ -17,7 +17,7 @@ import { Curve, ticksFor } from './curve.ts';
 import { cutNear, lastOf, SHORTEST } from './cuts.ts';
 import { Player } from './player.ts';
 import { Stage } from './Stage.tsx';
-import { HANDLE, HEIGHT, type Selection, Strip } from './strip.ts';
+import { HANDLE, HEAD, HEIGHT, OVER, type Selection, Strip } from './strip.ts';
 
 const STEP = 0.1;
 /** Pixels around a handle that still catch it. */
@@ -258,30 +258,35 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
     current.play(end);
   };
 
-  /** What the mouse would catch there. */
-  const under = (x: number, width: number): 'position' | 'start' | 'end' => {
-    const { start, end } = selection.current;
-    const away = (time: number, inner: number) => Math.abs(x - (curve.position(time) * width + (inner * HANDLE) / 2));
+  /** What the mouse would catch there. Nowhere: the playhead comes to it. */
+  const under = (event: PointerEvent, area: DOMRect): 'position' | 'start' | 'end' | null => {
+    const { start, end, position } = selection.current;
+    const x = event.clientX - area.left;
+    const away = (time: number, inner = 0) => Math.abs(x - (curve.position(time) * area.width + (inner * HANDLE) / 2));
+    const onPlayhead = away(position) <= HEAD / 2 + GRAB / 2;
+    // Above the strip, the playhead is alone: it can be caught even in front of a handle.
+    if (event.clientY - area.top < OVER) return onPlayhead ? 'position' : null;
     const [toStart, toEnd] = [away(start, 1), away(end, -1)];
-    if (Math.min(toStart, toEnd) > HANDLE / 2 + GRAB) return 'position';
-    return toStart < toEnd ? 'start' : 'end';
+    if (Math.min(toStart, toEnd) <= HANDLE / 2 + GRAB) return toStart < toEnd ? 'start' : 'end';
+    return onPlayhead ? 'position' : null;
   };
 
   const point = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.buttons !== 0) return;
-    const area = event.currentTarget.getBoundingClientRect();
-    const caught = under(event.clientX - area.left, area.width);
-    event.currentTarget.style.cursor = caught === 'position' ? '' : 'ew-resize';
+    const caught = under(event, event.currentTarget.getBoundingClientRect());
+    event.currentTarget.style.cursor = caught ? 'ew-resize' : '';
+    strip.current?.catch(caught === 'position');
   };
 
   const grab = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
     const target = event.currentTarget;
     const area = target.getBoundingClientRect();
-    const x = event.clientX - area.left;
-    const kind = under(x, area.width);
-    // The handle stays under the mouse where it was caught.
-    const offset = kind === 'position' ? 0 : x - curve.position(selection.current[kind]) * area.width;
+    const caught = under(event, area);
+    const kind = caught ?? 'position';
+    strip.current?.catch(kind === 'position');
+    // What is caught stays under the mouse where it was caught.
+    const offset = caught ? event.clientX - area.left - curve.position(selection.current[caught]) * area.width : 0;
     const move = (clientX: number, exact: boolean) => {
       const time = curve.time((clientX - area.left - offset) / area.width);
       if (kind === 'position') seek(time, exact);
@@ -451,7 +456,14 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
               </span>
             ))}
         </div>
-        <canvas ref={canvas} className="strip" style={{ height: HEIGHT }} onPointerDown={grab} onPointerMove={point} />
+        <canvas
+          ref={canvas}
+          className="strip"
+          style={{ height: HEIGHT }}
+          onPointerDown={grab}
+          onPointerMove={point}
+          onPointerLeave={() => strip.current?.catch(false)}
+        />
       </section>
     </div>
   );

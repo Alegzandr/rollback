@@ -87,6 +87,7 @@ No italics. No uppercase.
 - Select: 36px high, `--border-strong`, `--radius`. Only shown when there is something to choose.
 - Segmented control: 28px buttons in a bordered box, one `--surface-muted` background that slides to the choice.
 - Slider: 4px track, 16px round thumb, filled up to the thumb in `--text`.
+- Timeline of the re-cut screen: the selection is yellow, with a handle at each end. The playhead is white with a dark outline, over everything, and its head stands above the strip, where no handle covers it.
 - List: text left, numbers right, horizontal `--border` separators only, no zebra. The whole row is clickable.
 - Banner: one line above the gallery, `--warning-soft`, with the action that fixes it.
 - Popover, toast, dialog: surface, `--radius-lg`, `--shadow-pop`, border.
