@@ -333,6 +333,18 @@ svg {
 .primary:not(:disabled):active {
   background: var(--accent-pressed);
 }
+/* Only in the dialog that confirms. */
+.destructive {
+  background: var(--danger);
+  font-weight: var(--strong);
+  color: var(--on-accent);
+}
+.destructive:hover {
+  background: color-mix(in srgb, var(--danger) 88%, black);
+}
+.destructive:active {
+  background: color-mix(in srgb, var(--danger) 76%, black);
+}
 .secondary {
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -780,13 +792,14 @@ img[data-arriving] {
   left: var(--s3);
 }
 /* What is done now is about all of them: the bar has it. */
-.picking :is(.actions, .small-actions) {
+.picking :is(.actions, .small-actions, .outcomes) {
   visibility: hidden;
 }
 .picked .thumbnail-picture {
   opacity: 0.5;
 }
-.line.picked .columns {
+.line.picked .columns,
+.line.picked .columns[aria-pressed='true'] {
   background: var(--accent-soft);
 }
 
@@ -1019,13 +1032,14 @@ img[data-arriving] {
     display: none;
   }
 }
-/* The same for every clip, as far as its width goes. A narrow one opens under the mouse. */
-@container (width < 320px) {
-  .actions .adjust {
+/* The same for every clip, as far as its width goes. A narrow one opens under the mouse. What the
+ * clip is comes before the name of a button, except on the last one, which never gets narrower. */
+@container (width < 400px) {
+  .slice:not(.latest) .actions .adjust {
     width: 36px;
     padding: 0;
   }
-  .actions .adjust > span {
+  .slice:not(.latest) .actions .adjust > span {
     display: none;
   }
 }
@@ -1043,6 +1057,13 @@ img[data-arriving] {
 }
 .large-text .key-figure {
   margin-right: var(--s2);
+}
+/* What a kept moment is for. */
+.outcomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding-top: var(--s3);
 }
 .reel.alone .thumbnail {
   clip-path: none;
@@ -1221,7 +1242,8 @@ img[data-arriving] {
 .preview {
   --point: 0px;
   flex: none;
-  width: 54%;
+  /* The names of the games stay whole in the list. */
+  width: min(54%, 100% - 544px);
 }
 .preview .thumbnail {
   aspect-ratio: 16 / 9;

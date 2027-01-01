@@ -3,7 +3,7 @@ import type { Clip } from '../shared/types.ts';
 import type { Day } from './days.ts';
 import { SmallActions } from './Actions.tsx';
 import { Check } from './Delete.tsx';
-import { clock, duration, exact, size } from './format.ts';
+import { clock, lengthOf, size } from './format.ts';
 import { LargeClip } from './LargeClip.tsx';
 import { openClip } from './open.ts';
 import { preload } from './Picture.tsx';
@@ -67,13 +67,14 @@ export function ClipList({ clips, ...shown }: Shown & { clips: Clip[] }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLSelectElement) return;
       const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
       if (step) {
         event.preventDefault();
         const next = clips[clips.indexOf(current) + step];
         if (next && event.shiftKey) pickBetween(current.id, next.id);
         if (next) show(next);
-      } else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+      } else if (event.key === 'Enter' && getState().picked.size === 0 && !(event.target instanceof HTMLButtonElement)) {
         openClip(current);
       }
     };
@@ -149,7 +150,7 @@ function ClipLine({ clip, top, selected }: { clip: Clip; top: number; selected: 
         </span>
         <span className="number">{clock(clip.takenAt)}</span>
         <span className={clip.adjusted ? 'number strong' : 'number'}>
-          {clip.adjusted ? exact(clip.duration) : duration(clip.duration)}
+          {lengthOf(clip)}
         </span>
         <span className="number">{size(clip.size)}</span>
       </button>

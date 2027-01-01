@@ -60,3 +60,7 @@ export function exact(seconds: number): string {
   const [minutes, rest] = [Math.floor(whole / 60), whole % 60];
   return [minutes && `${minutes} min`, (rest || !minutes) && `${rest} s`].filter(Boolean).join(' ');
 }
+
+/** A recording is as long as the buffer, more or less. A kept moment is to the second. */
+export const lengthOf = (clip: { adjusted: boolean; duration: number }) =>
+  clip.adjusted ? exact(clip.duration) : duration(clip.duration);

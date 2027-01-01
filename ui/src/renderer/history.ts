@@ -32,8 +32,14 @@ let future: Act[] = [];
 export function did(act: Act, quiet = false): void {
   past = [...past, act].slice(-MOST);
   future = [];
-  // A failure from before was seen: the user went on.
-  if (!quiet) setState({ offer: { act, undone: false }, failure: null });
+  if (!quiet) offer(act, false);
+}
+
+/** The card is for this act. What it said before was seen: the user went on, and it does not come back. */
+function offer(act: Act, undone: boolean): void {
+  const { failure, offer: shown, news } = getState();
+  const seen = !failure && !shown && news !== null && !news.pending;
+  setState({ offer: { act, undone }, failure: null, ...(seen && { news: null }) });
 }
 
 /** It did not happen after all. */
@@ -60,7 +66,7 @@ export async function redo(act = future.at(-1)): Promise<void> {
 
 async function move(act: Act, undone: boolean): Promise<void> {
   // Always said: what changes may be out of sight.
-  setState({ offer: { act, undone }, failure: null });
+  offer(act, undone);
   try {
     await (undone ? act.undo() : act.redo());
   } catch {

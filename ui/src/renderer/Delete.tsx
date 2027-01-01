@@ -52,11 +52,16 @@ export function PickedBar({ clips }: { clips: Clip[] }) {
         <h1>{t.picked(chosen.length)}</h1>
         <span className="muted">{size(chosen.reduce((sum, clip) => sum + clip.size, 0))}</span>
       </div>
-      <button type="button" className="button ghost" onClick={pickAll}>
+      <button
+        type="button"
+        className="button ghost"
+        disabled={clips.every((clip) => clip.missing || picked.has(clip.id))}
+        onClick={pickAll}
+      >
         {t.pickAll}
       </button>
       <button type="button" className="button ghost" onClick={clearPicked}>
-        {t.cancel}
+        {t.pickNone}
       </button>
       <button
         type="button"
@@ -88,7 +93,7 @@ export function DeleteDialog() {
         <button type="button" className="button ghost" onClick={cancelDelete}>
           {t.cancel}
         </button>
-        <button type="button" className="button primary" onClick={confirmDelete}>
+        <button type="button" className="button destructive" onClick={confirmDelete}>
           {t.delete}
         </button>
       </div>

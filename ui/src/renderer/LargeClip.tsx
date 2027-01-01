@@ -1,6 +1,6 @@
 import type { Clip } from '../shared/types.ts';
-import { Actions, lengthOf } from './Actions.tsx';
-import { clock, size } from './format.ts';
+import { Actions } from './Actions.tsx';
+import { clock, lengthOf, size } from './format.ts';
 import { Export } from './Export.tsx';
 import { clickClip } from './pick.ts';
 import { Selfcut } from './Selfcut.tsx';
