@@ -69,10 +69,15 @@ features = [
     "Win32_UI_WindowsAndMessaging",
 ]
 
-# For examples/fullscreen_game.rs.
+# For the examples.
 [target.'cfg(windows)'.dev-dependencies.windows]
 version = "0.62"
-features = ["Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11"]
+features = [
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_System_Performance",
+]
 
 [build-dependencies]
 libobs-bootstrapper = "=0.5.0"

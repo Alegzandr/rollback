@@ -20,7 +20,7 @@ Windows executable that records the screen through OBS's library. It is being bu
 ### Codec and frame rate
 
 - Rollback tries AV1, then HEVC, then H.264, on the GPU that drives the screen, then on another one, and keeps the first encoder that really gives a picture. The CPU is the last resort, at 75 frames per second at most.
-- Clips are in 1080p at 60 frames per second unless the settings ask for something else. They are never larger than the desktop nor faster than the screen, and always keep the shape of the desktop: 3440 x 1440 gives 2580 x 1080.
+- Clips are in 1080p at 60 frames per second unless the settings ask for something else. They are never larger than the desktop, nor faster than the screen or than 120 frames per second, and always keep the shape of the desktop: 3440 x 1440 gives 2580 x 1080.
 - When the encoder refuses more than 5% of the frames for 20 seconds, the frame rate goes down one step and the buffer starts again. The log says so.
 
 ### Quality and weight
@@ -94,6 +94,8 @@ Clips go to `Videos\Rollback`, or to the folder of the settings. If that one can
 ## Measure
 
 `.github/perf.py` measures the engine alone: processor, memory and lost frames. CI runs it, and `RESULTS.md` holds the figures.
+
+`examples/bench_game.rs` is a game for measures: always the same scene, which times itself and draws the time in the picture. It needs neither PresentMon nor administrator rights.
 
 `measure.ps1` compares a game's frames per second and latency with and without Rollback, three runs each, through [PresentMon](https://github.com/GameTechDev/PresentMon/releases). It also gives Rollback's own CPU and memory. The results go to `RESULTS.md` at the root of the repository.
 
