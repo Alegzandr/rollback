@@ -49,6 +49,20 @@ export function morph(way: 'open' | 'close', clip: number, change: () => void, r
   });
 }
 
+/** Clips leave the gallery, or come back: the others take their new place in one soft step. */
+export function fade(change: () => void): void {
+  if (calm.matches || document.hidden) {
+    change();
+    return;
+  }
+  const transition = document.startViewTransition(() => flushSync(change));
+  current = transition;
+  transition.ready.catch(() => {});
+  void transition.finished.finally(() => {
+    if (current === transition) current = null;
+  });
+}
+
 /** Whether the screen being drawn comes out of `morph`: it must not move by itself as well. */
 export const isMorphing = () => current !== null;
 

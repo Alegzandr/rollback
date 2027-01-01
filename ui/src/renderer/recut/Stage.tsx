@@ -2,6 +2,8 @@ import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } fro
 import { t } from '../text.ts';
 
 interface Props {
+  /** Once it is open: the right click is about it. */
+  clip?: number;
   /** With `src`, once the clip is open. */
   video?: RefObject<HTMLVideoElement | null>;
   src?: string;
@@ -14,7 +16,7 @@ interface Props {
 }
 
 /** The video, as large as it can be without cutting anything. */
-export function Stage({ video, src, shape, still, problem, onClick }: Props) {
+export function Stage({ clip, video, src, shape, still, problem, onClick }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [failed, setFailed] = useState(false);
@@ -40,7 +42,7 @@ export function Stage({ video, src, shape, still, problem, onClick }: Props) {
   };
 
   return (
-    <div className="stage" ref={ref}>
+    <div className="stage" ref={ref} data-menu={clip}>
       <div className="picture" style={{ left, top, width, height }}>
         {!message && still}
         {video && (

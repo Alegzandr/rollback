@@ -52,6 +52,12 @@ The two tracks are mixed in one, as sites and phones only play the first. The pi
 - Above the limit, each save sends at most twice its own size to the recycle bin, and at least one clip, so that the clips of a pause do not vanish all at once.
 - 5 GB always stay free on the disk: below, a clip is not saved. A clip in the recycle bin still takes its space.
 
+## Deleting a clip
+
+- Deleted clips leave the screen at once, without a question. Only a favorite asks first.
+- The library marks them, and their files stay where they are as long as the interface offers to undo. They go to the recycle bin when the offer ends or the window closes, after the game if there is one, even if the engine stopped in between.
+- If Windows refuses, the clip comes back and the gallery says so.
+
 ## Moving the clips to another folder
 
 - One clip at a time, each playable during the whole move. Paused while something covers the screen.

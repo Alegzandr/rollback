@@ -3,9 +3,11 @@ import type { Clip } from '../shared/types.ts';
 import { Banner } from './Banner.tsx';
 import { byDay, type Day } from './days.ts';
 import { date } from './format.ts';
+import { PickedBar } from './Delete.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { ClipList } from './List.tsx';
 import { openClip } from './open.ts';
+import { usePicking } from './pick.ts';
 import { go, useStore } from './store.ts';
 import { appName, t } from './text.ts';
 import { capital, dayLine, Timeline, yearOf } from './Timeline.tsx';
@@ -31,6 +33,9 @@ export function Gallery() {
   const day = view === 'timeline' ? top : undefined;
   const months = useMemo(() => monthsOf(days), [days]);
 
+  usePicking(clips);
+  const picking = useStore((s) => s.picked.size > 0);
+
   // The clip that was just saved is one key away.
   useEffect(() => {
     if (view !== 'timeline' || !clips[0]) return;
@@ -43,8 +48,8 @@ export function Gallery() {
   }, [clips, view]);
 
   return (
-    <div className="content">
-      <header className="page-header">
+    <div className={picking ? 'content picking' : 'content'}>
+      {picking ? <PickedBar clips={clips} /> : <header className="page-header">
         <h1>{day ? dayLine(day.time) : favorites ? t.favorites : t.clips}</h1>
         <span className="grow muted">{loaded && clips.length > 0 && t.clipCount((day?.clips ?? clips).length)}</span>
         {top && months.size > 1 && (
@@ -80,7 +85,7 @@ export function Gallery() {
             <Segment view="list" icon="layout-list" label={t.list} active={view === 'list'} />
           </div>
         )}
-      </header>
+      </header>}
       <Banner />
       {!loaded ? (
         <Loading />
@@ -171,7 +176,7 @@ function Blank() {
           <span className="thumbnail" />
         </div>
       ))}
-      <div className="large" style={{ flex: 4 }}>
+      <div className="slice latest" style={{ flex: 4 }}>
         <span className="thumbnail" />
       </div>
     </div>

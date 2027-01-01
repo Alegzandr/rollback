@@ -14,6 +14,8 @@ export interface Toast {
   text: string;
   /** The clip that was just adjusted. */
   kept?: number;
+  /** Clips that can still come back. */
+  deleted?: number[];
   /** The file of the last export can be shown. */
   exported?: boolean;
 }
@@ -26,6 +28,10 @@ export interface State {
   lost: boolean;
   ui: Memory;
   toast: Toast | null;
+  /** Clips picked in the gallery. */
+  picked: ReadonlySet<number>;
+  /** Deleting these waits for a yes. */
+  asking: { clips: Clip[]; around: Clip[] } | null;
 }
 
 const FIRST_TIME: Memory = {
@@ -39,7 +45,15 @@ const FIRST_TIME: Memory = {
   unstretched: [],
 };
 
-let state: State = { snapshot: null, connected: false, lost: false, ui: FIRST_TIME, toast: null };
+let state: State = {
+  snapshot: null,
+  connected: false,
+  lost: false,
+  ui: FIRST_TIME,
+  toast: null,
+  picked: new Set(),
+  asking: null,
+};
 const listeners = new Set<() => void>();
 
 export const getState = () => state;
@@ -106,11 +120,11 @@ async function atOnce(change: (snapshot: Snapshot) => Snapshot, ask: () => Promi
   }
 }
 
-export function setFavorite(id: number, favorite: boolean): void {
-  const change = (clip: Clip) => (clip.id === id ? { ...clip, favorite } : clip);
+export function setFavorite(ids: number[], favorite: boolean): void {
+  const change = (clip: Clip) => (ids.includes(clip.id) ? { ...clip, favorite } : clip);
   atOnce(
     (snapshot) => ({ ...snapshot, clips: snapshot.clips.map(change) }),
-    () => call('clip.favorite', { id, favorite }),
+    () => Promise.all(ids.map((id) => call('clip.favorite', { id, favorite }))),
   ).catch(() => {});
 }
 
@@ -130,8 +144,8 @@ const PICTURE_MS = 150;
 let loading = false;
 let again = false;
 
-/** Changes that come in a row only ask once more at the end. */
-export async function reload(): Promise<void> {
+/** Changes that come in a row only ask once more at the end. `show`: how the new state comes in. */
+export async function reload(show = (change: () => void) => change()): Promise<void> {
   if (loading) {
     again = true;
     return;
@@ -151,7 +165,7 @@ export async function reload(): Promise<void> {
     // Every game again: the clip that was just saved must not be hidden.
     const ui = first ? { ...FIRST_TIME, ...snapshot.memory, game: null } : state.ui;
     const wasThere = !ui.open || snapshot.clips.some((clip) => clip.id === ui.open?.id && !clip.missing);
-    setState({ snapshot, ui: wasThere ? ui : { ...ui, open: null }, connected: true, lost: false });
+    show(() => setState({ snapshot, ui: wasThere ? ui : { ...ui, open: null }, connected: true, lost: false }));
   } catch {
     // Disconnected: the connection asks again when it comes back.
   } finally {

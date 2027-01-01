@@ -1,7 +1,7 @@
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { type Clip, CURVE, STRIP_PICTURES } from '../shared/types.ts';
 import { exact } from './format.ts';
-import { openClip } from './open.ts';
+import { clickClip } from './pick.ts';
 import { Picture, preload } from './Picture.tsx';
 import { isNarrow } from './shape.ts';
 import { Curve } from './recut/curve.ts';
@@ -59,7 +59,7 @@ export function Thumbnail({ clip, focused = false, large = false, browsable = fa
       onClick: (event: MouseEvent) => {
         if (time === null) return;
         event.stopPropagation();
-        openClip(clip, time);
+        clickClip(clip, event, time);
       },
     };
   return (

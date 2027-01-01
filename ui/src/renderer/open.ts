@@ -57,4 +57,9 @@ export function openClip(clip: Clip, moment?: number): void {
   morph('open', clip.id, () => go({ open: { id: clip.id, start, end, position }, selected: clip.id }), enough);
 }
 
-export const leaveClip = (id: number) => morph('close', id, () => go({ open: null }));
+/** `also`: what changes in the gallery at the same time. */
+export const leaveClip = (id: number, also = () => {}) =>
+  morph('close', id, () => {
+    go({ open: null });
+    also();
+  });
