@@ -505,7 +505,9 @@ impl Recorder {
         }
         // Entering such a game is out of the question, so there is no point in checking.
         let may_enter = app.as_ref().is_some_and(|app| !app.hidden && !is_excluded(&app.executable));
-        let doubtful = id.filter(|_| may_enter && !empty && self.game.is_none() && self.refused != id);
+        // A new capture is empty for a moment.
+        let shows = !empty || self.doubt.is_looking();
+        let doubtful = id.filter(|_| may_enter && shows && self.game.is_none() && self.refused != id);
         let empty = self.check_screen(doubtful)? || empty;
         let exclusive = self.detector.update(Instant::now(), id, empty);
 
