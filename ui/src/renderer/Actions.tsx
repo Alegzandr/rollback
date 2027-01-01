@@ -23,8 +23,8 @@ export function Actions({ clip, primary = false }: { clip: Clip; primary?: boole
         <Icon name="scissors" size={16} />
         <span>{t.adjust}</span>
       </button>
-      <DeleteButton clip={clip} />
       <Star clip={clip} />
+      <DeleteButton clip={clip} />
     </div>
   );
 }
@@ -38,8 +38,8 @@ export function SmallActions({ clip, adjust = false }: { clip: Clip; adjust?: bo
           <Icon name="scissors" size={16} />
         </button>
       )}
-      <DeleteButton clip={clip} small />
       <Star clip={clip} small />
+      <DeleteButton clip={clip} small />
     </div>
   );
 }

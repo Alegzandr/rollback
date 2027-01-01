@@ -272,6 +272,18 @@ svg {
   margin: 20px 0 var(--s4);
   padding: 0 var(--s6);
 }
+/* A title and the small text next to it stand on the same line. */
+.heading,
+.figures {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+}
+.heading {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -651,6 +663,10 @@ dialog .danger {
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   overflow: hidden;
+}
+/* They come and go while the button is down, which would lose the click. */
+.thumbnail > * {
+  pointer-events: none;
 }
 /* Always in the shape of the clip: what is narrower only shows its middle. */
 .thumbnail-picture {
@@ -1335,6 +1351,10 @@ img[data-arriving] {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   app-region: drag;
+}
+/* Away from what is used all the time. */
+.recut > header > :last-child {
+  margin-left: var(--s3);
 }
 .stage {
   position: relative;

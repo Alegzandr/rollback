@@ -99,12 +99,10 @@ function Header({ clip, onLeave, changed = false }: HeaderProps) {
         <Icon name="chevron-left" size={16} />
         {t.back}
       </button>
-      <h2>{appName(clip.app)}</h2>
-      <span className="grow muted">{`${dayLine(dayOf(clip.takenAt))}, ${clock(clip.takenAt)}`}</span>
-      <button type="button" className="button ghost" onClick={() => window.rollback.showClip(clip.id)}>
-        <Icon name="folder-open" size={16} />
-        {t.openFolder}
-      </button>
+      <div className="heading">
+        <h2 className="ellipsis">{appName(clip.app)}</h2>
+        <span className="muted ellipsis">{`${dayLine(dayOf(clip.takenAt))}, ${clock(clip.takenAt)}`}</span>
+      </div>
       {clip.adjusted && (
         <>
           <Export id={clip.id} blocked={changed ? t.exportKeepFirst : undefined} />
@@ -120,6 +118,15 @@ function Header({ clip, onLeave, changed = false }: HeaderProps) {
       >
         <Icon name="star" size={16} filled={clip.favorite} />
         {t.favorite}
+      </button>
+      <button
+        type="button"
+        className="button secondary square"
+        aria-label={t.openFolder}
+        title={t.openFolder}
+        onClick={() => window.rollback.showClip(clip.id)}
+      >
+        <Icon name="folder-open" />
       </button>
       <DeleteButton clip={clip} />
     </header>
@@ -378,13 +385,15 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
       <section className="editor" aria-label={t.chooseSelection}>
         <div className="tools">
           <div className="tools-side">
-            {/* As wide as its longest value: what follows stays still while the handles move. */}
-            <div
-              className="key-figure"
-              ref={figure}
-              style={{ minWidth: `calc(${decimal(length).replace(/\D/g, '').length}ch + 1.1em)` }}
-            />
-            <div className="weight muted" ref={weight} />
+            <div className="figures">
+              {/* As wide as its longest value: what follows stays still while the handles move. */}
+              <div
+                className="key-figure"
+                ref={figure}
+                style={{ minWidth: `calc(${decimal(length).replace(/\D/g, '').length}ch + 1.1em)` }}
+              />
+              <div className="weight muted" ref={weight} />
+            </div>
             <div className="segments" role="group" aria-label={t.lastSeconds}>
               {PRESETS.filter((seconds) => seconds < length * 0.9).map((seconds) => (
                 <button key={seconds} type="button" aria-pressed={isLast(seconds)} onClick={() => pick(seconds)}>

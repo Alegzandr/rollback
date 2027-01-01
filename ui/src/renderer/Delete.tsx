@@ -48,8 +48,10 @@ export function PickedBar({ clips }: { clips: Clip[] }) {
   const chosen = clips.filter((clip) => picked.has(clip.id));
   return (
     <header className="page-header">
-      <h1>{t.picked(chosen.length)}</h1>
-      <span className="grow muted">{size(chosen.reduce((sum, clip) => sum + clip.size, 0))}</span>
+      <div className="heading">
+        <h1>{t.picked(chosen.length)}</h1>
+        <span className="muted">{size(chosen.reduce((sum, clip) => sum + clip.size, 0))}</span>
+      </div>
       <button type="button" className="button ghost" onClick={pickAll}>
         {t.pickAll}
       </button>
