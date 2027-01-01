@@ -3,6 +3,7 @@
   color-scheme: dark;
   --accent: #FFDD14;
   --accent-hover: #F0CD00;
+  --accent-pressed: #DDBC00;
   --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
   --on-accent: #14161A;
   --focus: #FFDD14;
@@ -11,6 +12,7 @@
   --surface: #16181D;
   --surface-muted: #1D2026;
   --hover: #282C35;
+  --pressed: #1F2229;
   --border: #272A31;
   --border-strong: #353942;
   --text: #ECEEF1;
@@ -30,6 +32,12 @@
   --medium: 500;
   --title: 600;
   --strong: 660;
+
+  /* Movement: an answer, a small thing, a large one. Large ones start fast and land softly. */
+  --fast: 120ms;
+  --short: 180ms;
+  --long: 320ms;
+  --land: cubic-bezier(.2, .8, .2, 1);
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
 }
@@ -150,6 +158,7 @@ svg {
   app-region: drag;
 }
 .top-bar nav {
+  position: relative;
   display: flex;
   gap: var(--s1);
   height: 100%;
@@ -181,16 +190,30 @@ svg {
 .entry[aria-current] {
   color: var(--text);
 }
-.entry:hover::after,
-.entry[aria-current]::after {
+.entry:hover::after {
   content: '';
   position: absolute;
   inset: auto var(--s4) 0;
   height: 3px;
   background: var(--border-strong);
 }
+.entry[aria-current] {
+  anchor-name: --entry;
+}
 .entry[aria-current]::after {
+  display: none;
+}
+/* One bar, which goes from an entry to the other. */
+.top-bar nav::after {
+  content: '';
+  position: absolute;
+  position-anchor: --entry;
+  inset: auto calc(anchor(right) + var(--s4)) 0 calc(anchor(left) + var(--s4));
+  height: 3px;
   background: var(--accent);
+  transition:
+    left var(--short) var(--land),
+    right var(--short) var(--land);
 }
 .entry:focus-visible {
   outline-offset: -4px;
@@ -222,6 +245,7 @@ svg {
 .gauge > div {
   height: 100%;
   background: var(--text-muted);
+  transition: width var(--long) linear;
 }
 .space:hover {
   background: var(--hover);
@@ -278,7 +302,13 @@ svg {
     border-color 120ms ease-out;
   app-region: no-drag;
 }
+.button:active,
+.icon-button:active,
+.segments button:active {
+  scale: 0.97;
+}
 .button:disabled {
+  scale: none;
   opacity: 0.4;
 }
 .primary {
@@ -288,6 +318,9 @@ svg {
 }
 .primary:not(:disabled):hover {
   background: var(--accent-hover);
+}
+.primary:not(:disabled):active {
+  background: var(--accent-pressed);
 }
 .secondary {
   border: 1px solid var(--border-strong);
@@ -301,6 +334,10 @@ svg {
 .ghost:not(:disabled):hover,
 select:hover {
   background: var(--hover);
+}
+.secondary:not(:disabled):active,
+.ghost:not(:disabled):active {
+  background: var(--pressed);
 }
 .button[aria-pressed='true'] {
   border-color: var(--accent);
@@ -323,7 +360,12 @@ select:hover {
 .icon-button:hover {
   background: var(--hover);
 }
+.icon-button:active {
+  background: var(--pressed);
+}
 .segments {
+  position: relative;
+  anchor-scope: --segment;
   display: flex;
   gap: var(--s1);
   padding: 3px;
@@ -332,6 +374,7 @@ select:hover {
   background: var(--surface);
 }
 .segments button {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--s2);
@@ -354,8 +397,21 @@ select:hover {
   cursor: default;
 }
 .segments button[aria-pressed='true'] {
-  background: var(--surface-muted);
+  anchor-name: --segment;
+  background: none;
   color: var(--text);
+}
+/* One background, which goes from a choice to the other. */
+.segments:has([aria-pressed='true'])::before {
+  content: '';
+  position: absolute;
+  position-anchor: --segment;
+  inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  transition:
+    left var(--short) var(--land),
+    right var(--short) var(--land);
 }
 input[type='range'] {
   --thumb: 16px;
@@ -479,6 +535,21 @@ option {
   color: inherit;
   box-shadow: var(--shadow-pop);
   app-region: no-drag;
+  opacity: 0;
+  translate: 0 -4px;
+  transition:
+    opacity var(--fast) ease-out,
+    translate var(--fast) ease-out,
+    display var(--fast) allow-discrete,
+    overlay var(--fast) allow-discrete;
+}
+.export-menu:popover-open {
+  opacity: 1;
+  translate: 0;
+  @starting-style {
+    opacity: 0;
+    translate: 0 -4px;
+  }
 }
 .export-menu button {
   display: flex;
@@ -505,7 +576,18 @@ option {
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  animation: appear 150ms ease-out;
+  animation: appear var(--short) var(--land);
+}
+/* Out of the way: what comes next takes its place. */
+.toast.leaving {
+  position: absolute;
+  inset: auto 0 0 auto;
+  width: max-content;
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity var(--fast) ease-out,
+    translate var(--fast) ease-out;
 }
 .toast.progress {
   width: 320px;
@@ -513,6 +595,9 @@ option {
 }
 .toast > svg {
   color: var(--success);
+}
+.toast.pending > svg {
+  color: var(--text-muted);
 }
 .toast.failure > svg {
   color: var(--danger);
@@ -532,8 +617,12 @@ dialog {
   color: inherit;
   box-shadow: var(--shadow-pop);
 }
+dialog[open] {
+  animation: appear var(--short) var(--land);
+}
 dialog::backdrop {
   background: rgb(0 0 0 / 0.6);
+  animation: appear var(--short) ease-out;
 }
 dialog p {
   margin-top: var(--s2);
@@ -579,7 +668,18 @@ dialog .danger {
   object-fit: cover;
 }
 .thumbnail video {
-  transition: opacity 120ms ease-out;
+  transition: opacity var(--fast) ease-out;
+}
+/* Only a picture that was not known yet. */
+img {
+  transition: opacity var(--short) ease-out;
+}
+img[data-arriving] {
+  opacity: 0;
+}
+.clip-button:not(:disabled):active .thumbnail,
+.large-picture:not(:disabled):active .thumbnail {
+  opacity: 0.85;
 }
 .table-head {
   flex: none;
@@ -629,8 +729,26 @@ dialog .danger {
     opacity: 0;
   }
 }
-.reel > * {
-  animation: come 320ms cubic-bezier(.2, .8, .2, 1);
+.reel.enters > * {
+  animation: come var(--long) var(--land) backwards;
+}
+:root[data-hidden] img {
+  transition: none;
+}
+:root[data-hidden] .reel > * {
+  animation-play-state: paused;
+}
+@keyframes narrow {
+  from {
+    width: var(--whole);
+  }
+}
+.slice.pushed {
+  animation: narrow var(--long) var(--land);
+}
+/* They all go together. */
+.reel:has(.pushed) > * {
+  transition: width var(--long) var(--land);
 }
 .reel {
   --point: 14px;
@@ -700,7 +818,7 @@ dialog .danger {
 .large {
   flex: none;
   min-width: 0;
-  transition: width 180ms ease-out;
+  transition: width var(--short) ease-out;
 }
 .slice + .slice,
 .slice + .large {
@@ -768,7 +886,7 @@ dialog .danger {
 /* Timeline view */
 .content > .timeline {
   margin: 0;
-  overflow-y: scroll;
+  overflow: hidden scroll;
   /* With the scroll bar, as wide as the header. */
   padding: 0 22px 0 var(--s6);
 }
@@ -817,6 +935,12 @@ dialog .danger {
   border: 0;
   background: none;
   text-align: left;
+}
+/* Opens over its neighbors. */
+.clip.narrowed {
+  transition:
+    width var(--fast) ease-out,
+    left var(--fast) ease-out;
 }
 .clip .thumbnail {
   height: var(--picture);
@@ -1054,6 +1178,9 @@ dialog .danger {
   top: 72px;
   bottom: auto;
 }
+.recut + .toast-area .leaving {
+  inset: 0 0 auto auto;
+}
 .recut {
   display: flex;
   flex-direction: column;
@@ -1085,15 +1212,22 @@ dialog .danger {
 }
 .picture {
   position: absolute;
+  view-transition-name: clip;
   overflow: hidden;
 }
+.picture img,
 .picture video {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: fill;
 }
+.picture video {
+  transition: opacity var(--fast) ease-out;
+}
 .editor {
+  view-transition-name: editor;
   flex: none;
   min-height: 256px;
   padding: var(--s4) var(--s6) var(--s4);
@@ -1172,6 +1306,53 @@ kbd {
   cursor: pointer;
   touch-action: none;
 }
+.blank {
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+/* From the gallery to the re-cut screen, and back: the picture travels, the tools come up under it. */
+::view-transition-group(*) {
+  animation-duration: var(--short);
+  animation-timing-function: var(--land);
+}
+::view-transition-group(clip) {
+  animation-duration: 240ms;
+  z-index: 1;
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--fast);
+}
+/* Each one fills the shape in between: a picture cut by its neighbors is never squeezed. */
+::view-transition-image-pair(clip) {
+  overflow: clip;
+}
+::view-transition-old(clip),
+::view-transition-new(clip) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 32px;
+  }
+}
+@keyframes sink {
+  to {
+    opacity: 0;
+    translate: 0 32px;
+  }
+}
+::view-transition-new(editor):only-child {
+  animation: rise 240ms var(--land);
+}
+::view-transition-old(editor):only-child {
+  animation: sink var(--fast) ease-in forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

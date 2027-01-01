@@ -2,6 +2,7 @@ import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { type Clip, CURVE, STRIP_PICTURES } from '../shared/types.ts';
 import { exact } from './format.ts';
 import { openClip } from './open.ts';
+import { Picture, preload } from './Picture.tsx';
 import { isNarrow } from './shape.ts';
 import { Curve } from './recut/curve.ts';
 
@@ -48,7 +49,11 @@ export function Thumbnail({ clip, focused = false, large = false, browsable = fa
   };
   const mouse = browsable &&
     !clip.missing && {
-      onMouseEnter: (event: MouseEvent) => (entered.current = event.timeStamp),
+      onMouseEnter: (event: MouseEvent) => {
+        entered.current = event.timeStamp;
+        // Here before the mouse starts going through it.
+        preload(`/preview/${clip.preview}/strip.jpg`);
+      },
       onMouseMove: move,
       onMouseLeave: () => setPlace(null),
       onClick: (event: MouseEvent) => {
@@ -57,29 +62,12 @@ export function Thumbnail({ clip, focused = false, large = false, browsable = fa
         openClip(clip, time);
       },
     };
-  const picture = place === null ? 0 : Math.min(STRIP_PICTURES - 1, Math.floor(place * STRIP_PICTURES));
   return (
     <span className="thumbnail" {...mouse}>
       <span className="thumbnail-picture">
-        {clip.thumbnail && (
-          <img
-            src={`/preview/${clip.preview}/${large ? 'poster' : 'thumbnail'}.jpg`}
-            alt=""
-            draggable={false}
-            decoding="async"
-          />
-        )}
-        {place !== null && (
-          <span
-            className="moment"
-            style={{
-              backgroundImage: `url(/preview/${clip.preview}/strip.jpg)`,
-              backgroundSize: `${STRIP_PICTURES * 100}% 100%`,
-              backgroundPositionX: `${(picture / (STRIP_PICTURES - 1)) * 100}%`,
-            }}
-          />
-        )}
-        {start !== null && <Preview key={start} clip={clip} start={start} />}
+        {clip.thumbnail && <Picture src={`/preview/${clip.preview}/${large ? 'poster' : 'thumbnail'}.jpg`} />}
+        {place !== null && <Moment clip={clip} place={place} />}
+        {start !== null && <Preview key={`${clip.preview} ${start}`} clip={clip} start={start} />}
       </span>
       {time !== null && place !== null && (
         <>
@@ -88,6 +76,21 @@ export function Thumbnail({ clip, focused = false, large = false, browsable = fa
         </>
       )}
     </span>
+  );
+}
+
+/** The picture of the strip at a place, from 0 to 1. */
+export function Moment({ clip, place }: { clip: Clip; place: number }) {
+  const picture = Math.min(STRIP_PICTURES - 1, Math.floor(place * STRIP_PICTURES));
+  return (
+    <span
+      className="moment"
+      style={{
+        backgroundImage: `url(/preview/${clip.preview}/strip.jpg)`,
+        backgroundSize: `${STRIP_PICTURES * 100}% 100%`,
+        backgroundPositionX: `${(picture / (STRIP_PICTURES - 1)) * 100}%`,
+      }}
+    />
   );
 }
 

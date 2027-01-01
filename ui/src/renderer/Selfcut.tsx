@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Icon } from './Icon.tsx';
 import { setState } from './store.ts';
 import { t } from './text.ts';
@@ -11,8 +12,11 @@ interface Props {
 
 /** For more than a file to post: a real editor, in the browser. Only once the right moment is kept. */
 export function Selfcut({ id, blocked, disabled }: Props) {
+  const [opening, setOpening] = useState(false);
   const open = async () => {
+    setOpening(true);
     const opened = await window.rollback.openInSelfcut(id);
+    setOpening(false);
     setState({
       toast: opened
         ? { kind: 'success', title: t.selfcutOpened, text: t.selfcutOpenedHelp }
@@ -24,7 +28,7 @@ export function Selfcut({ id, blocked, disabled }: Props) {
       type="button"
       className="button secondary"
       title={blocked ?? t.selfcutHelp}
-      disabled={disabled || blocked !== undefined}
+      disabled={disabled || opening || blocked !== undefined}
       onClick={() => void open()}
     >
       <Icon name="square-arrow-out-up-right" size={16} />

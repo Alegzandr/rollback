@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { Memory, Snapshot } from '../shared/types.ts';
 import { Engine } from './engine.ts';
 import { declareScheme, ORIGIN, serveFiles } from './files.ts';
+import { rememberPlace, savedPlace, SMALLEST } from './place.ts';
 import { type Handover, offer } from './selfcut.ts';
 
 /** Long enough for a slow PC to draw the gallery, short enough to never look stuck. */
@@ -37,6 +38,7 @@ let window: BrowserWindow | null = null;
 let memory: Memory | null = null;
 let rememberTimer: NodeJS.Timeout | null = null;
 let leaving = false;
+let savePlace = () => {};
 /** The clip that SelfCut is about to take. */
 let handover: Handover | null = null;
 
@@ -76,6 +78,7 @@ function run(): void {
   const leave = async () => {
     if (leaving) return;
     leaving = true;
+    savePlace();
     window?.hide();
     await Promise.race([flush(), new Promise((resolve) => setTimeout(resolve, 500))]);
     // The browser still has to take its clip.
@@ -150,11 +153,11 @@ function run(): void {
     // Dates follow the language shown, in the user's own variant of it.
     const locale = formats.startsWith(french ? 'fr' : 'en') && isLocale(formats) ? formats : french ? 'fr-FR' : 'en-US';
 
+    const place = savedPlace();
     window = new BrowserWindow({
-      width: 1280,
-      height: 820,
-      minWidth: 1100,
-      minHeight: 640,
+      ...place,
+      minWidth: SMALLEST.width,
+      minHeight: SMALLEST.height,
       show: false,
       title: 'Rollback',
       backgroundColor: PAGE_COLOR,
@@ -171,11 +174,31 @@ function run(): void {
       },
     });
     const show = () => {
-      if (window && !window.isVisible() && !leaving) window.show();
+      if (!window || window.isVisible() || leaving) return;
+      if (place.maximized) window.maximize();
+      window.show();
+      window.webContents.send('event', 'shown', null);
     };
     ipcMain.once('ready', show);
     setTimeout(show, SHOW_ANYWAY_MS);
 
+    // Minimizing ends everything too, and a minimized window no longer says that it was maximized.
+    let { maximized } = place;
+    let placeTimer: NodeJS.Timeout | undefined;
+    const moved = () => {
+      clearTimeout(placeTimer);
+      placeTimer = setTimeout(savePlace, REMEMBER_MS);
+    };
+    window.on('maximize', () => (maximized = true));
+    window.on('unmaximize', () => (maximized = false));
+    window.on('move', moved);
+    window.on('resize', moved);
+    savePlace = () => {
+      clearTimeout(placeTimer);
+      if (!window?.isVisible()) return;
+      const { x, y, width, height } = window.getNormalBounds();
+      rememberPlace({ x, y, width, height, maximized });
+    };
     window.on('close', (event) => {
       event.preventDefault();
       void leave();

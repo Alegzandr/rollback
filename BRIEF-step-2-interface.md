@@ -135,7 +135,7 @@ RAM: add up all the Electron processes.
 ### Startup
 - A single bundle for the gallery, with the re-cut screen loaded right after.
 - V8 code cache enabled.
-- Window shown only when the gallery is ready, to avoid a blank screen.
+- Window shown only when the gallery is ready, its letters and pictures included, 250 ms later at most. It opens where it was, maximized if it was.
 - No network request at startup. Fonts bundled.
 
 ### Gallery
@@ -158,7 +158,8 @@ RAM: add up all the Electron processes.
 - Installer: remove the unused Chromium languages, keeping English and French, and the spell checker.
 
 ### Animations
-- Short, and only on position and opacity.
+- Short, and on position and opacity. The rules are in `brand/DESIGN.md`, under Movement.
+- The picture of a clip travels between the gallery and the re-cut screen with the view transitions of Chromium: no library.
 - No looping animation, no full-screen blur.
 
 ## Clips folder

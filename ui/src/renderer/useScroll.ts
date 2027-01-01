@@ -34,7 +34,6 @@ export function useScroll(): [RefObject<HTMLDivElement | null>, Viewport] {
       clearTimeout(timer);
       timer = window.setTimeout(() => go({ scroll: element.scrollTop }), 200);
     };
-    element.scrollTop = getState().ui.scroll;
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -45,6 +44,14 @@ export function useScroll(): [RefObject<HTMLDivElement | null>, Viewport] {
       element.removeEventListener('scroll', onScroll);
     };
   }, []);
+  // The content is as high as it was only once it knows its width.
+  const sized = viewport.width > 0;
+  useLayoutEffect(() => {
+    const element = ref.current!;
+    if (!sized || element.scrollTop === getState().ui.scroll) return;
+    element.scrollTop = getState().ui.scroll;
+    setViewport((known) => ({ ...known, top: element.scrollTop }));
+  }, [sized]);
   return [ref, viewport];
 }
 

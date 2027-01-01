@@ -49,6 +49,7 @@ export const fr: Texts = {
   allClips: 'Voir tous les clips',
   noEngine: 'Le moteur de Rollback ne répond pas. Tes clips déjà écrits sont intacts.',
   startEngine: 'Relancer le moteur',
+  startingEngine: 'Démarrage…',
 
   shortcutTaken: (key) => `${key} est utilisée par un autre programme.`,
   shortcutTakenHelp: 'Rollback ne peut rien sauvegarder tant que tu ne le fermes pas ou ne changes pas de touche.',
@@ -84,6 +85,8 @@ export const fr: Texts = {
   alreadyKept: 'Déplace le début ou la fin pour ajuster encore.',
   kept: (bytes) => `Moment gardé, ${size(bytes)}`,
   keptHelp: 'Le reste est dans la corbeille.',
+  keeping: 'On garde ton moment…',
+  keepingHelp: 'Tu peux faire autre chose en attendant.',
   keepFailed: 'Le moment n’a pas pu être gardé.',
   keepDiskFull: 'Le moment n’est pas gardé : le disque est plein.',
   clipBusy: 'Ce clip est occupé. Réessaie dans un instant.',

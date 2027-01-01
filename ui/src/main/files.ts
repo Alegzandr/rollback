@@ -59,7 +59,8 @@ export function serveFiles(page: string, engine: Engine): void {
       }
       if (parts[0] === 'preview' && /^\d+(-\d+)?$/.test(parts[1] ?? '') && PREVIEWS.has(parts[2] ?? '')) {
         const folder = await previewsFolder();
-        return folder ? await sendPart(path.join(folder, parts[1]!, parts[2]!), request) : missing();
+        // Another folder is used once the clip changes: these files never do.
+        return folder ? await sendPart(path.join(folder, parts[1]!, parts[2]!), request, 'max-age=31536000, immutable') : missing();
       }
       const file = path.join(page, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
       if (!file.startsWith(page + path.sep)) return missing();
@@ -79,9 +80,9 @@ function missing(): Response {
 }
 
 /** Players read a video by parts, wherever they need. */
-async function sendPart(file: string, request: Request): Promise<Response> {
+async function sendPart(file: string, request: Request, cache = 'no-store'): Promise<Response> {
   const { size } = await stat(file);
-  const headers = { ...type(file), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  const headers = { ...type(file), 'Accept-Ranges': 'bytes', 'Cache-Control': cache };
   const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('Range') ?? '');
   if (!range) {
     const body = Readable.toWeb(createReadStream(file)) as ReadableStream;

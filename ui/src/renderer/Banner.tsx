@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Snapshot } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { Icon } from './Icon.tsx';
+import { useRestart } from './restart.ts';
 import { call, go, useStore } from './store.ts';
 import { appName, t } from './text.ts';
 
@@ -47,7 +48,21 @@ export function Banner() {
   const snapshot = useStore((s) => s.snapshot);
   const favorites = useStore((s) => s.ui.favorites);
   const [asking, setAsking] = useState(false);
+  const lost = useStore((s) => s.lost);
+  const [starting, start] = useRestart();
   const warning = snapshot && warningOf(snapshot, favorites, () => setAsking(true));
+  // The clips shown are the last ones known: nothing else works without the engine.
+  if (lost && snapshot) {
+    return (
+      <div className="banner" role="alert">
+        <Icon name="triangle-alert" />
+        <div className="grow">{t.noEngine}</div>
+        <button type="button" className="button secondary" disabled={starting} onClick={start}>
+          {starting ? t.startingEngine : t.startEngine}
+        </button>
+      </div>
+    );
+  }
   if (!warning) return null;
   return (
     <div className="banner" role="alert">

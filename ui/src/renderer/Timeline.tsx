@@ -57,10 +57,12 @@ export function Timeline(shown: Shown) {
 
   useLayoutEffect(() => {
     const element = head.current!;
-    const observer = new ResizeObserver(() => setHeadHeight(element.offsetHeight));
+    const measure = () => setHeadHeight(element.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [viewport.width > 0]);
 
   useArrows(ref);
 
@@ -147,7 +149,7 @@ function Card({ clip, left, width, card, end }: CardProps) {
   const shown = over ? card : width;
   return (
     <div
-      className={clip.missing ? 'clip missing' : 'clip'}
+      className={['clip', clip.missing && 'missing', width < card && 'narrowed'].filter(Boolean).join(' ')}
       style={{ left: Math.min(left, end - shown), width: shown, zIndex: over ? 1 : undefined }}
       onMouseEnter={() => setOver(true)}
       onMouseLeave={() => setOver(false)}
