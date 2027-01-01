@@ -51,7 +51,7 @@ No hardcoded color, size, radius or spacing in components. One theme, dark: play
 Accent: yellow, only as a fill, a bar or an outline.
 
 ## Type
-Mona Sans, single family, bundled with the app (SIL Open Font License). Plain and wide on purpose: the ROLLBACK lettering is the only drawn one, the text never imitates it. Fallback: Segoe UI. Numbers: `tabular-nums`.
+Mona Sans, single family, bundled with the app (SIL Open Font License). Plain and wide on purpose: the ROLLBACK lettering is the only drawn one, the text never imitates it. Fallback: Segoe UI. Numbers: the plain proportional figures of the font, never `tabular-nums`. Its fixed-width figures bring a slashed zero and a 1 with feet, and look like a terminal. Where a number changes live, its box keeps the width of its longest value, so nothing around it moves.
 
 Four weights, a little lighter than usual: light text on dark looks bolder than it is.
 
@@ -131,7 +131,7 @@ Rollback decides for the player: it must look sure of itself. Nothing blinks, no
 - One primary action per screen.
 - Accent only where allowed.
 - All spacing multiples of 4px.
-- Numeric columns right-aligned, `tabular-nums`.
+- Numeric columns right-aligned, proportional figures.
 - Four states implemented.
 - Text contrast >= 4.5:1, visible keyboard focus.
 - Readable at 1280px; table scrolls horizontally below.

@@ -367,7 +367,12 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
       <section className="editor" aria-label={t.chooseSelection}>
         <div className="tools">
           <div className="tools-side">
-            <div className="key-figure" ref={figure} />
+            {/* As wide as its longest value: what follows stays still while the handles move. */}
+            <div
+              className="key-figure"
+              ref={figure}
+              style={{ minWidth: `calc(${decimal(length).replace(/\D/g, '').length}ch + 1.1em)` }}
+            />
             <div className="weight muted" ref={weight} />
             <div className="segments" role="group" aria-label={t.lastSeconds}>
               {PRESETS.filter((seconds) => seconds < length * 0.9).map((seconds) => (
