@@ -14,6 +14,7 @@ No hardcoded color, size, radius or spacing in components. One theme, dark: play
 :root {
   --accent: #FFDD14;            /* Rollback yellow, from the logo */
   --accent-hover: #F0CD00;
+  --accent-pressed: #DDBC00;
   --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
   --on-accent: #14161A;         /* never white on yellow */
   --focus: #FFDD14;
@@ -22,6 +23,7 @@ No hardcoded color, size, radius or spacing in components. One theme, dark: play
   --surface: #16181D;           /* cards, sidebar, tables */
   --surface-muted: #1D2026;     /* table head, selected item */
   --hover: #282C35;             /* anything a click acts on, under the mouse */
+  --pressed: #1F2229;           /* the same, while it is pressed */
   --border: #272A31;
   --border-strong: #353942;     /* inputs */
   --text: #ECEEF1;
@@ -36,6 +38,11 @@ No hardcoded color, size, radius or spacing in components. One theme, dark: play
   --radius: 8px;                /* buttons, inputs, cards */
   --radius-lg: 12px;            /* popovers, modals */
   --shadow-pop: 0 8px 24px rgba(0,0,0,.5);
+
+  --fast: 120ms;                /* an answer: color, fading, pressing */
+  --short: 180ms;               /* something small that moves */
+  --long: 320ms;                /* something large that moves */
+  --land: cubic-bezier(.2, .8, .2, 1); /* starts fast, lands softly */
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
 }
@@ -94,7 +101,16 @@ Every screen handles all four:
 - Error: plain language, no technical code, retry button.
 - Success: toast bottom right, 4s.
 
-Transitions: 120-150ms ease-out, color and opacity only. One exception: the reel of the gallery slides in from the right, 32px in 320ms, the way the chevrons of the logo go.
+## Movement
+Rollback decides for the player: it must look sure of itself. Nothing blinks, nothing jumps, nothing waits without saying so.
+
+- Answer at once. What the user changes shows before the engine confirms it, and comes back if the engine refuses. Everything that can be clicked reacts to being pressed.
+- Never empty. A screen comes with what is already known, and a picture stays until the next one can replace it. Only a picture that was never seen fades in.
+- Everything moves on the same beat: the durations and the curve above, nothing else. What belongs together moves together.
+- A movement says where things come from. The picture of a clip grows from the gallery to the re-cut screen and goes back to its place. A new clip pushes the reel from the right, the way the chevrons of the logo go. The accent bar of the menu slides to the entry.
+- A movement starts when it can be seen: the window comes first, with its pictures, then the reel slides in.
+- A movement never holds anyone: a click, a key or the wheel ends it. Nothing loops. All of it stops with the reduced motion setting of Windows.
+- Something that takes more than 250ms says that it goes on. Under that, no message flashes.
 
 ## Content
 - Short domain labels. Button = verb. Page title = noun of what is shown.

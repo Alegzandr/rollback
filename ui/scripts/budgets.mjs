@@ -116,10 +116,10 @@ async function open(selector) {
   const page = await until('Its page', () => browser.contexts()[0].pages()[0]);
   page.on('pageerror', (error) => problems.push(error.message));
   await page.waitForSelector(selector, { timeout: 20_000 });
-  // A fast PC has the clips in the page before it draws them.
-  await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
+  // The window comes once the letters and the pictures are there, after the first paint.
+  await page.waitForFunction(() => performance.getEntriesByName('shown').length > 0);
   // Seen by the page itself, on the clock of the system: connecting takes longer than drawing.
-  const drawn = await page.evaluate(() => performance.timeOrigin + performance.getEntriesByName('first-contentful-paint')[0].startTime);
+  const drawn = await page.evaluate(() => performance.timeOrigin + performance.getEntriesByName('shown')[0].startTime);
   const close = async () => {
     const asked = Date.now();
     await page.evaluate(() => window.close()).catch(() => {});

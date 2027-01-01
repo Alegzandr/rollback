@@ -18,6 +18,7 @@ export const HANDLE = 14;
 /** The marks where a clip can begin. */
 const CUT = 8;
 const CUT_GAP = 6;
+const FADE_MS = 150;
 
 export interface Sounds {
   /** One byte per step, for each track. */
@@ -42,6 +43,7 @@ export class Strip {
   #sounds: Sounds | null = null;
   #colors: Record<'canvas' | 'surface' | 'text' | 'muted' | 'accent' | 'onAccent', string>;
   #frame = 0;
+  #filledAt = -FADE_MS;
   #stale = true;
 
   constructor(canvas: HTMLCanvasElement, curve: Curve, cuts: number[], selection: Selection) {
@@ -52,14 +54,12 @@ export class Strip {
     this.#colors = colors();
   }
 
-  setPictures(pictures: HTMLImageElement, count: number): void {
+  /** The pictures and the sounds, which come in softly. */
+  fill(pictures: HTMLImageElement | null, count: number, sounds: Sounds | null): void {
     this.#pictures = pictures;
     this.#pictureCount = count;
-    this.redraw();
-  }
-
-  setSounds(sounds: Sounds): void {
     this.#sounds = sounds;
+    this.#filledAt = performance.now();
     this.redraw();
   }
 
@@ -100,7 +100,11 @@ export class Strip {
     const pen = this.#canvas.getContext('2d')!;
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.clearRect(0, 0, this.#canvas.width, this.#canvas.height);
+    const filled = Math.min(1, (performance.now() - this.#filledAt) / FADE_MS);
+    pen.globalAlpha = filled;
     pen.drawImage(this.#back, 0, 0);
+    pen.globalAlpha = 1;
+    if (filled < 1) this.#ask();
     pen.setTransform(ratio, 0, 0, ratio, 0, 0);
 
     const x = (time: number) => this.#curve.position(time) * width;

@@ -1,8 +1,9 @@
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import type { Clip } from '../shared/types.ts';
 import type { Day } from './days.ts';
 import { clock } from './format.ts';
 import { LargeClip } from './LargeClip.tsx';
+import { isMorphing } from './motion.ts';
 import { openClip } from './open.ts';
 import { Star } from './Star.tsx';
 import { appName, t } from './text.ts';
@@ -47,22 +48,36 @@ export function Reel({ day, width, shape }: { day: Day; width: number; shape: Re
   const room = width - whole - slices.length * STEP;
   const slice = Math.min(whole, room / Math.max(1, slices.length));
   const opened = Math.max(slice, Math.min(whole * OPENED, slice + whole - LATEST));
+  // Coming back from a clip, its picture already moves to its place.
+  const [enters] = useState(() => !isMorphing());
+  // A clip that was just saved pushes the one before, which narrows to its slice.
+  const first = useRef(latest.id);
+  const pushed = latest.id === first.current ? null : slices.at(-1)?.id;
   return (
-    <section className={alone ? 'reel alone' : 'reel'} style={{ '--reel': `${height}px` } as CSSProperties}>
+    <section className={['reel', alone && 'alone', enters && 'enters'].filter(Boolean).join(' ')} style={{ '--reel': `${height}px`, '--whole': `${whole}px` } as CSSProperties}>
       {slices.map((clip) => (
         <Slice
           key={clip.id}
           clip={clip}
+          pushed={clip.id === pushed}
           width={clip.id === over ? opened : slice}
           onOver={(now) => setOver(now ? clip.id : null)}
         />
       ))}
-      <LargeClip clip={latest} width={alone ? width : over === null ? whole : whole - (opened - slice)} />
+      <LargeClip key={latest.id} clip={latest} width={alone ? width : over === null ? whole : whole - (opened - slice)} />
     </section>
   );
 }
 
-function Slice({ clip, width, onOver }: { clip: Clip; width: number; onOver: (over: boolean) => void }) {
+interface SliceProps {
+  clip: Clip;
+  width: number;
+  /** It was the last clip a moment ago. */
+  pushed: boolean;
+  onOver: (over: boolean) => void;
+}
+
+function Slice({ clip, width, pushed, onOver }: SliceProps) {
   const [focused, setFocused] = useState(false);
   const focus = (now: boolean) => {
     setFocused(now);
@@ -71,7 +86,7 @@ function Slice({ clip, width, onOver }: { clip: Clip; width: number; onOver: (ov
   const [app, time] = [appName(clip.app), clock(clip.takenAt)];
   return (
     <div
-      className={clip.missing ? 'slice missing' : 'slice'}
+      className={['slice', clip.missing && 'missing', pushed && 'pushed'].filter(Boolean).join(' ')}
       style={{ width }}
       onMouseEnter={() => onOver(true)}
       onMouseLeave={() => onOver(false)}

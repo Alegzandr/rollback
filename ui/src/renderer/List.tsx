@@ -4,6 +4,7 @@ import type { Day } from './days.ts';
 import { clock, duration, exact, size } from './format.ts';
 import { LargeClip } from './LargeClip.tsx';
 import { openClip } from './open.ts';
+import { preload } from './Picture.tsx';
 import { Star } from './Star.tsx';
 import { go, useStore } from './store.ts';
 import { appName, t } from './text.ts';
@@ -77,6 +78,14 @@ export function ClipList({ clips, ...shown }: Shown & { clips: Clip[] }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [clips, current, show]);
 
+  // The next ones, in both ways, show as soon as an arrow is pressed.
+  useEffect(() => {
+    const index = clips.indexOf(current);
+    for (const clip of [clips[index - 1], clips[index + 1]]) {
+      if (clip?.thumbnail) preload(`/preview/${clip.preview}/poster.jpg`);
+    }
+  }, [clips, current]);
+
   const first = lineAt(lines, viewport.top - MARGIN);
   const last = lineAt(lines, viewport.top + viewport.height + MARGIN);
   const pinned = lines[Math.max(0, lineAt(lines, viewport.top + 1) - 1)]!.day;
@@ -110,7 +119,7 @@ export function ClipList({ clips, ...shown }: Shown & { clips: Clip[] }) {
         </div>
       </section>
       <aside className="preview" aria-label={t.preview}>
-        <LargeClip key={current.id} clip={current} />
+        <LargeClip clip={current} />
       </aside>
     </main>
   );

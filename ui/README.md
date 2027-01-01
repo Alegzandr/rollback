@@ -2,7 +2,7 @@
 
 The window of Rollback: gallery, re-cut and settings. Electron, React and Vite. It displays and sends orders: files, database and FFmpeg belong to the engine, reached through a named pipe (see `services/README.md`).
 
-Closing or minimizing the window ends every process. The state of the screen is kept by the engine, so the next launch opens where the last one stopped.
+Closing or minimizing the window ends every process. The state of the screen is kept by the engine, so the next launch opens where the last one stopped. Only the place and the size of the window are kept here, in `window.json`.
 
 | Folder | Role |
 |---|---|

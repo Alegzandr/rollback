@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import type { FolderQuestion, SettingChange, Snapshot, SoundDevice, SoundDevices } from '../shared/types.ts';
+import type { Calls, FolderQuestion, SettingChange, Snapshot, SoundDevice } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { duration, gigabytes, rate } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { shortcutOf } from './keys.ts';
-import { call, Refused, useStore } from './store.ts';
+import { call, Refused, setSetting, useStore } from './store.ts';
 import { Slider } from './Slider.tsx';
 import { t } from './text.ts';
 
@@ -18,6 +18,38 @@ const MAX_FPS = 120;
 /** A slider moves through many values: only the last one is written. */
 const WRITE_MS = 400;
 
+type Asked = 'sound.devices' | 'startup.get';
+/** The last ones: the next visit starts with them. */
+const answers = new Map<Asked, unknown>();
+const known = <M extends Asked>(method: M) => (answers.get(method) ?? null) as Calls[M][1] | null;
+
+async function askAgain<M extends Asked>(method: M): Promise<Calls[M][1]> {
+  const answer = await (call as (method: Asked) => Promise<Calls[M][1]>)(method);
+  answers.set(method, answer);
+  return answer;
+}
+
+/** When the mouse reaches the menu: the screen opens with its values in it. */
+export function prepareSettings(): void {
+  for (const method of ['sound.devices', 'startup.get'] as const) void askAgain(method).catch(() => {});
+}
+
+/** What Windows says, asked again each time the window is back in front. */
+function useAsked<M extends Asked>(method: M) {
+  const [answer, setAnswer] = useState(() => known(method));
+  useEffect(() => {
+    const ask = () => void askAgain(method).then(setAnswer, () => {});
+    ask();
+    window.addEventListener('focus', ask);
+    return () => window.removeEventListener('focus', ask);
+  }, [method]);
+  const set = (value: Calls[M][1]) => {
+    answers.set(method, value);
+    setAnswer(value);
+  };
+  return [answer, set] as const;
+}
+
 export function SettingsScreen() {
   const snapshot = useStore((s) => s.snapshot)!;
   const [failed, setFailed] = useState<SettingChange['key'] | null>(null);
@@ -26,7 +58,7 @@ export function SettingsScreen() {
 
   const write = (change: SettingChange) => {
     setFailed(null);
-    void call('settings.set', change).catch(() => setFailed(change.key));
+    setSetting(change).catch(() => setFailed(change.key));
   };
   const writeSoon = (change: SettingChange) => {
     clearTimeout(timer.current);
@@ -109,7 +141,7 @@ function ShortcutRow({ current }: { current: string }) {
       if (shortcut === null) return;
       setListening(false);
       if (shortcut === current) return;
-      call('settings.set', { key: 'shortcut', value: shortcut }).catch(() => setRefused(true));
+      setSetting({ key: 'shortcut', value: shortcut }).catch(() => setRefused(true));
     };
     const stop = () => setListening(false);
     window.addEventListener('keydown', onKey, true);
@@ -243,14 +275,8 @@ interface SoundProps {
 }
 
 function SoundSection({ snapshot, write, problem }: SoundProps) {
-  const [devices, setDevices] = useState<SoundDevices | null>(null);
-  useEffect(() => {
-    const ask = () => void call('sound.devices').then(setDevices, () => {});
-    ask();
-    // A headset is often plugged after looking for it here.
-    window.addEventListener('focus', ask);
-    return () => window.removeEventListener('focus', ask);
-  }, []);
+  // A headset is often plugged after looking for it here.
+  const [devices] = useAsked('sound.devices');
   const { soundDevice, microphoneDevice } = snapshot.settings;
   return (
     <Section title={t.sound}>
@@ -425,14 +451,8 @@ function FolderRow({ snapshot }: { snapshot: Snapshot }) {
 /** Windows keeps this one, and its task manager can change it too. */
 function StartupRow() {
   const id = useId();
-  const [on, setOn] = useState<boolean | null>(null);
+  const [on, setOn] = useAsked('startup.get');
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const ask = () => void call('startup.get').then(setOn, () => {});
-    ask();
-    window.addEventListener('focus', ask);
-    return () => window.removeEventListener('focus', ask);
-  }, []);
   const change = (start: boolean) => {
     setOn(start);
     setFailed(false);
@@ -444,6 +464,8 @@ function StartupRow() {
   return (
     <Row id={id} name={t.startWithWindows} help={t.startWithWindowsHelp} failed={failed && t.settingFailed}>
       <input
+        // Takes its first value without sliding to it.
+        key={on === null ? 'unknown' : 'known'}
         id={id}
         type="checkbox"
         role="switch"

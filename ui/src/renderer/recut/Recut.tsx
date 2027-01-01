@@ -1,14 +1,16 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Clip, ClipDetails, Moment } from '../../shared/types.ts';
+import { type Clip, type ClipDetails, CURVE, type Moment as Kept } from '../../shared/types.ts';
 import { clock, decimal, duration, size } from '../format.ts';
 import { Export } from '../Export.tsx';
 import { Icon } from '../Icon.tsx';
 import { toggleFavorite } from '../Star.tsx';
 import { Selfcut } from '../Selfcut.tsx';
 import { isNarrow, sizeOf, WIDE } from '../shape.ts';
-import { SUGGESTED_SECONDS } from '../open.ts';
+import { closed, leaveClip, openingOf, SUGGESTED_SECONDS } from '../open.ts';
+import { Picture, preload } from '../Picture.tsx';
 import { call, getState, go, on, Refused, setState, useStore } from '../store.ts';
 import { appName, t } from '../text.ts';
+import { Moment } from '../Thumbnail.tsx';
 import { dayOf } from '../days.ts';
 import { dayLine } from '../Timeline.tsx';
 import { Curve, ticksFor } from './curve.ts';
@@ -21,41 +23,64 @@ const STEP = 0.1;
 /** Pixels around a handle that still catch it. */
 const GRAB = 8;
 const TICK_GAP = 52;
+/** Past this, a player wants to know that it goes on. */
+const PATIENCE_MS = 250;
 /** The usual lengths, before the shortcut. */
 const PRESETS = [15, 30, 60];
 
 export function Recut({ id }: { id: number }) {
   const clip = useStore((s) => s.snapshot?.clips.find((other) => other.id === id));
-  const [details, setDetails] = useState<ClipDetails | null>(null);
+  const unstretched = useStore((s) => s.ui.unstretched);
+  // Asked at the click, and usually here already.
+  const [opening] = useState(() => openingOf(id));
+  const [details, setDetails] = useState(opening.details);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    call('clip.open', { id }).then(setDetails, () => setFailed(true));
-    return () => void call('clip.close').catch(() => {});
-  }, [id]);
+    opening.answer.then((answer) => setDetails((known) => known ?? answer), () => setFailed(true));
+    return () => closed(id);
+  }, [id, opening]);
   useEffect(
     () => on('preview', (ready) => ready === id && setDetails((known) => known && { ...known, ready: true })),
     [id],
   );
 
-  const leave = useCallback(() => go({ open: null }), []);
+  const leave = useCallback(() => leaveClip(id), [id]);
   if (!clip) return null;
   if (!details) {
     return (
       <div className="recut">
         <Header clip={clip} onLeave={leave} />
-        <div className="stage">
-          {failed && (
-            <div className="message" role="alert">
-              <p>{t.clipMissing}</p>
-            </div>
-          )}
+        <Stage
+          shape={shapeOf(clip, unstretched)}
+          still={<Still clip={clip} browsed={opening.browsed} />}
+          problem={failed ? t.clipMissing : null}
+        />
+        <div className="editor" aria-busy={!failed}>
+          <div className="blank" style={{ height: HEIGHT }} />
         </div>
-        <div className="editor" />
       </div>
     );
   }
-  return <Editor clip={clip} details={details} onLeave={leave} />;
+  return <Editor clip={clip} details={details} browsed={opening.browsed} onLeave={leave} />;
+}
+
+/** Width over height, as shown. */
+function shapeOf(size: Pick<Clip, 'width' | 'height'>, unstretched: string[]): number {
+  return isNarrow(size) && !unstretched.includes(sizeOf(size)) ? WIDE : size.width / size.height;
+}
+
+/** What the gallery showed of the clip, until the video has its first picture. */
+function Still({ clip, browsed }: { clip: Clip; browsed: boolean }) {
+  const [place] = useState(() => new Curve(clip.duration, CURVE).position(getState().ui.open?.position ?? 0));
+  if (!clip.thumbnail) return null;
+  // The small one is known already, and holds the place of the other.
+  return (
+    <>
+      <Picture src={`/preview/${clip.preview}/thumbnail.jpg`} />
+      {browsed ? <Moment clip={clip} place={place} /> : <Picture src={`/preview/${clip.preview}/poster.jpg`} />}
+    </>
+  );
 }
 
 interface HeaderProps {
@@ -98,7 +123,14 @@ function Header({ clip, onLeave, changed = false }: HeaderProps) {
   );
 }
 
-function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; onLeave: () => void }) {
+interface EditorProps {
+  clip: Clip;
+  details: ClipDetails;
+  browsed: boolean;
+  onLeave: () => void;
+}
+
+function Editor({ clip, details, browsed, onLeave }: EditorProps) {
   const length = details.duration;
   const curve = useMemo(() => new Curve(length, details.curve), [length, details.curve]);
   const shortcut = useStore((s) => s.snapshot!.settings.shortcut);
@@ -106,7 +138,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
 
   const narrow = isNarrow(details);
   const stretch = narrow && !unstretched.includes(sizeOf(details));
-  const shape = stretch ? WIDE : details.width / details.height;
+  const shape = shapeOf(details, unstretched);
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const microphone = useRef<HTMLAudioElement>(null);
@@ -121,7 +153,7 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   const [chosen, setChosen] = useState<Selection>(selection.current);
   const [stripWidth, setStripWidth] = useState(0);
 
-  const moment = (): Moment => {
+  const moment = (): Kept => {
     const { start, end } = selection.current;
     return { clipId: clip.id, start, end, stretch };
   };
@@ -179,18 +211,25 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   // Made by the engine after the clip, maybe while this screen is already open.
   useEffect(() => {
     if (!details.ready) return;
-    const pictures = new Image();
-    pictures.src = `/preview/${clip.preview}/strip.jpg`;
-    pictures.decode().then(() => strip.current?.setPictures(pictures, details.stripPictures), () => {});
-    fetch(`/preview/${clip.preview}/waves.bin`)
+    const pictures = preload(`/preview/${clip.preview}/strip.jpg`);
+    const drawable = pictures.decode().catch(() => {});
+    const sounds = fetch(`/preview/${clip.preview}/waves.bin`)
       .then((answer) => (answer.ok ? answer.arrayBuffer() : Promise.reject()))
       .then((data) => {
         const count = Math.min(2, details.audioTracks) || 1;
         const steps = Math.floor(data.byteLength / count);
         const tracks = Array.from({ length: count }, (_, i) => new Uint8Array(data, i * steps, steps));
-        strip.current?.setSounds({ tracks, perSecond: details.wavesPerSecond });
+        return { tracks, perSecond: details.wavesPerSecond };
       })
-      .catch(() => {});
+      .catch(() => null);
+    // Together: the timeline fills once, not in pieces.
+    let over = false;
+    void Promise.all([sounds, drawable]).then(([heard]) => {
+      if (!over) strip.current?.fill(pictures.naturalWidth > 0 ? pictures : null, details.stripPictures, heard);
+    });
+    return () => {
+      over = true;
+    };
   }, [clip.preview, details.ready, details.audioTracks, details.stripPictures, details.wavesPerSecond]);
 
   const hasMicrophone = details.audioTracks > 1;
@@ -317,7 +356,13 @@ function Editor({ clip, details, onLeave }: { clip: Clip; details: ClipDetails; 
   return (
     <div className="recut">
       <Header clip={clip} onLeave={onLeave} changed={!kept} />
-      <Stage video={video} src={`/clip/${clip.id}?${clip.preview}`} shape={shape} onClick={toggle} />
+      <Stage
+        video={video}
+        src={`/clip/${clip.id}?${clip.preview}`}
+        shape={shape}
+        still={<Still clip={clip} browsed={browsed} />}
+        onClick={toggle}
+      />
       {hasMicrophone && details.ready && <audio ref={microphone} src={`/preview/${clip.preview}/microphone.m4a`} preload="auto" />}
       <section className="editor" aria-label={t.chooseSelection}>
         <div className="tools">
@@ -420,7 +465,10 @@ const isSame = ([start, end]: [number, number], selection: Selection) =>
   Math.abs(start - selection.start) < 0.01 && Math.abs(end - selection.end) < 0.01;
 
 /** Goes on once the screen is closed. */
-async function keep(moment: Moment, outcome: string): Promise<void> {
+async function keep(moment: Kept, outcome: string): Promise<void> {
+  // Usually over before anyone wonders: nothing flashes then.
+  const pending = { kind: 'pending', title: t.keeping, text: t.keepingHelp } as const;
+  const timer = setTimeout(() => setState({ toast: pending }), PATIENCE_MS);
   try {
     const bytes = await call('moment.keep', moment);
     setState({ toast: { kind: 'success', title: t.kept(bytes), text: outcome, kept: moment.clipId } });
@@ -433,5 +481,7 @@ async function keep(moment: Moment, outcome: string): Promise<void> {
     };
     const title = reasons[error instanceof Refused ? error.code : ''] ?? t.keepFailed;
     setState({ toast: { kind: 'failure', title, text: t.clipIntact } });
+  } finally {
+    clearTimeout(timer);
   }
 }

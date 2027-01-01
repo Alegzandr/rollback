@@ -200,6 +200,8 @@ export interface Events {
   preview: number;
   /** The engine answers, or no longer does. */
   connected: boolean;
+  /** The window is on the screen. */
+  shown: null;
 }
 
 export type Answer = { result: unknown } | { error: { code: string; message: string } };

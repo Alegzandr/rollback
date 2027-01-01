@@ -2,12 +2,14 @@
 // pick what they need from it.
 
 import { useSyncExternalStore } from 'react';
-import type { Calls, Events, Memory, Snapshot } from '../shared/types.ts';
+import type { Calls, Clip, Events, Memory, SettingChange, Settings, Snapshot } from '../shared/types.ts';
+import { preload } from './Picture.tsx';
 
 const bridge = window.rollback;
 
 export interface Toast {
-  kind: 'success' | 'failure';
+  /** `pending`: replaced by its outcome. */
+  kind: 'success' | 'failure' | 'pending';
   title: string;
   text: string;
   /** The clip that was just adjusted. */
@@ -93,6 +95,38 @@ bridge.on((event, data) => {
   for (const handler of handlers.get(event) ?? []) handler(data as never);
 });
 
+/** What the user just changed shows at once. The engine, which answers in order, confirms it or
+ * puts back what was there. */
+async function atOnce(change: (snapshot: Snapshot) => Snapshot, ask: () => Promise<unknown>): Promise<void> {
+  if (state.snapshot) setState({ snapshot: change(state.snapshot) });
+  try {
+    await ask();
+  } finally {
+    void reload();
+  }
+}
+
+export function setFavorite(id: number, favorite: boolean): void {
+  const change = (clip: Clip) => (clip.id === id ? { ...clip, favorite } : clip);
+  atOnce(
+    (snapshot) => ({ ...snapshot, clips: snapshot.clips.map(change) }),
+    () => call('clip.favorite', { id, favorite }),
+  ).catch(() => {});
+}
+
+/** Fails when the engine refuses. */
+export function setSetting(change: SettingChange): Promise<void> {
+  // The sizes that go with these two come with the answer: the slider shows its own value until then.
+  const slow = change.key === 'clipSeconds' || change.key === 'maxSpace';
+  const settings = slow ? {} : ({ [change.key]: change.value } as Partial<Settings>);
+  return atOnce(
+    (snapshot) => ({ ...snapshot, settings: { ...snapshot.settings, ...settings } }),
+    () => call('settings.set', change),
+  );
+}
+
+/** Past this, the clip comes in first. */
+const PICTURE_MS = 150;
 let loading = false;
 let again = false;
 
@@ -105,7 +139,15 @@ export async function reload(): Promise<void> {
   loading = true;
   try {
     const snapshot = await call('snapshot');
+    // The connection may be older than the page, which then never heard of it.
+    window.clearTimeout(lostTimer);
     const first = state.snapshot === null;
+    const latest = snapshot.clips[0];
+    if (!first && latest?.thumbnail && latest.preview !== state.snapshot?.clips[0]?.preview) {
+      // A clip that was just saved comes in with its picture.
+      const picture = preload(`/preview/${latest.preview}/poster.jpg`).decode().catch(() => {});
+      await Promise.race([picture, new Promise((resolve) => setTimeout(resolve, PICTURE_MS))]);
+    }
     // Every game again: the clip that was just saved must not be hidden.
     const ui = first ? { ...FIRST_TIME, ...snapshot.memory, game: null } : state.ui;
     const wasThere = !ui.open || snapshot.clips.some((clip) => clip.id === ui.open?.id && !clip.missing);

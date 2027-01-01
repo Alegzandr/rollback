@@ -1,5 +1,6 @@
 import { Icon, type IconName } from './Icon.tsx';
 import { Logo } from './Logo.tsx';
+import { prepareSettings } from './Settings.tsx';
 import { go, useStore } from './store.ts';
 import { t } from './text.ts';
 
@@ -33,6 +34,7 @@ export function TopBar() {
           icon="settings"
           label={t.settings}
           active={!inGallery}
+          onNear={prepareSettings}
           onClick={() => go({ screen: 'settings', scroll: 0 })}
         />
       </nav>
@@ -58,12 +60,14 @@ interface EntryProps {
   label: string;
   count?: number | undefined;
   active: boolean;
+  /** The mouse or the keyboard reaches it. */
+  onNear?: () => void;
   onClick: () => void;
 }
 
-function Entry({ icon, label, count, active, onClick }: EntryProps) {
+function Entry({ icon, label, count, active, onNear, onClick }: EntryProps) {
   return (
-    <button type="button" className="entry" aria-current={active ? 'page' : undefined} onClick={onClick}>
+    <button type="button" className="entry" aria-current={active ? 'page' : undefined} onPointerEnter={onNear} onFocus={onNear} onClick={onClick}>
       <Icon name={icon} />
       {label}
       {count !== undefined && <span className="count">{count}</span>}

@@ -46,6 +46,7 @@ export const en = {
   allClips: 'See all clips',
   noEngine: 'The Rollback engine does not answer. The clips already saved are safe.',
   startEngine: 'Restart the engine',
+  startingEngine: 'Starting…',
 
   // Warnings in the gallery
   shortcutTaken: (key: string) => `${key} is used by another program.`,
@@ -82,6 +83,8 @@ export const en = {
   alreadyKept: 'Move the start or the end to adjust again.',
   kept: (bytes: number) => `Moment kept, ${size(bytes)}`,
   keptHelp: 'The rest is in the recycle bin.',
+  keeping: 'Keeping your moment…',
+  keepingHelp: 'You can go on with something else.',
   keepFailed: 'The moment could not be kept.',
   keepDiskFull: 'The moment was not kept: the disk is full.',
   clipBusy: 'This clip is busy. Try again in a moment.',
