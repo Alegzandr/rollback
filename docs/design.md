@@ -1,11 +1,13 @@
-# DESIGN.md
+# Design
+
+The look of the app. The website takes its colors from here, not its density.
 
 Calm, dense, readable. UI recedes, data stands out. When unsure: go plainer.
 
 ## Core rules
-1. Neutrals everywhere, ONE accent. Accent only on: primary action, active item, key figure.
+1. Neutrals everywhere, ONE accent. Accent only on: primary action, active item, selection.
 2. 1px borders or whitespace to separate. No shadows except popovers/modals.
-3. Small text, sharp hierarchy: 13px body, 12px muted labels, large bold figures.
+3. Small text, sharp hierarchy: 13px body, 12px muted labels, larger titles.
 
 ## Tokens
 No hardcoded color, size, radius or spacing in components. One theme, dark: players live in the dark.
@@ -20,8 +22,8 @@ No hardcoded color, size, radius or spacing in components. One theme, dark: play
   --focus: #FFDD14;
 
   --canvas: #0E0F12;            /* page bg */
-  --surface: #16181D;           /* cards, sidebar, tables */
-  --surface-muted: #1D2026;     /* table head, selected item */
+  --surface: #16181D;           /* cards, title bar, lists */
+  --surface-muted: #1D2026;     /* selected item */
   --hover: #282C35;             /* anything a click acts on, under the mouse */
   --pressed: #1F2229;           /* the same, while it is pressed */
   --border: #272A31;
@@ -34,7 +36,7 @@ No hardcoded color, size, radius or spacing in components. One theme, dark: play
   --danger: #FF7F78;  --danger-soft: rgba(200,50,43,.18);
   --warning: #F5A04C; --warning-soft: rgba(168,100,0,.20);
 
-  --radius-sm: 6px;             /* badges, tags */
+  --radius-sm: 6px;             /* small buttons, pictures */
   --radius: 8px;                /* buttons, inputs, cards */
   --radius-lg: 12px;            /* popovers, modals */
   --shadow-pop: 0 8px 24px rgba(0,0,0,.5);
@@ -59,7 +61,7 @@ Four weights, a little lighter than usual: light text on dark looks bolder than 
 | --- | --- | --- |
 | regular | 380 | text, help |
 | medium | 500 | controls, navigation, names, times, labels |
-| title | 600 | titles and key figures: size already sets them apart |
+| title | 600 | titles: size already sets them apart |
 | strong | 660 | the primary button, an alert |
 
 An active or selected item keeps its weight: color, background and accent bar say it. Nothing moves when it changes.
@@ -68,38 +70,34 @@ The ROLLBACK wordmark is a drawing (SVG), never typed in a font. Use it only nex
 
 - Page title: 20/28, title
 - Section/card title: 15/22, title
-- Body, table cells: 13/20, regular
-- Label (KPI, field, column head): 12/16, medium, `--text-muted`
-- KPI figure: 24/32, title, `--text` or `--accent`
-- Meta, help: 12/16, regular, `--text-subtle`
+- Body, rows: 13/20, regular
+- Label, meta, help: 12/16, `--text-muted`
 
-Max size 20px outside KPI figures. No italics. No uppercase (optional exception: KPI labels, 11px, tracking .04em).
+No italics. No uppercase.
 
 ## Layout
-- Shell: sidebar 220px + content. Page bg `--canvas`; content in `--surface` cards with `--border`.
-- Content: padding 32px, max-width 1280px, 16px between cards, 24px between sections.
-- List page order, fixed: title, KPIs (max 4), toolbar (search, filters, primary action), table.
-- One primary action per screen, top right or toolbar end.
-- Sidebar: `--surface`, right border, logo top, profile + logout bottom. Item: 18px icon + 13px label, 36px high. Active: `--accent-soft` bg, 3px accent bar left.
-- More than 8 top-level modules: replace sidebar with top nav (icon above label, accent underline on active).
+- Title bar, 56px: logo, then Clips, Favorites and Settings, then the space used. Active entry: `--text` with a 3px accent bar under it. The whole width below goes to the clips.
+- The re-cut screen replaces the menu with the name of the clip.
+- Page bg `--canvas`, `--surface` cards with `--border`, 32px on the sides, 24px between sections.
+- The pictures of the clips come first, the controls stay around them.
+- One primary action per screen.
 
 ## Components
-- KPI card: muted label, bold figure below, 16px padding. Optional delta badge right of figure. No icon, no colored bg.
-- Table: head 12px/medium muted, 36px high. Rows 48px (40px compact), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, search right.
-- Button: 36px high, `--radius`, 13px/medium, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, `--hover` bg under the mouse, like Secondary. Destructive: danger text; solid danger only in confirm modal.
-- Input: 36px high, `--border-strong`, `--radius`, 12px label above. Focus: `--focus` border + `0 0 0 3px var(--accent-soft)`. Search: leading icon, specific placeholder.
-- Filters: row of quiet selects (label + chevron) under search. Periods: segmented control. Active filter: removable tag.
-- Badge: 20px high, `--radius-sm`, 11px/medium, soft bg + same-hue text. Neutral: `--surface-muted` + `--text-muted`.
-- Popover/menu: surface, `--radius-lg`, `--shadow-pop`, border. Menu item: icon in muted square, 13px/medium title, 12px muted description.
-- Charts: accent + two grays (#4B4F58, #B4B8C0). No rainbow, faint or no grid, direct value labels, square-dot legend on top.
-- Icons: Lucide only, 1.5px stroke, 16 or 18px, `--text-muted`.
+- Button: 36px high, `--radius`, 13px/medium, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, `--hover` bg under the mouse, like Secondary. Destructive: danger text, solid danger only in a dialog that confirms.
+- Select: 36px high, `--border-strong`, `--radius`. Only shown when there is something to choose.
+- Segmented control: 28px buttons in a bordered box, one `--surface-muted` background that slides to the choice.
+- Slider: 4px track, 16px round thumb, filled up to the thumb in `--text`.
+- List: text left, numbers right, horizontal `--border` separators only, no zebra. The whole row is clickable.
+- Banner: one line above the gallery, `--warning-soft`, with the action that fixes it.
+- Popover, toast, dialog: surface, `--radius-lg`, `--shadow-pop`, border.
+- Icons: Lucide only, 1.5px stroke, 16 or 18px.
 
 ## States
 Every screen handles all four:
 - Loading: content-shaped skeletons, no full-page spinner.
 - Empty: one sentence on what to do + primary action.
 - Error: plain language, no technical code, retry button.
-- Success: toast bottom right, 4s.
+- Success: toast bottom right.
 
 ## Movement
 Rollback decides for the player: it must look sure of itself. Nothing blinks, nothing jumps, nothing waits without saying so.
@@ -114,7 +112,7 @@ Rollback decides for the player: it must look sure of itself. Nothing blinks, no
 
 ## Content
 - Short domain labels. Button = verb. Page title = noun of what is shown.
-- Format numbers, currency and dates in the UI locale.
+- English and French, like Windows. Numbers and dates follow that language, and a layout holds with the longer text.
 - Realistic demo data, never lorem ipsum.
 
 ## Never
@@ -122,7 +120,7 @@ Rollback decides for the player: it must look sure of itself. Nothing blinks, no
 - Second accent, or accent as decoration.
 - Cards inside cards.
 - Radius > 12px; mixing pill and square buttons.
-- Centered text in tables or forms.
+- Centered text in lists or forms.
 - Colored icons, illustrations, emoji.
 - Hero sections, oversized titles, marketing subtitles.
 - Any value outside tokens.
@@ -134,4 +132,4 @@ Rollback decides for the player: it must look sure of itself. Nothing blinks, no
 - Numeric columns right-aligned, proportional figures.
 - Four states implemented.
 - Text contrast >= 4.5:1, visible keyboard focus.
-- Readable at 1280px; table scrolls horizontally below.
+- Readable at the smallest size of the window.

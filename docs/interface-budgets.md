@@ -1,6 +1,6 @@
-# Budgets
+# Interface budgets
 
-Written by `ui/scripts/budgets.mjs`, which drives the packaged interface like a player would. Limits: `BRIEF-step-2-interface.md`.
+Measured by `ui/scripts/budgets.mjs`, which drives the packaged interface like a player would. Memory adds up every Electron process. The limits are in the Budget column: when one is exceeded, write down the measure and its cause, never raise it in silence.
 
 ## GitHub runner, 2026-12-29
 

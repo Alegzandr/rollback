@@ -1,5 +1,5 @@
 // Drives the packaged interface like a player would, checks that it behaves, and measures the
-// budgets of BRIEF-step-2-interface.md:
+// budgets of docs/interface-budgets.md:
 //
 //   node scripts/budgets.mjs PROGRAM STANDALONE [REPORT]
 //
@@ -330,7 +330,7 @@ const table = [
 ].join('\n');
 console.log(table);
 if (report) {
-  writeFileSync(report, `# Budgets\n\nWritten by \`ui/scripts/budgets.mjs\` on ${os.version()}, ${os.cpus()[0].model.trim()}, ${os.cpus().length} threads.\n\n${table}\n`);
+  writeFileSync(report, `# Interface budgets\n\nWritten by \`ui/scripts/budgets.mjs\` on ${os.version()}, ${os.cpus()[0].model.trim()}, ${os.cpus().length} threads.\n\n${table}\n`);
 }
 await sleep(500);
 rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
