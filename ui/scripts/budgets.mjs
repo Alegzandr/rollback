@@ -279,14 +279,14 @@ async function scenario(engine) {
   await page.locator('.slice.latest .clip-button').click();
   await page.getByRole('button', { name: french ? 'Exporter pour les réseaux' : 'Export for socials' }).first().click();
   await page.getByRole('button', { name: /^TikTok/ }).click();
-  await page.locator('.toast.progress').waitFor();
+  await page.locator('.notice.progress').waitFor();
   engine.stdin.write('leave\n');
   await Promise.race([app.ended, sleep(5000).then(() => assert.fail('The window stayed during the game'))]);
   const finished = () => readdirSync(path.join(clips, 'Exports')).some((name) => name.endsWith('_vertical.mp4'));
   assert.ok(!finished(), 'The export ended too early to tell anything');
   await until('The export without the window', finished, 120_000);
   await sleep(500);
-  app = await open('.toast');
+  app = await open('.notice');
   page = app.page;
   await page.getByText(french ? 'Prêt pour TikTok' : 'Ready for TikTok').waitFor({ timeout: 5000 });
   await page.keyboard.press('Escape');

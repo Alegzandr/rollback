@@ -232,6 +232,9 @@ impl<'a> Engine<'a> {
         };
         let recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &data_dir.join("obs"))?;
         let services = library::start(data_dir, clips).map(Arc::new);
+        if let Some(services) = &services {
+            Tray::watch(services);
+        }
         let mut engine = Self {
             worker: Worker::start(recorder.saver(), clips.to_owned(), services.clone()),
             services,

@@ -206,6 +206,11 @@ impl Services {
             || !self.core.db().moves().unwrap_or_default().is_empty()
     }
 
+    /// The only work that stopping would lose.
+    pub fn is_exporting(&self) -> bool {
+        self.core.exports.is_busy()
+    }
+
     pub fn has_interface(&self) -> bool {
         self.core.is_watched()
     }

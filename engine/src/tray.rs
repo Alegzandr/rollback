@@ -5,7 +5,7 @@ use std::{
     cell::RefCell,
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, OnceLock, Weak,
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, Sender, channel, sync_channel},
     },
@@ -14,6 +14,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
+use rollback_services::Services;
 use windows::{
     Win32::{
         Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM},
@@ -31,7 +32,7 @@ use windows::{
             WindowsAndMessaging::{
                 AppendMenuW, CreatePopupMenu, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW,
                 DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW, GetSystemMetrics, HICON,
-                IMAGE_ICON, LR_SHARED, LoadImageW, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC,
+                IMAGE_ICON, LR_SHARED, LoadImageW, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC,
                 PBT_APMSUSPEND, PostMessageW, PostQuitMessage, PostThreadMessageW, RegisterClassW,
                 RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem,
                 TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WINDOW_EX_STYLE, WM_APP, WM_CLOSE,
@@ -82,6 +83,9 @@ const END_TIMEOUT: Duration = Duration::from_millis(4500);
 /// The engine finished its clips and may be closed.
 static FINISHED: AtomicBool = AtomicBool::new(false);
 
+/// Asked when the menu opens. Not kept alive from here: dropping them ends their work.
+static SERVICES: OnceLock<Weak<Services>> = OnceLock::new();
+
 struct State {
     events: Sender<Event>,
     /// The thread that reads them.
@@ -120,6 +124,11 @@ impl Tray {
         })?;
         let window = window.recv().map_err(|_| anyhow!("the tray thread stopped"))??;
         Ok(Self { window, events: incoming, thread: Some(thread) })
+    }
+
+    /// Once they run: the icon is there first.
+    pub fn watch(services: &Arc<Services>) {
+        let _ = SERVICES.set(Arc::downgrade(services));
     }
 
     pub fn next_event(&self) -> Option<Event> {
@@ -329,8 +338,11 @@ fn show_menu(window: HWND, position: WPARAM) {
     else {
         return;
     };
-    let [open_label, update_label, quit_label] =
-        if french { ["Ouvrir", "Mettre à jour", "Fermer"] } else { ["Open", "Update", "Quit"] };
+    let [open_label, update_label, quit_label, stop_label] = if french {
+        ["Ouvrir", "Mettre à jour", "Fermer", "Arrêter l’export et fermer"]
+    } else {
+        ["Open", "Update", "Quit", "Stop the export and quit"]
+    };
     // Negative on a screen to the left of the primary one, or above it.
     let (x, y) = (position.0 as i16, (position.0 >> 16) as i16);
     // SAFETY: the menu is local and destroyed once. The labels are copied by Windows.
@@ -342,7 +354,16 @@ fn show_menu(window: HWND, position: WPARAM) {
             let _ = AppendMenuW(menu, MF_STRING, UPDATE, &HSTRING::from(update_label));
         }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(menu, MF_STRING, QUIT, &HSTRING::from(quit_label));
+        // An export does not start again by itself: one more click, which says what is lost. Nothing else that
+        // ends Rollback goes through here, so the end of the session and the updates never wait for it.
+        let exporting = SERVICES.get().and_then(Weak::upgrade).is_some_and(|services| services.is_exporting());
+        if exporting && let Ok(confirm) = CreatePopupMenu() {
+            let _ = AppendMenuW(confirm, MF_STRING, QUIT, &HSTRING::from(stop_label));
+            // Destroyed with the menu it is in.
+            let _ = AppendMenuW(menu, MF_POPUP, confirm.0 as usize, &HSTRING::from(quit_label));
+        } else {
+            let _ = AppendMenuW(menu, MF_STRING, QUIT, &HSTRING::from(quit_label));
+        }
         let _ = SetMenuDefaultItem(menu, OPEN as u32, 0);
         // Otherwise the menu would stay open after a click elsewhere, as Microsoft documents.
         let _ = SetForegroundWindow(window);

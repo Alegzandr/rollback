@@ -17,11 +17,8 @@ export function Selfcut({ id, blocked, disabled }: Props) {
     setOpening(true);
     const opened = await window.rollback.openInSelfcut(id);
     setOpening(false);
-    setState({
-      toast: opened
-        ? { kind: 'success', title: t.selfcutOpened, text: t.selfcutOpenedHelp }
-        : { kind: 'failure', title: t.selfcutFailed, text: t.clipIntact },
-    });
+    // The browser comes to the front: nothing to add.
+    if (!opened) setState({ failure: { title: t.selfcutFailed, text: t.clipIntact, retry: () => void open() } });
   };
   return (
     <button
