@@ -13,9 +13,8 @@ const LENGTHS = [15, 30, 60, 120, 180, 300, 480, 600, 900, 1200, 1800, 2400, 360
 const SPACES = [10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000];
 const HEIGHTS = [2160, 1440, 1080, 720];
 const VOLUMES = Array.from({ length: 21 }, (_, step) => step * 5);
-const USUAL_FPS = 60;
-/** The same as in the engine. */
-const MAX_FPS = 120;
+/** What every site and player takes, up to the limit of the engine. */
+const RATES = [30, 60, 120];
 /** A slider moves through many values: only the last one is written. */
 const WRITE_MS = 400;
 /** The sound is heard as soon as the thumb pauses. Any sooner, it would stutter. */
@@ -221,11 +220,7 @@ function RateRow({ snapshot, write, problem }: SettingProps) {
   const id = useId();
   const { fps } = snapshot.settings;
   const hz = snapshot.status.screenHz;
-  // Whole parts of the refresh rate, which repeat no picture, and what every site and player takes.
-  const parts = [1, 2, 3, 4, 5, 6, 8]
-    .map((part) => hz / part)
-    .filter((rate) => rate >= 30 && rate <= MAX_FPS && Number.isInteger(rate));
-  const rates = [USUAL_FPS, MAX_FPS].filter((rate) => rate <= hz).reduce(withValue, parts);
+  const rates = RATES.filter((rate) => rate <= hz);
   return (
     <Row id={id} name={t.frameRate} failed={problem}>
       <select id={id} value={fps} onChange={(event) => write({ key: 'fps', value: Number(event.target.value) })}>
