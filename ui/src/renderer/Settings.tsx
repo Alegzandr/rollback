@@ -4,12 +4,12 @@ import { Dialog } from './Dialog.tsx';
 import { duration, gigabytes, percent, rate } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { shortcutOf } from './keys.ts';
+import { lengthsFor, weight } from './lengths.ts';
 import { call, Refused, setSetting, useStore } from './store.ts';
 import { Slider } from './Slider.tsx';
 import { t } from './text.ts';
 
 const GB = 1024 ** 3;
-const LENGTHS = [15, 30, 60, 120, 180, 300, 480, 600, 900, 1200, 1800, 2400, 3600];
 const SPACES = [10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000];
 const HEIGHTS = [2160, 1440, 1080, 720];
 const VOLUMES = Array.from({ length: 21 }, (_, step) => step * 5);
@@ -55,17 +55,26 @@ function useAsked<M extends Asked>(method: M) {
 export function SettingsScreen() {
   const snapshot = useStore((s) => s.snapshot)!;
   const [failed, setFailed] = useState<SettingChange['key'] | null>(null);
+  /** The last value of each slider, until it is written. */
+  const waiting = useRef(new Map<SettingChange['key'], SettingChange>());
   const timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
 
   const write = (change: SettingChange) => {
     setFailed(null);
     setSetting(change).catch(() => setFailed(change.key));
   };
   const writeSoon = (change: SettingChange) => {
+    waiting.current.set(change.key, change);
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(write, WRITE_MS, change);
+    timer.current = window.setTimeout(writeWaiting, WRITE_MS);
   };
+  const writeWaiting = () => {
+    clearTimeout(timer.current);
+    for (const change of waiting.current.values()) write(change);
+    waiting.current.clear();
+  };
+  // Leaving the screen right after a change must not lose it.
+  useEffect(() => writeWaiting, []);
   const problem = (key: SettingChange['key']) => failed === key && t.settingFailed;
 
   return (
@@ -191,14 +200,12 @@ function LengthRow({ snapshot, write, problem }: SettingProps) {
   const id = useId();
   const { status, settings } = snapshot;
   const [length, setLength] = useDraft(settings.clipSeconds);
-  const possible = LENGTHS.filter((seconds) => status.maxSeconds === 0 || seconds <= status.maxSeconds);
-  const steps = withValue(possible, length);
-  const part = length / settings.clipSeconds;
+  const steps = withValue(lengthsFor(status), length);
   return (
     <Row
       id={id}
       name={t.clipLength}
-      help={t.clipLengthHelp(status.neededBytes * part)}
+      help={t.clipLengthHelp(weight(length, status.busyRate, status))}
       failed={problem}
     >
       <Slider
@@ -365,7 +372,8 @@ function SpaceRow({ snapshot, write, problem }: SettingProps) {
     SPACES.map((step) => step * GB).filter((step) => step <= space.disk),
     limit,
   );
-  const count = status.clipBytes > 0 ? Math.floor(limit / status.clipBytes) : 0;
+  const clip = weight(snapshot.settings.clipSeconds, status.clipRate, status);
+  const count = clip > 0 ? Math.floor(limit / clip) : 0;
   return (
     <Row
       id={id}

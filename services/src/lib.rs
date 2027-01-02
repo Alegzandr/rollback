@@ -107,14 +107,11 @@ pub struct Status {
     /// What the buffer holds right now.
     pub buffer_seconds: f64,
     pub buffer_bytes: u64,
-    /// Memory needed for the chosen length, in bytes.
-    pub needed_bytes: u64,
     /// The most memory that the buffer may take.
     pub max_bytes: u64,
-    /// The longest clip possible on this PC.
-    pub max_seconds: f64,
-    /// Average size of a clip of the chosen length.
-    pub clip_bytes: u64,
+    /// Bytes per second with the current settings, on average and in busy scenes.
+    pub clip_rate: u64,
+    pub busy_rate: u64,
     pub screen_width: u32,
     pub screen_height: u32,
     pub screen_hz: f64,

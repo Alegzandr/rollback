@@ -13,7 +13,7 @@ use crate::cleanup::GB;
 const HEIGHT: u32 = 1080;
 const FPS: f64 = 60.0;
 const MAX_FPS: f64 = 120.0;
-const ALERT_VOLUME: u32 = 50;
+const ALERT_VOLUME: u32 = 25;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,7 +158,7 @@ mod tests {
         write(Change::Folder(Some(r"D:\Clips".into())));
         write(Change::SoundDevice(Some("{0.0.0}.{a}".into())));
         write(Change::MicrophoneDevice(None));
-        assert_eq!(file.read().alert_volume, 50);
+        assert_eq!(file.read().alert_volume, ALERT_VOLUME);
         write(Change::AlertVolume(0));
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# A key.\nshortcut = \"Ctrl+F9\" # mine\n\n# Long.\nclip_seconds = 60\n"), "{text}");

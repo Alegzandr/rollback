@@ -42,15 +42,15 @@ max_space = \"auto\"
 sound_device = ''
 microphone_device = ''
 
-# How loud Rollback's own sounds are, from 0 to 100.
-alert_volume = 50
+# The volume of Rollback's own sounds, from 0 to 100.
+alert_volume = 25
 ";
 
 const FPS_COMMENT: &str = "# Any number up to 120, or to the refresh rate of the screen if it is lower.\n";
 
-/// What the default file held before 1080 and 60: a comment, the value nobody chose, and what
+/// What the default file held before 1080, 60 and a volume of 25: a comment, the value nobody chose, and what
 /// replaces both. Past this change, the same value is a choice and stays.
-const OLD_DEFAULTS: [[&str; 4]; 4] = [
+const OLD_DEFAULTS: [[&str; 4]; 5] = [
     [
         "# \"native\", or a lower height such as 1080. The shape of the picture never changes.\n",
         "resolution = \"native\"",
@@ -67,12 +67,18 @@ const OLD_DEFAULTS: [[&str; 4]; 4] = [
     ["# \"auto\", or any number up to the refresh rate of the screen.\n", "fps = \"auto\"", FPS_COMMENT, "fps = 60"],
     // Before the limit of 120. The value itself stays.
     ["# Any number, up to the refresh rate of the screen.\n", "fps = 60", FPS_COMMENT, "fps = 60"],
+    [
+        "# How loud Rollback's own sounds are, from 0 to 100.\n",
+        "alert_volume = 50",
+        "# The volume of Rollback's own sounds, from 0 to 100.\n",
+        "alert_volume = 25",
+    ],
 ];
 
 pub const MIN_CLIP_SECONDS: u32 = 15;
 const DEFAULT_HEIGHT: u32 = 1080;
 const DEFAULT_FPS: u32 = 60;
-pub const DEFAULT_ALERT_VOLUME: u32 = 50;
+pub const DEFAULT_ALERT_VOLUME: u32 = 25;
 
 /// Past it, encoders refuse pictures on the best graphics cards of today, and clips get heavy for a
 /// difference that few screens show. `services` holds the same one.
@@ -271,7 +277,7 @@ mod tests {
         assert_eq!((config.clip_seconds, config.resolution, config.fps), (MIN_CLIP_SECONDS, Some(1080), 120));
         assert_eq!(config.folder, Some(PathBuf::from("D:\\Clips")));
         // A file from before this setting.
-        assert_eq!(config.alert_volume, 50);
+        assert_eq!(config.alert_volume, DEFAULT_ALERT_VOLUME);
         assert_eq!(Config::parse("alert_volume = 0").unwrap().alert_volume, 0);
         assert_eq!(Config::parse("alert_volume = 300").unwrap().alert_volume, 100);
         assert_eq!((config.sound_device.as_deref(), config.microphone_device), (Some("{0.0}"), None));
@@ -288,7 +294,7 @@ mod tests {
 
     #[test]
     fn old_defaults_move_to_the_new_ones_once() {
-        let [height, rate, older_rate, before_limit] = OLD_DEFAULTS;
+        let [height, rate, older_rate, before_limit, volume] = OLD_DEFAULTS;
         let file = |rate: [&str; 4], height_value: &str, rate_value: &str| {
             format!("clip_seconds = 60\n\n{}{height_value}\n\n{}{rate_value}\n\nfolder = ''\n", height[0], rate[0])
         };
@@ -312,6 +318,12 @@ mod tests {
             let (resolution, fps, new) = moved(&file(rate, "resolution = 720", "fps = 90"));
             assert_eq!((resolution, fps), (Some(720), 90));
             assert_eq!(with_new_defaults(&new.replace("resolution = 720", "resolution = \"native\"")), None);
+        }
+        for (value, expected) in [(volume[1], DEFAULT_ALERT_VOLUME), ("alert_volume = 80", 80)] {
+            let (.., new) = moved(&format!("clip_seconds = 60\n\n{}{value}\n", volume[0]));
+            assert_eq!(Config::parse(&new).unwrap().alert_volume, expected);
+            // Chosen since then.
+            assert_eq!(with_new_defaults(&new.replace(&expected.to_string(), "50")), None);
         }
         assert_eq!(with_new_defaults(DEFAULT_FILE), None);
     }
