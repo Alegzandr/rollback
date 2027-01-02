@@ -36,6 +36,8 @@ mod library;
 #[cfg(windows)]
 mod mp4;
 #[cfg(windows)]
+mod muxer;
+#[cfg(windows)]
 mod picture;
 #[cfg(windows)]
 mod rate;
@@ -45,6 +47,8 @@ mod save;
 mod shortcut;
 #[cfg(windows)]
 mod sound;
+#[cfg(windows)]
+mod spool;
 #[cfg(windows)]
 mod status;
 #[cfg(windows)]

@@ -80,6 +80,9 @@ jobs:
       - name: Cut a clip while it is written
         if: ${{ !cancelled() }}
         run: ../.github/engine-test.sh cut
+      - name: Keep the buffer on the disk
+        if: ${{ !cancelled() }}
+        run: ../.github/engine-test.sh disk
       - name: Check that the engine itself stays light
         if: ${{ !cancelled() }}
         run: python -u ../.github/perf.py idle package/Rollback.exe

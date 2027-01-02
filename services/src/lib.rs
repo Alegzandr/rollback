@@ -107,14 +107,19 @@ pub struct Status {
     /// What the buffer holds right now.
     pub buffer_seconds: f64,
     pub buffer_bytes: u64,
-    /// The most memory that the buffer may take.
+    /// The most that the buffer may take with the current settings, then in memory and on the disk.
     pub max_bytes: u64,
+    pub memory_bytes: u64,
+    pub disk_bytes: u64,
+    /// The settings ask for the disk, which is too full or too slow.
+    pub disk_refused: bool,
     /// Bytes per second with the current settings, on average and in busy scenes.
     pub clip_rate: u64,
     pub busy_rate: u64,
     pub screen_width: u32,
     pub screen_height: u32,
-    pub screen_hz: f64,
+    /// Frames per second that the screen and the encoder allow.
+    pub max_fps: f64,
     pub width: u32,
     pub height: u32,
     /// The rate in use.

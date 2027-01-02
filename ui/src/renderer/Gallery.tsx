@@ -5,6 +5,7 @@ import { byDay, type Day } from './days.ts';
 import { date } from './format.ts';
 import { PickedBar } from './Delete.tsx';
 import { Icon, type IconName } from './Icon.tsx';
+import { reachedLength } from './lengths.ts';
 import { ClipList } from './List.tsx';
 import { openClip } from './open.ts';
 import { usePicking } from './pick.ts';
@@ -133,6 +134,7 @@ function Segment(props: { view: 'timeline' | 'list'; icon: IconName; label: stri
 
 function Empty({ favorites, anyClip }: { favorites: boolean; anyClip: boolean }) {
   const { shortcut, clipSeconds } = useStore((s) => s.snapshot!.settings);
+  const length = useStore((s) => reachedLength(clipSeconds, s.snapshot!.status));
   if (favorites && anyClip) {
     return (
       <main className="message">
@@ -152,7 +154,7 @@ function Empty({ favorites, anyClip }: { favorites: boolean; anyClip: boolean })
       <p className="muted">
         {t.noClipsHelp[0]}
         <kbd>{shortcut.replaceAll('+', ' + ')}</kbd>
-        {t.noClipsHelp[1](clipSeconds)}
+        {t.noClipsHelp[1](length)}
       </p>
       <button type="button" className="button secondary" onClick={() => go({ screen: 'settings', scroll: 0 })}>
         {t.changeKey}

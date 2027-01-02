@@ -43,7 +43,15 @@ pub struct Status {
     pub screen: Screen,
     pub format: Format,
     pub rate_reason: RateReason,
+    /// For the settings as they are now.
     pub limits: Limits,
+    /// Frames per second that the screen and the encoder allow.
+    pub max_rate: f64,
+    /// What a buffer in memory, then on the disk, may take.
+    pub memory_room: u64,
+    pub disk_room: u64,
+    /// The settings ask for the disk, which is too full or too slow.
+    pub disk_refused: bool,
     pub buffered: Duration,
     pub buffered_bytes: u64,
     pub estimates: Estimates,

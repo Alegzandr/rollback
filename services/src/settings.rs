@@ -31,6 +31,8 @@ pub struct Settings {
     pub microphone_device: Option<String>,
     /// Of Rollback's own sounds, from 0 to 100.
     pub alert_volume: u32,
+    /// The last minutes wait on the disk instead of in memory.
+    pub buffer_on_disk: bool,
 }
 
 /// One change, as asked by the interface.
@@ -46,6 +48,7 @@ pub enum Change {
     SoundDevice(Option<String>),
     MicrophoneDevice(Option<String>),
     AlertVolume(u32),
+    BufferOnDisk(bool),
     /// Needs more than a new value: see `folder.change`.
     #[serde(skip)]
     Folder(Option<PathBuf>),
@@ -95,6 +98,7 @@ impl SettingsFile {
             sound_device: text("sound_device").map(str::to_owned),
             microphone_device: text("microphone_device").map(str::to_owned),
             alert_volume: whole("alert_volume").unwrap_or(ALERT_VOLUME).min(100),
+            buffer_on_disk: get("buffer_on_disk").and_then(Item::as_bool).unwrap_or(false),
         }
     }
 
@@ -112,6 +116,7 @@ impl SettingsFile {
             Change::SoundDevice(id) => ("sound_device", value(id.as_deref().unwrap_or_default())),
             Change::MicrophoneDevice(id) => ("microphone_device", value(id.as_deref().unwrap_or_default())),
             Change::AlertVolume(volume) => ("alert_volume", value(i64::from(*volume))),
+            Change::BufferOnDisk(on) => ("buffer_on_disk", value(*on)),
             Change::Folder(None) => ("folder", value("")),
             Change::Folder(Some(folder)) => {
                 let Some(folder) = folder.to_str() else { bail!("path that is not text: {}", folder.display()) };
@@ -160,6 +165,8 @@ mod tests {
         write(Change::MicrophoneDevice(None));
         assert_eq!(file.read().alert_volume, ALERT_VOLUME);
         write(Change::AlertVolume(0));
+        assert!(!file.read().buffer_on_disk);
+        write(Change::BufferOnDisk(true));
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# A key.\nshortcut = \"Ctrl+F9\" # mine\n\n# Long.\nclip_seconds = 60\n"), "{text}");
         let expected = Settings {
@@ -172,6 +179,7 @@ mod tests {
             sound_device: Some("{0.0.0}.{a}".into()),
             microphone_device: None,
             alert_volume: 0,
+            buffer_on_disk: true,
         };
         assert_eq!(file.read(), expected);
         // The engine records no more than its limit.

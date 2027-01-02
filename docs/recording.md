@@ -2,7 +2,7 @@
 
 How the engine films the screen, and why it does so. The code is in [`engine`](../engine/README.md), the figures in [performance.md](performance.md).
 
-It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the microphone in mono. Nothing touches the disk before that.
+It keeps the last minutes of the primary screen in memory. F8 writes them to an MP4: track 1 holds the PC sound in stereo, track 2 the microphone in mono. Nothing touches the disk before that, unless the settings put the buffer there.
 
 ## Buffer
 
@@ -10,6 +10,17 @@ It keeps the last minutes of the primary screen in memory. F8 writes them to an 
 - It goes on while a clip is written. It starts again from empty when the desktop's resolution, the length, the size or the frame rate changes.
 - Clips are hybrid MP4: written in pieces, so that a file cut halfway still plays, then turned into a regular MP4.
 - 5 GB always stay free on the disk. A clip that would go below is not written.
+
+### On the disk
+
+An advanced setting, off at first, keeps the last minutes on the disk of Windows, for clips that are longer or sharper than the memory allows.
+
+- OBS's buffer only holds memory. It keeps 4 seconds, which runs the encoders, and Rollback copies each packet to files of 256 MB in `%LOCALAPPDATA%\Rollback\buffer`. A clip is written by the same program of OBS as the others, so both kinds of buffer give the same files.
+- A thread of its own writes one second at a time: a slow disk never holds the video back. What waits for the disk stays in memory, and a clip can be saved from there.
+- It takes half of the free space at most, past the 5 GB, because a clip takes as much again when it is saved.
+- The disk is full, or more than 512 MB wait for it: the buffer starts again in memory, and the settings say so. Turning the setting off and on tries the disk again.
+- Windows deletes the files with the program that holds them, even one ended by force. What a power cut leaves goes at the next start.
+- The disk writes as long as Rollback records, about 21 GB per hour in 1080p at 60 frames per second and 140 GB in 4K at 120, by the same guess. This wears an SSD, which is why it is a choice and not the default.
 
 ## Sound
 
@@ -48,6 +59,10 @@ Clips keep a constant quality: a calm scene weighs little, a busy one more. The 
 ## HDR
 
 When Windows shows the primary screen in HDR, clips are in HDR10 (PQ, BT.2020, 10 bits), and ordinary programs keep the brightness set in Windows. This takes AV1 or HEVC: with H.264 alone, OBS converts the picture to SDR, where white stays white. Turning HDR on or off starts the buffer again.
+
+## What the settings offer
+
+A frame rate or a resolution is on offer when the screen and the encoder can do it, and when two minutes of it fit in the buffer, by the cautious guess below. With 8 GB of memory, 4K stops at 30 frames per second. With 32 GB, it goes up to 120. A resolution that only fits with fewer frames lowers the frame rate next to it. `ui/src/renderer/reach.ts` decides.
 
 ## Estimates
 
