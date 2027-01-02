@@ -178,8 +178,11 @@ fn write_groups(folder: &Path, groups: &Receiver<Weak<Body>>) -> Result<()> {
     let (mut current, mut end, mut number) = (None, 0, 0);
     for body in groups {
         let Some(body) = body.upgrade() else { continue };
-        let Place::Memory(bytes) = &*lock(&body.0) else { continue };
-        let bytes = bytes.clone();
+        // Lets go of the lock at once: a clip may be reading it, and its place changes below.
+        let bytes = match &*lock(&body.0) {
+            Place::Memory(bytes) => bytes.clone(),
+            Place::Disk { .. } => continue,
+        };
         let file = match &current {
             Some(file) if end < FILE_BYTES => Arc::clone(file),
             _ => {
