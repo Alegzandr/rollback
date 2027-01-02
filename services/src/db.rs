@@ -74,6 +74,16 @@ const MIGRATIONS: &[&str] = &[
     -- The user deleted it: hidden, until its file goes to the recycle bin.
     ALTER TABLE clips ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;
 ",
+    "
+    -- What the user did with clips that left, in case their file comes back.
+    CREATE TABLE gone (
+        name TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        favorite INTEGER NOT NULL,
+        adjusted INTEGER NOT NULL,
+        PRIMARY KEY (name, size)
+    ) STRICT;
+",
 ];
 
 pub struct Db(Connection);
@@ -237,6 +247,15 @@ impl Db {
             "INSERT INTO files (clip_id, folder, name, size) VALUES (?1, ?2, ?3, ?4)",
             params![id, folder, name, clip.size as i64],
         )?;
+        // The same file as before: its name holds the second it was taken, and its size tells a moment
+        // from the whole recording.
+        let file = params![name, clip.size as i64, id];
+        change.execute(
+            "UPDATE clips SET favorite = gone.favorite, adjusted = gone.adjusted
+             FROM gone WHERE gone.name = ?1 AND gone.size = ?2 AND clips.id = ?3",
+            file,
+        )?;
+        change.execute("DELETE FROM gone WHERE name = ?1 AND size = ?2", params![name, clip.size as i64])?;
         change.commit()?;
         Ok(id)
     }
@@ -290,8 +309,17 @@ impl Db {
         Ok(query.query_map([], read_clip)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn remove_clip(&self, id: i64) -> Result<()> {
-        self.0.execute("DELETE FROM clips WHERE id = ?1", [id])?;
+    /// Its star and its state are kept aside, for a file that the user puts back.
+    pub fn remove_clip(&mut self, id: i64) -> Result<()> {
+        let change = self.0.transaction()?;
+        change.execute(
+            "INSERT OR REPLACE INTO gone (name, size, favorite, adjusted)
+             SELECT f.name, f.size, c.favorite, c.adjusted FROM clips c JOIN files f ON f.clip_id = c.id
+             WHERE c.id = ?1 AND (c.favorite OR c.adjusted)",
+            [id],
+        )?;
+        change.execute("DELETE FROM clips WHERE id = ?1", [id])?;
+        change.commit()?;
         Ok(())
     }
 
@@ -442,6 +470,27 @@ pub mod tests {
         db.remove_clip(old).unwrap();
         assert_eq!(db.files().unwrap().len(), 1);
         assert!(!db.has_file(Path::new("/clips/a.mp4")).unwrap());
+    }
+
+    #[test]
+    fn a_file_that_comes_back_has_its_star() {
+        let mut db = memory();
+        let moment = add(&mut db, "/clips/a.mp4", 1, 10);
+        db.set_favorite(moment, true).unwrap();
+        db.set_adjusted(moment, 30.0, 2).unwrap();
+        db.remove_clip(moment).unwrap();
+        let state = |db: &Db, id| db.clip(id).unwrap().map(|clip| (clip.favorite, clip.adjusted));
+        // The recording that the moment came from is another file.
+        let recording = add(&mut db, "/clips/a.mp4", 1, 10);
+        assert_eq!(state(&db, recording), Some((false, false)));
+        db.remove_clip(recording).unwrap();
+        let back = add(&mut db, "/other/a.mp4", 1, 2);
+        assert_eq!(state(&db, back), Some((true, true)));
+        // Only what it was when it last left.
+        db.set_favorite(back, false).unwrap();
+        db.remove_clip(back).unwrap();
+        let again = add(&mut db, "/clips/a.mp4", 1, 2);
+        assert_eq!(state(&db, again), Some((false, true)));
     }
 
     #[test]

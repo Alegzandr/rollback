@@ -92,7 +92,7 @@ No italics. No uppercase.
 - Banner: one line above the gallery, `--warning-soft`, with the action that fixes it.
 - Order, the same in every row and every menu: what the screen is for first, then export and edit elsewhere, favorite, open folder, and delete last, set apart where there is room. What changes the view comes before what leaves the app. In a dialog, cancel on the left and the answer on the right. The Tab key follows the screen.
 - Actions of a clip: adjust, favorite, delete, the same on every clip. A clip too narrow for them opens under the mouse. Under small pictures, they only show under the mouse.
-- Selection: a box in the corner of the picture, under the mouse. Once a clip is picked, a click picks too, and the bar above the gallery becomes the one of the selection. Ctrl, Shift, Ctrl + A and Escape work as in Windows.
+- Selection: a box in the corner of the picture, under the mouse. Once a clip is picked, a click picks too, and the bar above the gallery becomes the one of the selection. Ctrl, Shift, Ctrl + A and Escape work as in Windows. Shift takes what the screen shows between the two clips.
 - Right click: a short menu on a clip, on the selection or on the video, only with what the app does elsewhere. It follows the arrows.
 - Notice: a narrow card at the bottom right, 232px wide: icon and title, one line of help, then its buttons, one under the other. One at a time. What scrolls can always end above it. On the re-cut screen, it stays above the timeline.
 - Popover, menu, dialog: surface, `--radius-lg`, `--shadow-pop`, border.
@@ -104,7 +104,7 @@ Every screen handles all four:
 - Empty: one sentence on what to do + primary action.
 - Error: plain language, no technical code, retry button.
 - Success: what shows by itself is not said. The notice is for the rest: what can be undone and is easy to regret, what went on out of sight, what failed.
-- Undone: the same card offers to redo, from the same place. Ctrl + Z and Ctrl + Y do it too, also for what was not said, such as a star. A star taken off in Favorites is said: its clip leaves the screen.
+- Undone: the same card offers to redo, from the same place. Ctrl + Z and Ctrl + Y do it too, also for what was not said, such as a star. In the re-cut screen, they leave the other clips alone. A star taken off in Favorites is said: its clip leaves the screen.
 - A notice carries what comes next when there is something: undo, open the folder, export, try again. One button, two at most, and never one that the screen already shows.
 - A notice leaves after 10 seconds, never under the mouse. A failure stays until it is closed.
 - Confirm: only what would be lost for good or was protected, such as a favorite, or an export that quitting would stop. The button says what it does, and Escape cancels. Everything else is undone, not asked.

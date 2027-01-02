@@ -12,7 +12,7 @@ import { closed, leaveClip, openingOf, SUGGESTED_SECONDS } from '../open.ts';
 import { Picture, preload } from '../Picture.tsx';
 import { askToDelete } from '../remove.ts';
 import { call, getState, go, on, Refused, setState, useStore } from '../store.ts';
-import { appName, t } from '../text.ts';
+import { appName, shortcutName, t } from '../text.ts';
 import { Moment } from '../Thumbnail.tsx';
 import { dayOf } from '../days.ts';
 import { dayLine } from '../Timeline.tsx';
@@ -325,6 +325,18 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
     onLeave();
   };
 
+  /** A start after the end, or the other way round, takes the whole selection along. */
+  const mark = (edge: 'start' | 'end') => {
+    const { start, end, position } = selection.current;
+    if (edge === 'start' && position > end - SHORTEST) {
+      selection.current.end = Math.min(length, position + end - start);
+    } else if (edge === 'end' && position < start + SHORTEST) {
+      selection.current.start = cutNear(details.keyFrames, Math.max(0, position - (end - start)), position);
+    }
+    moveEdge(edge, position);
+    settle();
+  };
+
   const pick = (seconds: number) => {
     const start = lastOf(details.keyFrames, length, seconds);
     selection.current = { start, end: length, position: start };
@@ -337,8 +349,8 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
     toggle,
     back: (step = STEP) => (seek(selection.current.position - step), settle()),
     forward: (step = STEP) => (seek(selection.current.position + step), settle()),
-    start: () => (moveEdge('start', selection.current.position), settle()),
-    end: () => (moveEdge('end', selection.current.position), settle()),
+    start: () => mark('start'),
+    end: () => mark('end'),
     favorite: () => toggleFavorite(clip),
     remove: () => askToDelete([clip]),
     run,
@@ -467,7 +479,7 @@ function Editor({ clip, details, browsed, onLeave }: EditorProps) {
           {stripWidth > 0 &&
             ticksFor(length, curve, TICK_GAP / stripWidth).map((tick) => (
               <span key={tick.before} style={tick.before === 0 ? undefined : { left: `${tick.position * 100}%` }}>
-                {tick.before === 0 ? (clip.adjusted ? t.end : shortcut) : duration(tick.before)}
+                {tick.before === 0 ? (clip.adjusted ? t.end : shortcutName(shortcut)) : duration(tick.before)}
               </span>
             ))}
         </div>

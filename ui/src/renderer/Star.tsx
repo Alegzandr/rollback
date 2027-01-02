@@ -16,6 +16,7 @@ export function toggleFavorite(...clips: Clip[]): void {
     undone: favorite ? { ...removed, title: t.favoriteUndone } : { ...added, title: t.unfavoriteUndone },
     undo: async () => setFavorite(ids, !favorite),
     redo: async () => setFavorite(ids, favorite),
+    clips: ids,
   };
   act.redo();
   // The star of a single clip says it all, unless it leaves the favorites on the screen.

@@ -105,7 +105,8 @@ export const en = {
   diskLow: (free: number) => `Only ${gigabytes(free)} left on this disk.`,
   diskLowHelp: 'Empty the recycle bin before saving stops.',
   overLimit: (count: number) => `${clips(count)} over the limit.`,
-  overLimitHelp: 'They leave little by little, each time you save.',
+  overLimitHelp: (count: number): string =>
+    count === 1 ? 'It leaves the next time you save.' : 'They leave little by little, each time you save.',
   cleanNow: 'Clean now',
   cleanTitle: (count: number) => `Send ${clips(count)} to the recycle bin?`,
   cleanText: (bytes: number) => `This removes ${size(bytes)}. Clips without a kept moment go first, never your favorites.`,
@@ -180,6 +181,10 @@ export const en = {
   deviceAuto: (name: string | undefined) => (name ? `Default (${name})` : 'Default'),
   shortcut: 'Shortcut',
   pressKey: 'Press a key',
+  shortcutTyping: 'It could no longer be used to type or to play. Add Ctrl or Alt, or pick another key.',
+  shortcutWindows: 'Windows keeps this key for itself. Pick another one.',
+  /** Written on the keyboard, when it is not the name in the settings file. */
+  keyNames: { PrintScreen: 'Print Screen', PageUp: 'Page Up', PageDown: 'Page Down', ScrollLock: 'Scroll Lock' } as Record<string, string>,
   shortcutRefused: 'This key cannot be used. Pick another one.',
   folderNotWritable: 'Rollback cannot write in this folder. The previous one is kept.',
   change: 'Change',

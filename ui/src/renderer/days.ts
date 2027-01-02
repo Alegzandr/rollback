@@ -72,7 +72,7 @@ export function positionOf(scale: Scale, hour: number): number {
 export function ticksOf(scale: Scale, width: number): number[] {
   let last = -Infinity;
   return scale.edges.flatMap((edge, index) => {
-    if (edge * width - last < 64) return [];
+    if (edge * width - last < 44) return [];
     last = edge * width;
     return [scale.start + index];
   });

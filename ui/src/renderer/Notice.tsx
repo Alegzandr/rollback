@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Export, ExportProgress } from './Export.tsx';
-import { redo, settle, undo } from './history.ts';
+import { byKey, redo, settle, undo } from './history.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { Selfcut } from './Selfcut.tsx';
 import { type State, setState, useStore } from './store.ts';
@@ -52,7 +52,7 @@ export function Notices() {
       const key = event.key.toLowerCase();
       if (key !== 'z' && key !== 'y') return;
       event.preventDefault();
-      void (key === 'y' || event.shiftKey ? redo() : undo());
+      byKey(key === 'y' || event.shiftKey);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

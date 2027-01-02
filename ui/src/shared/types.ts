@@ -165,6 +165,8 @@ export interface Memory {
   scroll: number;
   /** The clip open in the re-cut screen. */
   open: { id: number; start: number; end: number; position: number } | null;
+  /** When the most recent clip that the window has shown was taken. */
+  latest: number | null;
   /** Sizes of clips, such as "1920x1200", that the user does not want stretched. */
   unstretched: string[];
 }

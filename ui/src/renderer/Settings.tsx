@@ -3,14 +3,14 @@ import type { Calls, FolderQuestion, SettingChange, Snapshot, SoundDevice } from
 import { Dialog } from './Dialog.tsx';
 import { duration, gigabytes, percent, rate } from './format.ts';
 import { Icon } from './Icon.tsx';
-import { shortcutOf } from './keys.ts';
+import { problemOf, shortcutOf } from './keys.ts';
 import { lengthsFor, weight } from './lengths.ts';
 import { call, Refused, setSetting, useStore } from './store.ts';
 import { Slider } from './Slider.tsx';
-import { t } from './text.ts';
+import { shortcutName, t } from './text.ts';
 
 const GB = 1024 ** 3;
-const SPACES = [10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000];
+const SPACES = [10, 25, 50, 100, 150, 200, 300, 500, 750, 1024, 1536, 2048, 3072, 4096, 6144, 8192];
 const HEIGHTS = [2160, 1440, 1080, 720];
 const VOLUMES = Array.from({ length: 21 }, (_, step) => step * 5);
 /** What every site and player takes, up to the limit of the engine. */
@@ -140,7 +140,7 @@ function Row({ id, name, help, failed, children }: RowProps) {
 function ShortcutRow({ current }: { current: string }) {
   const id = useId();
   const [listening, setListening] = useState(false);
-  const [refused, setRefused] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
     if (!listening) return;
     const onKey = (event: KeyboardEvent) => {
@@ -152,7 +152,9 @@ function ShortcutRow({ current }: { current: string }) {
       if (shortcut === null) return;
       setListening(false);
       if (shortcut === current) return;
-      setSetting({ key: 'shortcut', value: shortcut }).catch(() => setRefused(true));
+      const problem = problemOf(shortcut);
+      if (problem) return setRefused(problem === 'typing' ? t.shortcutTyping : t.shortcutWindows);
+      setSetting({ key: 'shortcut', value: shortcut }).catch(() => setRefused(t.shortcutRefused));
     };
     const stop = () => setListening(false);
     window.addEventListener('keydown', onKey, true);
@@ -163,18 +165,19 @@ function ShortcutRow({ current }: { current: string }) {
     };
   }, [listening, current]);
   return (
-    <Row id={id} name={t.shortcut} failed={refused && t.shortcutRefused}>
+    <Row id={id} name={t.shortcut} failed={refused}>
       <button
         id={id}
         type="button"
         className="button secondary"
         aria-pressed={listening}
         onClick={() => {
-          setRefused(false);
+          setRefused(null);
           setListening(true);
         }}
+        onBlur={() => setListening(false)}
       >
-        {listening ? t.pressKey : current.replaceAll('+', ' + ')}
+        {listening ? t.pressKey : shortcutName(current)}
       </button>
     </Row>
   );

@@ -13,7 +13,7 @@ The engine never depends on the interface. The pipe and its messages are describ
 - **Good defaults before settings.** Rollback picks what suits the PC and says why. Nothing is asked at first launch. Only choices that are useful to a player are offered: the codec and HDR are not.
 - **Nothing over a game.** No overlay, no popup, no notification: a sound says that the clip is saved, another one that it is not.
 - **Nothing in a game**, except OBS's own signed capture, in exclusive fullscreen and outside the list of excluded games. The memory of a game is never read.
-- **Window closed: no Electron process.** Closing or minimizing ends it all. The engine keeps the state of the screen, so the next launch opens where the last one stopped.
+- **Window closed: no Electron process.** Closing or minimizing ends it all. The engine keeps the state of the screen, so the next launch opens where the last one stopped. A clip saved in the meantime comes first: the gallery opens on it.
 - **Quitting ends everything.** The menu of the icon, the end of the session, an update, the uninstallation or the task manager: the window goes with the engine, and FFmpeg too. An export is cancelled without leaving a file, a move goes on at the next start. Only a crash leaves the window open, to offer a new start.
 - **A game that comes to the front closes the window too**, to get its memory. It comes back once the game has ended only if the user was adjusting a clip, or waiting for an export or a move.
 - **Never lose a clip.** If the chosen folder cannot be reached, the clip goes to the default one. Files that Rollback did not create are never touched.
@@ -63,7 +63,7 @@ An export that was already made is given again at once, if the clip, the site an
 
 ## Clips deleted from Windows
 
-- What is deleted or renamed in the Explorer leaves the gallery: when the window comes to the front, and every 10 seconds while it stays open outside a game. A whole folder counts too. A file put back in the folder of the clips comes back, without its star.
+- What is deleted or renamed in the Explorer leaves the gallery: when the window comes to the front, and every 10 seconds while it stays open outside a game. A whole folder counts too. A file put back in the folder of the clips comes back with its star, and its state if it holds a kept moment.
 - A disk that is unplugged, or another one that took its letter, proves nothing: its clips stay, marked as missing, with their stars. The library remembers the serial number of the disk of each folder to tell.
 - A missing clip can still be deleted by hand. Its file goes to the recycle bin once its disk is back.
 
