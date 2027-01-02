@@ -162,17 +162,18 @@ export default {
 </ul>
 <h3 id="delete">Delete and select</h3>
 <p>The bin under a clip or the <kbd>Del</kbd> key deletes it at once. You have about ten seconds to change your mind, with “Undo” or <kbd>Ctrl</kbd> <kbd>Z</kbd>, then it goes to the Windows recycle bin. Only favorites ask you first.</p>
+<p>A clip deleted from the File Explorer leaves the gallery too.</p>
 <p>To take care of several clips together, tick the box in the corner of each picture, or use <kbd>Ctrl</kbd> and <kbd>Shift</kbd> as in Windows. <kbd>Ctrl</kbd> <kbd>A</kbd> selects everything, <kbd>Esc</kbd> clears the selection.</p>`],
       ['settings', 'Change a setting', `
 <table class="stack">
 <thead><tr><th>Setting</th><th>At first</th><th>Good to know</th></tr></thead>
 <tbody>
 <tr><td>Shortcut</td><td>F8</td><td>A key or a combination. Windows keeps F12 for itself.</td></tr>
-<tr><td>Clip length</td><td>5 minutes</td><td>From 15 seconds. The longer it is, the more memory it takes, up to a quarter of the PC’s.</td></tr>
+<tr><td>Clip length</td><td>5 minutes</td><td>From 2 to 20 minutes. The longer it is, the more memory it takes, up to a quarter of the PC’s.</td></tr>
 <tr><td>Resolution</td><td>1080p</td><td>Up to that of your screen, never enlarged. An ultrawide screen keeps its shape.</td></tr>
-<tr><td>Frame rate</td><td>60</td><td>Up to 120, or the refresh rate of your screen if it is lower.</td></tr>
-<tr><td>Sound and microphone</td><td>Same as Windows</td><td>If the device you chose is unplugged, the one of Windows takes over.</td></tr>
-<tr><td>Sound on save</td><td>50%</td><td>You hear it while you set it. At 0%, Rollback stays silent, even when a clip could not be saved.</td></tr>
+<tr><td>Frame rate</td><td>60</td><td>30, 60 or 120, never above the refresh rate of your screen.</td></tr>
+<tr><td>Sound and microphone</td><td>Default</td><td>The ones that Windows uses. If the device you chose is unplugged, the one of Windows takes over.</td></tr>
+<tr><td>Sound on save</td><td>25%</td><td>You hear it while you set it. At 0%, Rollback stays silent, even when a clip could not be saved.</td></tr>
 <tr><td>Clips folder</td><td>Videos\\Rollback</td><td>If you change it, Rollback offers to move your clips.</td></tr>
 <tr><td>Maximum space</td><td>10% of the disk</td><td>Between 25 and 200 GB at first.</td></tr>
 <tr><td>Start with Windows</td><td>On</td><td>No window, just the icon.</td></tr>

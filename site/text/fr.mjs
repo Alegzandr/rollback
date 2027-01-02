@@ -162,17 +162,18 @@ export default {
 </ul>
 <h3 id="delete">Supprimer et sélectionner</h3>
 <p>La poubelle sous un clip ou la touche <kbd>Suppr</kbd> le supprime aussitôt. Tu as une dizaine de secondes pour changer d’avis, avec « Annuler » ou <kbd>Ctrl</kbd> <kbd>Z</kbd>, puis il part à la corbeille de Windows. Seuls les favoris demandent une confirmation.</p>
+<p>Un clip supprimé depuis l’Explorateur quitte aussi la galerie.</p>
 <p>Pour t’occuper de plusieurs clips à la fois, coche la case dans le coin de leur image, ou sers-toi de <kbd>Ctrl</kbd> et <kbd>Maj</kbd> comme dans Windows. <kbd>Ctrl</kbd> <kbd>A</kbd> sélectionne tout, <kbd>Échap</kbd> désélectionne.</p>`],
       ['settings', 'Changer un réglage', `
 <table class="stack">
 <thead><tr><th>Réglage</th><th>Par défaut</th><th>Bon à savoir</th></tr></thead>
 <tbody>
 <tr><td>Raccourci</td><td>F8</td><td>Une touche ou une combinaison. Windows se réserve F12.</td></tr>
-<tr><td>Durée des clips</td><td>5 minutes</td><td>À partir de 15 secondes. Plus c’est long, plus il faut de mémoire vive, avec un maximum d’un quart de celle du PC.</td></tr>
+<tr><td>Durée des clips</td><td>5 minutes</td><td>De 2 à 20 minutes. Plus c’est long, plus il faut de mémoire vive, avec un maximum d’un quart de celle du PC.</td></tr>
 <tr><td>Résolution</td><td>1080p</td><td>Jusqu’à celle de ton écran, jamais agrandie. Un écran ultra-large garde sa forme.</td></tr>
-<tr><td>Images par seconde</td><td>60</td><td>Jusqu’à 120, ou la fréquence de ton écran si elle est plus basse.</td></tr>
-<tr><td>Son et micro</td><td>Comme Windows</td><td>Si l’appareil choisi est débranché, celui de Windows prend le relais.</td></tr>
-<tr><td>Son de sauvegarde</td><td>50 %</td><td>Tu l’entends pendant que tu le règles. À 0 %, Rollback reste muet, même quand un clip n’a pas pu être sauvegardé.</td></tr>
+<tr><td>Images par seconde</td><td>60</td><td>30, 60 ou 120, sans dépasser la fréquence de ton écran.</td></tr>
+<tr><td>Son et micro</td><td>Par défaut</td><td>Ceux que Windows utilise. Si l’appareil choisi est débranché, celui de Windows prend le relais.</td></tr>
+<tr><td>Son de sauvegarde</td><td>25 %</td><td>Tu l’entends pendant que tu le règles. À 0 %, Rollback reste muet, même quand un clip n’a pas pu être sauvegardé.</td></tr>
 <tr><td>Dossier des clips</td><td>Vidéos\\Rollback</td><td>Si tu en changes, Rollback te propose de déplacer tes clips.</td></tr>
 <tr><td>Espace maximum</td><td>10 % du disque</td><td>Entre 25 et 200 Go selon ton disque.</td></tr>
 <tr><td>Lancer avec Windows</td><td>Activé</td><td>Sans fenêtre, juste l’icône.</td></tr>
