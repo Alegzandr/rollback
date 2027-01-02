@@ -24,9 +24,8 @@ use windows::{
 
 use crate::{
     audio::{self, Kind},
-    capture::buffered,
+    capture::buffered_in_memory,
     config::Config,
-    rate::nominal,
     sound,
     status::Status,
     system,
@@ -55,11 +54,14 @@ pub fn status_for_interface(status: &Status) -> rollback_services::Status {
         buffer_seconds: status.buffered.as_secs_f64(),
         buffer_bytes: status.buffered_bytes,
         max_bytes: status.limits.bytes,
+        memory_bytes: status.memory_room,
+        disk_bytes: status.disk_room,
+        disk_refused: status.disk_refused,
         clip_rate: estimates.clip_rate,
         busy_rate: estimates.busy_rate,
         screen_width: screen.width,
         screen_height: screen.height,
-        screen_hz: nominal(screen.refresh_hz).into(),
+        max_fps: status.max_rate,
         width: format.width,
         height: format.height,
         fps: format.rate.per_second(),
@@ -109,7 +111,7 @@ impl Host for Windows {
         if read.is_err() {
             return 0;
         }
-        (counters.PrivateUsage as u64).saturating_sub(buffered().1)
+        (counters.PrivateUsage as u64).saturating_sub(buffered_in_memory())
     }
 
     fn sound_devices(&self) -> Result<SoundDevices> {
@@ -264,7 +266,7 @@ mod tests {
 
     #[test]
     fn the_engine_reads_what_the_interface_writes() {
-        assert!(Windows.check_settings("max_space = 100\nfps = 60").is_ok());
+        assert!(Windows.check_settings("max_space = 100\nfps = 60\nbuffer_on_disk = true").is_ok());
         assert!(Windows.check_settings("max_space = \"auto\"").is_ok());
         assert!(Windows.check_settings("max_space = 0").is_err());
         assert!(Windows.check_settings("shortcut = \"F99\"").is_err());

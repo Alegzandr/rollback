@@ -15,7 +15,7 @@ irm https://github.com/Alegzandr/rollback/releases/latest/download/install.ps1 |
 
 ## What it does
 
-- Records the screen all the time with OBS's library, in memory only, and writes a clip when you press the key.
+- Records the screen all the time with OBS's library, in memory unless you choose the disk, and writes a clip when you press the key.
 - Picks the best encoder of your graphics card: AV1, then HEVC, then H.264.
 - Cuts a clip down to the right moment without encoding it again.
 - Exports a file ready for Discord, YouTube, TikTok or X, with your voice in it.

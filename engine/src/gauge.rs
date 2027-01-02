@@ -88,6 +88,10 @@ impl Gauge {
         Duration::from_micros((self.last_us - since).max(0) as u64)
     }
 
+    pub fn groups(&self) -> usize {
+        self.groups.len()
+    }
+
     pub fn bytes(&self) -> u64 {
         self.bytes
     }

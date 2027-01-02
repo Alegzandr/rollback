@@ -54,13 +54,19 @@ export interface Export {
 
 export interface Status {
   measured: boolean;
+  /** The most that the buffer may take with the current settings, then in memory and on the disk. */
   maxBytes: number;
+  memoryBytes: number;
+  diskBytes: number;
+  /** The settings ask for the disk, which is too full or too slow. */
+  diskRefused: boolean;
   /** Bytes per second with the current settings, on average and in busy scenes. */
   clipRate: number;
   busyRate: number;
   screenWidth: number;
   screenHeight: number;
-  screenHz: number;
+  /** Frames per second that the screen and the encoder allow. */
+  maxFps: number;
   fps: number;
   codec: string;
   shortcut: boolean;
@@ -79,6 +85,8 @@ export interface Settings {
   microphoneDevice: string | null;
   /** Of Rollback's own sounds, from 0 to 100. */
   alertVolume: number;
+  /** The last minutes wait on the disk instead of in memory. */
+  bufferOnDisk: boolean;
 }
 
 export type SettingChange = { [K in Exclude<keyof Settings, 'folder'>]: { key: K; value: Settings[K] } }[Exclude<

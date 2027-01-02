@@ -6,7 +6,7 @@ use std::{
     ptr, slice,
     sync::{
         Mutex, PoisonError,
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -48,9 +48,10 @@ use crate::{
     exclusive::Detector,
     frozen::{Doubt, Step},
     gauge::{Gauge, Packet},
-    mp4,
+    mp4, muxer,
     picture::{Picture, Watcher},
     rate::Rate,
+    spool::{self, Spool},
     system::{self, App, Screen},
 };
 
@@ -79,6 +80,10 @@ const SAVE_POLL: Duration = Duration::from_millis(50);
 /// All are fed by OBS. It only runs once per process, so one of each is enough.
 static WATCHER: Mutex<Watcher> = Mutex::new(Watcher::new());
 static GAUGE: Mutex<Gauge> = Mutex::new(Gauge::new());
+/// Instead of OBS's buffer, when the settings want it on the disk. Locked after the gauge.
+static SPOOL: Mutex<Option<Spool>> = Mutex::new(None);
+/// When OBS last gave a packet, in microseconds of its clock.
+static LAST_PACKET: AtomicI64 = AtomicI64::new(0);
 /// For a few seconds, when the screen capture may be dead.
 static SCOUT: Mutex<Watcher> = Mutex::new(Watcher::new());
 /// The loudest sample of each track since the last report, between 0 and 1. These bits sort like the
@@ -102,11 +107,12 @@ pub struct Format {
     pub rate: Rate,
 }
 
-/// How long the buffer is, and the memory it may use.
+/// How long the buffer is, and the memory it may use, or the room on the disk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub length: Duration,
     pub bytes: u64,
+    pub on_disk: bool,
 }
 
 /// Since the buffer started.
@@ -147,6 +153,13 @@ const TRACKS: [TrackInfo; 2] = [
 ];
 
 const AUDIO_KBPS: i64 = 192;
+
+/// What OBS keeps when the buffer is on the disk. Well over the second between two key frames: OBS loops
+/// forever once its limit leaves it none.
+const OWN_BUFFER_SECONDS: u64 = 4;
+
+/// Writes the MP4 in pieces, so that a cut leaves a readable file, then turns it into a regular one.
+const MUXER_SETTINGS: &str = "movflags=hybrid_fragmented";
 
 /// For OBS, whatever Windows uses at the time.
 const DEFAULT_DEVICE: &str = "default";
@@ -390,6 +403,8 @@ pub struct Recorder {
     monitor: ObsSceneItemRef<<MonitorCaptureSourceBuilder as ObsSourceBuilder>::T>,
     scene: ObsSceneRef,
     output: ObsOutputRef,
+    /// Where the buffer goes when it is on the disk.
+    spool_dir: PathBuf,
     encoder: Option<&'static Encoder>,
     forced_codec: Option<Codec>,
     /// Frame counters of OBS when the buffer started.
@@ -416,7 +431,14 @@ pub struct Recorder {
 
 impl Recorder {
     /// Starts OBS and the capture. The buffer is empty until `start_buffer`.
-    pub fn new(screen: Screen, format: Format, options: Options, log_dir: &Path, config_dir: &Path) -> Result<Self> {
+    pub fn new(
+        screen: Screen,
+        format: Format,
+        options: Options,
+        log_dir: &Path,
+        config_dir: &Path,
+        spool_dir: &Path,
+    ) -> Result<Self> {
         std::fs::create_dir_all(config_dir).with_context(|| format!("creating {}", config_dir.display()))?;
 
         let audio = ObsAudioInfo::new(ObsSamplesPerSecond::F48000, ObsSpeakerLayout::Stereo, 960, false);
@@ -463,6 +485,7 @@ impl Recorder {
             monitor,
             scene,
             output,
+            spool_dir: spool_dir.to_owned(),
             encoder: None,
             forced_codec: options.codec,
             counted: (0, 0, 0),
@@ -727,6 +750,7 @@ impl Recorder {
         self.stop_output().context("stopping the buffer")?;
         // A clip asked for from now on has nothing to hold.
         lock(&GAUGE).reset(Duration::ZERO, 0);
+        *lock(&SPOOL) = None;
         // Lets go of the encoders, which belong to the current video format.
         self.output.apply_composition(ObsOutputComposition::new())?;
         Ok(picture)
@@ -815,6 +839,9 @@ impl Recorder {
             settings.set_int(key, max_kbps(format.width, format.height, format.rate.per_second()))?;
         }
         settings.set_int("keyint_sec", 1)?;
+        // OBS reads it there to write the clip, and wants the first letter in the highest byte. Zero leaves
+        // the choice to FFmpeg.
+        settings.set_int("codec_type", encoder.codec.mp4_tag().map_or(0, u32::from_be_bytes).into())?;
         if let Some(preset) = encoder.preset {
             settings.set_string("preset", preset)?;
         }
@@ -832,17 +859,19 @@ impl Recorder {
         }
 
         let mut settings = self.context.data()?;
-        settings.set_int("max_time_sec", limits.length.as_secs() as i64)?;
-        settings.set_int("max_size_mb", (limits.bytes / (1024 * 1024)) as i64)?;
-        // Writes the MP4 in pieces, so that a cut leaves a readable file, then turns it into a
-        // regular one.
-        settings.set_string("muxer_settings", "movflags=hybrid_fragmented")?;
-        // OBS wants the first letter in the highest byte. Zero leaves the choice to FFmpeg.
-        settings.set_int("codec_type", encoder.codec.mp4_tag().map_or(0, u32::from_be_bytes).into())?;
+        // With the buffer on the disk, OBS still keeps a short one, which runs the encoders. Zero: no limit.
+        let (seconds, megabytes) = match limits.on_disk {
+            true => (OWN_BUFFER_SECONDS, 0),
+            false => (limits.length.as_secs(), limits.bytes / (1024 * 1024)),
+        };
+        settings.set_int("max_time_sec", seconds as i64)?;
+        settings.set_int("max_size_mb", megabytes as i64)?;
+        settings.set_string("muxer_settings", MUXER_SETTINGS)?;
         self.output.update_settings(settings)?;
         self.output.apply_composition(composition)?;
 
         lock(&GAUGE).reset(limits.length, limits.bytes);
+        *lock(&SPOOL) = limits.on_disk.then(|| Spool::start(self.spool_dir.clone()));
         self.output.start()?;
         // Some drivers only fail on the first picture.
         let start = Instant::now();
@@ -918,6 +947,17 @@ pub fn buffered() -> (Duration, u64) {
     (gauge.length(), gauge.bytes())
 }
 
+/// The part of it that is in memory.
+pub fn buffered_in_memory() -> u64 {
+    let on_disk = lock(&SPOOL).as_ref().map(Spool::memory);
+    on_disk.unwrap_or_else(|| lock(&GAUGE).bytes())
+}
+
+/// The disk is full, too slow or gone: the buffer has to start again in memory.
+pub fn has_disk_failed() -> bool {
+    lock(&SPOOL).as_ref().is_some_and(Spool::has_failed)
+}
+
 pub struct Saver {
     output: ObsOutputRef,
 }
@@ -933,13 +973,107 @@ impl Saver {
     /// Writes the content of the buffer to `folder/name.mp4`, and returns once the file is
     /// complete. The buffer goes on meanwhile. One call at a time.
     pub fn save(&self, folder: &Path, name: &str) -> Result<PathBuf> {
+        let path = folder.join(format!("{name}.mp4"));
+        if lock(&SPOOL).is_some() {
+            self.save_from_disk(&path)?;
+        } else {
+            self.save_from_memory(folder, name, &path)?;
+        }
+        let mut file = std::fs::File::open(&path).with_context(|| format!("{} was not written", path.display()))?;
+        let size = file.metadata()?.len();
+        mp4::check_finished(&mut file, size).with_context(|| format!("writing {}", path.display()))?;
+        Ok(path)
+    }
+
+    fn save_from_disk(&self, path: &Path) -> Result<()> {
+        let pressed_ns = run_with_obs!(self.output.runtime(), (), move || {
+            // SAFETY: called on the OBS thread, while the context is alive. The time of the last picture.
+            unsafe { sys::obs_get_video_frame_time() }
+        })?;
+        let start = Instant::now();
+        // The encoder is a little behind the screen, and the clip must reach the press.
+        while LAST_PACKET.load(Ordering::Relaxed) < (pressed_ns / 1000) as i64 && !has_disk_failed() {
+            ensure!(start.elapsed() < SAVE_START_TIMEOUT, "the encoder gives nothing");
+            thread::sleep(SAVE_POLL);
+        }
+        let groups = lock(&SPOOL).as_ref().context("the buffer stopped")?.groups();
+        muxer::write(path, &self.describe()?, &groups)
+    }
+
+    /// What OBS tells its own program, in `build_command_line` of `obs-ffmpeg-mux.c`.
+    fn describe(&self) -> Result<muxer::Description> {
+        let pointer = self.output.__native_handle();
+        run_with_obs!(self.output.runtime(), (pointer), move || {
+            // SAFETY: called on the OBS thread, with an output kept alive by its handle, which keeps its
+            // encoders too. Texts and headers are copied, and the settings released once.
+            unsafe {
+                let text = |text: *const c_char| CStr::from_ptr(text).to_string_lossy().into_owned();
+                let setting = |encoder, key: &CStr| {
+                    let settings = sys::obs_encoder_get_settings(encoder);
+                    let value = sys::obs_data_get_int(settings, key.as_ptr());
+                    sys::obs_data_release(settings);
+                    value
+                };
+                let header = |encoder: *mut sys::obs_encoder_t| {
+                    let (mut data, mut size) = (ptr::null_mut(), 0);
+                    let found = sys::obs_encoder_get_extra_data(encoder, &mut data, &mut size);
+                    (found && !data.is_null()).then(|| slice::from_raw_parts(data, size).to_vec())
+                };
+                let output = pointer.raw_ptr_unchecked();
+                let video = sys::obs_output_get_video_encoder(output);
+                let sounds: Vec<_> =
+                    (0..TRACKS.len()).map(|track| sys::obs_output_get_audio_encoder(output, track)).collect();
+                let mut screen: sys::obs_video_info = std::mem::zeroed();
+                ensure!(
+                    !video.is_null()
+                        && sounds.iter().all(|sound| !sound.is_null())
+                        && sys::obs_get_video_info(&mut screen),
+                    "the buffer stopped"
+                );
+                // The names of FFmpeg: BT.2020, PQ and its matrix, or BT.709, then the limited range, and where
+                // the colors stand between the points.
+                let hdr = screen.colorspace == sys::video_colorspace_VIDEO_CS_2100_PQ;
+                let colors = if hdr { [9, 16, 9, 1, 3] } else { [1, 1, 1, 1, 1] };
+                let peak = if hdr { sys::obs_get_video_hdr_nominal_peak_level() as i64 } else { 0 };
+                let tag = (setting(video, c"codec_type") as u32).swap_bytes();
+
+                let mut arguments = vec!["1".into(), sounds.len().to_string(), text(sys::obs_encoder_get_codec(video))];
+                let numbers = [
+                    setting(video, c"bitrate"),
+                    sys::obs_output_get_width(output).into(),
+                    sys::obs_output_get_height(output).into(),
+                ];
+                arguments.extend(numbers.into_iter().chain(colors).map(|number: i64| number.to_string()));
+                let numbers = [peak, screen.fps_num.into(), screen.fps_den.into(), tag.into()];
+                arguments.extend(numbers.map(|number: i64| number.to_string()));
+                arguments.push(text(sys::obs_encoder_get_codec(sounds[0])));
+                for &sound in &sounds {
+                    arguments.push(text(sys::obs_encoder_get_name(sound)));
+                    let numbers = [
+                        setting(sound, c"bitrate"),
+                        sys::obs_encoder_get_sample_rate(sound).into(),
+                        sys::obs_encoder_get_frame_size(sound) as i64,
+                        sys::obs_encoder_get_priming_samples(sound).into(),
+                        sys::audio_output_get_channels(sys::obs_get_audio()) as i64,
+                    ];
+                    arguments.extend(numbers.map(|number| number.to_string()));
+                }
+                // No key, as nothing is streamed.
+                arguments.extend([String::new(), MUXER_SETTINGS.into()]);
+
+                let headers = [video].into_iter().chain(sounds).map(header).collect::<Option<_>>();
+                Ok(muxer::Description { arguments, headers: headers.context("an encoder has no header")? })
+            }
+        })?
+    }
+
+    fn save_from_memory(&self, folder: &Path, name: &str, path: &Path) -> Result<()> {
         let folder_text = folder.to_str().with_context(|| format!("path OBS cannot read: {}", folder.display()))?;
         let settings = [(c"directory", folder_text), (c"format", name), (c"extension", "mp4")];
         self.request(settings.map(|(key, value)| CString::new(value).map(|value| (key, value))))?;
 
         // OBS writes the path this way.
         let expected = format!("{}/{name}.mp4", folder_text.replace('\\', "/"));
-        let path = folder.join(format!("{name}.mp4"));
         let start = Instant::now();
         let mut ended = false;
         loop {
@@ -955,10 +1089,8 @@ impl Saver {
                 Writing::Ended => ended = true,
             }
         }
-        let mut file = std::fs::File::open(&path).with_context(|| format!("{} was not written", path.display()))?;
-        let size = file.metadata()?.len();
-        mp4::check_finished(&mut file, size).with_context(|| format!("writing {}", path.display()))?;
-        Ok(path)
+        ensure!(path.exists(), "{} was not written", path.display());
+        Ok(())
     }
 
     fn request(&self, settings: [Result<(&'static CStr, CString), std::ffi::NulError>; 3]) -> Result<()> {
@@ -1064,7 +1196,23 @@ unsafe extern "C" fn see_packet(
         true if packet.keyframe => Packet::KeyFrame,
         true => Packet::Change,
     };
-    lock(&GAUGE).add(packet.dts_usec, packet.size as u64, kind);
+    let mut gauge = lock(&GAUGE);
+    gauge.add(packet.dts_usec, packet.size as u64, kind);
+    if let Some(spool) = &mut *lock(&SPOOL) {
+        let info = spool::Packet {
+            track: (kind == Packet::Sound).then_some(packet.track_idx as u32),
+            pts: packet.pts,
+            dts: packet.dts,
+            dts_us: packet.dts_usec,
+            timebase: packet.timebase_den.into(),
+            size: packet.size,
+            key_frame: kind == Packet::KeyFrame,
+        };
+        // SAFETY: OBS lends as many bytes as it says.
+        let bytes = unsafe { slice::from_raw_parts(packet.data, packet.size) };
+        spool.add(info, bytes, gauge.groups());
+    }
+    LAST_PACKET.store(packet.sys_dts_usec, Ordering::Relaxed);
 }
 
 /// Called by OBS on the thread that makes the pictures. It needs the processor for a moment, but on

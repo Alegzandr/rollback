@@ -1,7 +1,7 @@
 //! The main loop: the settings, the shortcut, the screen and the buffer.
 
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     thread,
     time::{Duration, Instant},
@@ -13,15 +13,16 @@ use rollback_services::Services;
 use crate::{
     args::{Args, BACKGROUND},
     audio::{self, Kind},
-    capture::{Format, FrameCounts, Limits, Options, Recorder, Started, buffered},
+    capture::{Format, FrameCounts, Limits, Options, Recorder, Started, buffered, has_disk_failed},
     config::{Config, ConfigFile},
     encoders::Maker,
     estimate::Estimator,
     library,
     rate::{CPU_MAX, Rate, nominal},
-    save::{Request, Worker},
+    save::{RESERVE, Request, Worker},
     shortcut::{self, Registration},
     sound::{self, Sound, play},
+    spool,
     status::{RateReason, Status},
     system::{self, App, Hdr, Screen},
     tray::{Event, Tray},
@@ -74,6 +75,59 @@ pub enum Exit {
     Relaunch,
 }
 
+/// What the buffer may use.
+struct Room {
+    folder: PathBuf,
+    /// A quarter of the PC's.
+    memory: u64,
+    /// What the disk offered when the settings last asked for it. It would change all the time, as the
+    /// buffer itself fills it.
+    disk: Option<u64>,
+    /// It is too full or too slow. Asking for it again in the settings tries again.
+    disk_refused: bool,
+}
+
+impl Room {
+    fn new(folder: PathBuf, memory: u64) -> Self {
+        spool::clean(&folder);
+        Self { folder, memory: memory / 4, disk: None, disk_refused: false }
+    }
+
+    fn follow(&mut self, config: &Config) {
+        if !config.buffer_on_disk {
+            (self.disk, self.disk_refused) = (None, false);
+        } else if self.disk.is_none() {
+            let offered = self.offered();
+            self.disk = Some(offered);
+            if offered <= self.memory {
+                self.refuse_disk("the disk has less room than the memory");
+            }
+        }
+    }
+
+    /// A clip takes as much room again when it is saved.
+    fn offered(&self) -> u64 {
+        // The folder itself may not be there yet.
+        let free = self.folder.parent().and_then(|parent| system::free_space(parent).ok());
+        free.unwrap_or(0).saturating_sub(RESERVE) / 2
+    }
+
+    /// What it offers now, or offered when the buffer went there.
+    fn disk(&self) -> u64 {
+        self.disk.unwrap_or_else(|| self.offered())
+    }
+
+    fn refuse_disk(&mut self, why: &str) {
+        log::warn!("Keeping the buffer in memory: {why}");
+        self.disk_refused = true;
+    }
+
+    fn limits(&self, config: &Config) -> Limits {
+        let disk = self.disk.filter(|_| config.buffer_on_disk && !self.disk_refused);
+        Limits { length: config.clip_length(), bytes: disk.unwrap_or(self.memory), on_disk: disk.is_some() }
+    }
+}
+
 /// Everything that needs a new buffer when it changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Setup {
@@ -85,7 +139,7 @@ struct Setup {
 
 impl Setup {
     /// `lowered`: by how many steps the encoder needs a lower rate.
-    fn read(config: &Config, memory: u64, lowered: u32, assume_hdr: bool) -> Result<Self> {
+    fn read(config: &Config, room: &Room, lowered: u32, assume_hdr: bool) -> Result<Self> {
         let mut screen = system::primary_screen()?;
         if assume_hdr && screen.hdr.is_none() {
             screen.hdr = Some(Hdr { sdr_white_nits: 200 });
@@ -95,12 +149,7 @@ impl Setup {
             asked if asked > nominal(screen.refresh_hz) => RateReason::ScreenLimit,
             _ => RateReason::Settings,
         };
-        Ok(Self {
-            format: format_for(config, &screen, lowered),
-            rate_reason,
-            limits: Limits { length: config.clip_length(), bytes: memory / 4 },
-            screen,
-        })
+        Ok(Self { format: format_for(config, &screen, lowered), rate_reason, limits: room.limits(config), screen })
     }
 
     fn log(&self) {
@@ -118,13 +167,14 @@ impl Setup {
             log::info!("Windows shows it in HDR, with ordinary white at {} nits", hdr.sdr_white_nits);
         }
         log::info!(
-            "Keeping the last {} s in {}x{} at {} frames per second ({}), in {} MB of memory at most",
+            "Keeping the last {} s in {}x{} at {} frames per second ({}), in {} MB {} at most",
             self.limits.length.as_secs(),
             format.width,
             format.height,
             format.rate,
             self.rate_reason.text(),
-            self.limits.bytes / (1024 * 1024)
+            self.limits.bytes / (1024 * 1024),
+            if self.limits.on_disk { "on the disk" } else { "of memory" }
         );
     }
 }
@@ -181,7 +231,7 @@ struct Engine<'a> {
     services: Option<Arc<Services>>,
     recorder: Recorder,
     args: &'a Args,
-    memory: u64,
+    room: Room,
     file: ConfigFile,
     config: Config,
     /// `None` while another program has it.
@@ -210,7 +260,7 @@ struct Engine<'a> {
 impl<'a> Engine<'a> {
     /// `None` when the user quits before the capture starts.
     fn start(args: &'a Args, tray: &Tray, clips: &Path, data_dir: &Path, log_dir: &Path) -> Result<Option<Self>> {
-        let memory = system::total_memory()?;
+        let mut room = Room::new(data_dir.join("buffer"), system::total_memory()?);
         let mut file = ConfigFile::open(data_dir.join("config.toml"))?;
         log::info!("Settings in {}", file.path().display());
         let config = match file.changed() {
@@ -222,15 +272,17 @@ impl<'a> Engine<'a> {
             None => Config::default(),
         };
         sound::set_volume(config.alert_volume);
+        room.follow(&config);
 
-        let Some(setup) = wait_for_screen(args, tray, &config, memory) else { return Ok(None) };
+        let Some(setup) = wait_for_screen(args, tray, &config, &room) else { return Ok(None) };
         let options = Options {
             watch_picture: args.watch_picture,
             assume_exclusive: args.assume_exclusive,
             doubt_screen: args.doubt_screen,
             codec: args.codec,
         };
-        let recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &data_dir.join("obs"))?;
+        let obs_dir = data_dir.join("obs");
+        let recorder = Recorder::new(setup.screen.clone(), setup.format, options, log_dir, &obs_dir, &room.folder)?;
         let services = library::start(data_dir, clips).map(Arc::new);
         if let Some(services) = &services {
             Tray::watch(services);
@@ -240,7 +292,7 @@ impl<'a> Engine<'a> {
             services,
             recorder,
             args,
-            memory,
+            room,
             file,
             shortcut: None,
             config,
@@ -323,6 +375,9 @@ impl<'a> Engine<'a> {
                     return Ok(Exit::Quit);
                 }
                 self.follow_settings();
+                if !self.room.disk_refused && has_disk_failed() {
+                    self.room.refuse_disk("the disk cannot follow");
+                }
                 self.follow_devices()?;
                 self.follow_losses()?;
                 self.tell_interface()?;
@@ -386,6 +441,7 @@ impl<'a> Engine<'a> {
         let (Some(started), Some(estimator)) = (self.started, &self.estimator) else { return Ok(None) };
         let (buffered, buffered_bytes) = buffered();
         let app = system::fullscreen_app();
+        let limits = self.room.limits(&self.config);
         Ok(Some(Status {
             recording: self.recorder.is_buffering()?,
             paused: self.locked || self.asleep,
@@ -394,18 +450,28 @@ impl<'a> Engine<'a> {
             screen: self.setup.screen.clone(),
             format: self.setup.format,
             rate_reason: self.setup.rate_reason,
-            limits: self.setup.limits,
             buffered,
             buffered_bytes,
             // For the settings as they are now: the new buffer takes a few seconds to come.
-            estimates: estimator.estimates(
-                format_for(&self.config, &self.setup.screen, self.lowered),
-                Limits { length: self.config.clip_length(), ..self.setup.limits },
-            ),
+            estimates: estimator.estimates(format_for(&self.config, &self.setup.screen, self.lowered), limits),
+            limits,
+            max_rate: self.max_rate(started),
+            memory_room: self.room.memory,
+            disk_room: self.room.disk(),
+            disk_refused: self.room.disk_refused,
             shortcut_works: self.shortcut.is_some(),
             fullscreen_program: app.is_some(),
             hidden_program: app.is_some_and(|app| app.hidden),
         }))
+    }
+
+    /// The highest frame rate that makes sense to ask for.
+    fn max_rate(&self, started: Started) -> f64 {
+        if self.setup.rate_reason == RateReason::EncoderLimit {
+            return self.setup.format.rate.per_second();
+        }
+        let screen = f64::from(nominal(self.setup.screen.refresh_hz));
+        if started.encoder.maker == Maker::Cpu { screen.min(CPU_MAX) } else { screen }
     }
 
     /// Empties the buffer. `follow_screen` starts it again.
@@ -436,6 +502,7 @@ impl<'a> Engine<'a> {
                     self.shortcut = None;
                 }
                 sound::set_volume(new.alert_volume);
+                self.room.follow(&new);
                 self.config = new;
                 if self.shortcut.is_none() {
                     self.shortcut = register(&self.config, true);
@@ -469,7 +536,7 @@ impl<'a> Engine<'a> {
     /// Starts the buffer again when the screen or the settings changed, or when it stopped.
     fn follow_screen(&mut self) -> Result<Option<Exit>> {
         // Fails while no screen is plugged, or while a driver restarts.
-        let current = match Setup::read(&self.config, self.memory, self.lowered, self.args.assume_hdr) {
+        let current = match Setup::read(&self.config, &self.room, self.lowered, self.args.assume_hdr) {
             Ok(current) => current,
             Err(error) => {
                 log::debug!("Screen not readable: {error:#}");
@@ -591,10 +658,10 @@ impl<'a> Engine<'a> {
 }
 
 /// When Windows starts, the screen may still be off. `None` when the user quits first.
-fn wait_for_screen(args: &Args, tray: &Tray, config: &Config, memory: u64) -> Option<Setup> {
+fn wait_for_screen(args: &Args, tray: &Tray, config: &Config, room: &Room) -> Option<Setup> {
     let mut logged = false;
     loop {
-        match Setup::read(config, memory, 0, args.assume_hdr) {
+        match Setup::read(config, room, 0, args.assume_hdr) {
             Ok(setup) => return Some(setup),
             Err(error) if !logged => log::warn!("Waiting for a screen: {error:#}"),
             Err(_) => {}
@@ -665,7 +732,7 @@ fn log_devices() {
 fn log_status(status: &Status) {
     let estimates = status.estimates;
     log::info!(
-        "Estimates ({}): {:.1} MB per clip, up to {:.1} MB of memory, {} s at most",
+        "Estimates ({}): {:.1} MB per clip, up to {:.1} MB in the buffer, {} s at most",
         if estimates.measured { "measured" } else { "cautious guess" },
         estimates.clip_bytes as f64 / 1e6,
         estimates.memory_bytes as f64 / 1e6,
@@ -742,6 +809,29 @@ mod tests {
         assert_eq!(format(Some(1080), 1280, 960), (1280, 960));
         assert_eq!(format(Some(1080), 3440, 1440), (2580, 1080));
         assert_eq!(Config::default().resolution, Some(1080));
+    }
+
+    #[test]
+    fn the_disk_serves_only_when_it_can() {
+        const GB: u64 = 1024 * 1024 * 1024;
+        let folder = std::env::temp_dir().join("rollback-no-buffer");
+        let mut room = Room { folder, memory: GB, disk: None, disk_refused: false };
+        let on = Config { buffer_on_disk: true, ..Config::default() };
+        let off = Config::default();
+        assert_eq!(room.limits(&off), Limits { length: off.clip_length(), bytes: GB, on_disk: false });
+
+        room.disk = Some(50 * GB);
+        room.follow(&on);
+        assert_eq!(room.limits(&on), Limits { length: on.clip_length(), bytes: 50 * GB, on_disk: true });
+        room.refuse_disk("a test");
+        room.follow(&on);
+        assert!(!room.limits(&on).on_disk);
+        // Asked again.
+        room.follow(&off);
+        room.memory = u64::MAX;
+        room.follow(&on);
+        assert!(room.disk_refused);
+        assert!(!room.limits(&on).on_disk);
     }
 
     #[test]

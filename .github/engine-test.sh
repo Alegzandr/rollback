@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the engine for real on a Windows machine, from the engine folder, and checks its clips.
-# Usage: engine-test.sh desktop|game|still|av1|hdr|session|cut|sound
+# Usage: engine-test.sh disk|desktop|game|still|av1|hdr|session|cut|sound
 set -euo pipefail
 
 github="$(cd "$(dirname "$0")" && pwd)"
@@ -303,6 +303,60 @@ case "$1" in
     if taskkill //f //im Rollback.exe &> /dev/null; then exit 1; fi
     taskkill //f //im powershell.exe > /dev/null
     rm -f "$(newest "")"
+    ;;
+
+  # The buffer on the disk gives the same clips, and leaves nothing behind.
+  disk)
+    waiting() { find "$data/buffer" -type f 2> /dev/null | wc -l; }
+    settings 'clip_seconds = 15' 'buffer_on_disk = true'
+    # What a power cut may leave.
+    mkdir -p "$data/buffer"
+    echo old > "$data/buffer/old"
+    script moving-window.ps1 -Noise &
+    $engine < /dev/null &
+    running=$!
+    wait_for "on the disk at most" 1
+    wait_for "Clips are in" 1
+    sleep 22
+    test ! -e "$data/buffer/old"
+    test "$(waiting)" -ge 1
+    press_f8
+    wait_for "Saved" 1
+    sleep 2
+    press_f8
+    wait_for "Saved" 2
+    desktop=$(grep -o "desktop at [0-9x]*" "$log" | head -n 1 | cut -d ' ' -f 3)
+    for clip in "$videos"/*.mp4; do
+      if [ "$clip" -nt "$data/config.toml" ]; then
+        check "$clip" "$desktop" "$(rate)/1"
+        # Whole, in order, and as long as asked.
+        test -z "$(ffmpeg -v error -i checked.mp4 -f null - 2>&1)"
+        seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 checked.mp4 | cut -d . -f 1)
+        test "$seconds" -ge 13
+        test "$seconds" -le 17
+        test "$(frames checked.mp4)" -ge $((seconds * $(rate) * 8 / 10))
+      fi
+    done
+
+    settings 'clip_seconds = 15'
+    wait_for "starting a new buffer" 1
+    wait_for "Clips are in" 2
+    sleep 3
+    test "$(waiting)" -eq 0
+    press_f8
+    wait_for "Saved" 3
+
+    # Ended by force: Windows deletes the files itself.
+    settings 'clip_seconds = 15' 'buffer_on_disk = true'
+    wait_for "starting a new buffer" 2
+    wait_for "Clips are in" 3
+    sleep 5
+    test "$(waiting)" -ge 1
+    taskkill //f //im Rollback.exe > /dev/null
+    wait "$running" || true
+    test "$(waiting)" -eq 0
+    if grep "Keeping the buffer in memory" "$log"; then exit 1; fi
+    taskkill //f //im powershell.exe > /dev/null
     ;;
 
   cut)

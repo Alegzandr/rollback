@@ -38,6 +38,8 @@ The installer and the updates are in [`packaging`](../packaging/README.md).
 |---|---|
 | `src/capture.rs` | The only module that touches libobs |
 | `src/engine.rs` | The main loop: settings, shortcut, screen and buffer |
+| `src/spool.rs` | The buffer on the disk, for those who ask for it |
+| `src/muxer.rs` | Writes a clip from that buffer, with the program of OBS |
 | `src/save.rs` | Writes a clip, away from the main loop |
 | `src/config.rs` | `config.toml` |
 | `src/tray.rs` | The icon next to the clock, sleep and locked sessions |

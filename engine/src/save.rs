@@ -23,7 +23,7 @@ use crate::{
 };
 
 /// Always left on the disk.
-const RESERVE: u64 = 5 * 1024 * 1024 * 1024;
+pub const RESERVE: u64 = 5 * 1024 * 1024 * 1024;
 
 /// An empty buffer makes no clip.
 const SHORTEST: Duration = Duration::from_secs(1);

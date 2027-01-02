@@ -19,9 +19,9 @@ pub struct Estimator {
 pub struct Estimates {
     /// False while it is only a guess.
     pub measured: bool,
-    /// Memory for the chosen length, in busy scenes.
+    /// Memory for the chosen length, or room on the disk, in busy scenes.
     pub memory_bytes: u64,
-    /// The longest clip that the memory limit allows, in busy scenes.
+    /// The longest clip that the limit allows, in busy scenes.
     pub longest_clip: Duration,
     pub clip_bytes: u64,
     /// Bytes per second, on average and in busy scenes.
@@ -76,6 +76,7 @@ impl Estimator {
 
 /// Between the calm and the busy games that were measured, 30 to 150 Mbit/s in 1080p at 60 frames per
 /// second. At this quality, the codec hardly changes the weight.
+/// `ui/src/renderer/reach.ts` holds the same one.
 fn cautious_rate(format: Format) -> f64 {
     const BITS_PER_PIXEL: f64 = 0.4;
     let pixels = f64::from(format.width) * f64::from(format.height);
@@ -89,7 +90,7 @@ mod tests {
     use super::*;
     use crate::rate::Rate;
 
-    const LIMITS: Limits = Limits { length: Duration::from_secs(300), bytes: 1_000_000_000 };
+    const LIMITS: Limits = Limits { length: Duration::from_secs(300), bytes: 1_000_000_000, on_disk: false };
 
     const FORMAT: Format = Format { width: 1920, height: 1080, rate: Rate { frames: 60, seconds: 1 } };
 

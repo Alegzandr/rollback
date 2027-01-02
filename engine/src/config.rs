@@ -44,6 +44,10 @@ microphone_device = ''
 
 # The volume of Rollback's own sounds, from 0 to 100.
 alert_volume = 25
+
+# true: the last minutes wait on the disk of Windows instead of in memory, which allows longer clips.
+# The disk then works all the time. If it is too full or too slow, the memory takes over.
+buffer_on_disk = false
 ";
 
 const FPS_COMMENT: &str = "# Any number up to 120, or to the refresh rate of the screen if it is lower.\n";
@@ -109,6 +113,7 @@ pub struct Config {
     pub microphone_device: Option<String>,
     /// From 0 to 100.
     pub alert_volume: u32,
+    pub buffer_on_disk: bool,
 }
 
 impl Default for Config {
@@ -123,6 +128,7 @@ impl Default for Config {
             sound_device: None,
             microphone_device: None,
             alert_volume: DEFAULT_ALERT_VOLUME,
+            buffer_on_disk: false,
         }
     }
 }

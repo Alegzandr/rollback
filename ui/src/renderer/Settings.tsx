@@ -1,20 +1,18 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import type { Calls, FolderQuestion, SettingChange, Snapshot, SoundDevice } from '../shared/types.ts';
+import type { Calls, FolderQuestion, SettingChange, Settings, Snapshot, SoundDevice } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { duration, gigabytes, percent, rate } from './format.ts';
 import { Icon } from './Icon.tsx';
 import { shortcutOf } from './keys.ts';
-import { lengthsFor, weight } from './lengths.ts';
+import { lengthsFor, reachedLength, weight } from './lengths.ts';
+import { cautiousRate, heightsFor, ratesFor, type Room, widthFor, within } from './reach.ts';
 import { call, Refused, setSetting, useStore } from './store.ts';
 import { Slider } from './Slider.tsx';
 import { t } from './text.ts';
 
 const GB = 1024 ** 3;
 const SPACES = [10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000];
-const HEIGHTS = [2160, 1440, 1080, 720];
 const VOLUMES = Array.from({ length: 21 }, (_, step) => step * 5);
-/** What every site and player takes, up to the limit of the engine. */
-const RATES = [30, 60, 120];
 /** A slider moves through many values: only the last one is written. */
 const WRITE_MS = 400;
 /** The sound is heard as soon as the thumb pauses. Any sooner, it would stutter. */
@@ -75,6 +73,13 @@ export function SettingsScreen() {
   };
   // Leaving the screen right after a change must not lose it.
   useEffect(() => writeWaiting, []);
+  /** One choice may leave no room for the others, which then follow. */
+  const writePicture = (wanted: Partial<Settings>, room: Room = snapshot.status) => {
+    const { settings } = snapshot;
+    const { fps, resolution } = within(room, { ...settings, ...wanted });
+    if (fps !== settings.fps) write({ key: 'fps', value: fps });
+    if (resolution !== settings.resolution) write({ key: 'resolution', value: resolution });
+  };
   const problem = (key: SettingChange['key']) => failed === key && t.settingFailed;
 
   return (
@@ -84,7 +89,7 @@ export function SettingsScreen() {
         <Section title={t.recording}>
           <ShortcutRow current={snapshot.settings.shortcut} />
           <LengthRow snapshot={snapshot} write={writeSoon} problem={problem('clipSeconds')} />
-          <ResolutionRow snapshot={snapshot} write={write} problem={problem('resolution')} />
+          <ResolutionRow snapshot={snapshot} choose={writePicture} problem={problem('resolution')} />
           <RateRow snapshot={snapshot} write={write} problem={problem('fps')} />
         </Section>
         <SoundSection snapshot={snapshot} write={write} writeSoon={writeSoon} problem={problem} />
@@ -94,6 +99,16 @@ export function SettingsScreen() {
         </Section>
         <Section title={t.startup}>
           <StartupRow />
+        </Section>
+        <Section title={t.advanced}>
+          <DiskRow
+            snapshot={snapshot}
+            write={(change) => {
+              write(change);
+              if (!change.value) writePicture({}, { ...snapshot.status, maxBytes: snapshot.status.memoryBytes });
+            }}
+            problem={problem('bufferOnDisk')}
+          />
         </Section>
         <p className="muted">{t.footprint(snapshot.engineMemory)}</p>
         <button type="button" className="button secondary help" onClick={() => window.rollback.openHelp()}>
@@ -199,13 +214,15 @@ const withValue = (steps: number[], value: number) => [...new Set([...steps, val
 function LengthRow({ snapshot, write, problem }: SettingProps) {
   const id = useId();
   const { status, settings } = snapshot;
-  const [length, setLength] = useDraft(settings.clipSeconds);
+  const [length, setLength] = useDraft(reachedLength(settings.clipSeconds, status));
   const steps = withValue(lengthsFor(status), length);
   return (
     <Row
       id={id}
       name={t.clipLength}
-      help={t.clipLengthHelp(weight(length, status.busyRate, status))}
+      help={(settings.bufferOnDisk && !status.diskRefused ? t.clipLengthOnDisk : t.clipLengthHelp)(
+        weight(length, status.busyRate, status),
+      )}
       failed={problem}
     >
       <Slider
@@ -225,9 +242,10 @@ function LengthRow({ snapshot, write, problem }: SettingProps) {
 
 function RateRow({ snapshot, write, problem }: SettingProps) {
   const id = useId();
-  const { fps } = snapshot.settings;
-  const hz = snapshot.status.screenHz;
-  const rates = RATES.filter((rate) => rate <= hz);
+  const { status, settings } = snapshot;
+  // The engine never goes faster than what the screen or the encoder can do.
+  const fps = status.maxFps > 0 ? Math.min(settings.fps, status.maxFps) : settings.fps;
+  const rates = ratesFor(status, heightOf(snapshot));
   return (
     <Row id={id} name={t.frameRate} failed={problem}>
       <select id={id} value={fps} onChange={(event) => write({ key: 'fps', value: Number(event.target.value) })}>
@@ -243,29 +261,39 @@ function RateRow({ snapshot, write, problem }: SettingProps) {
   );
 }
 
-function ResolutionRow({ snapshot, write, problem }: SettingProps) {
+/** `null`: the one of the screen, which the engine never goes over. */
+function heightOf({ settings, status }: Snapshot): number | null {
+  const { resolution } = settings;
+  return resolution !== null && status.screenHeight > 0 && resolution >= status.screenHeight ? null : resolution;
+}
+
+interface ResolutionProps {
+  snapshot: Snapshot;
+  choose: (picture: { resolution: number | null }) => void;
+  problem: string | false;
+}
+
+function ResolutionRow({ snapshot, choose, problem }: ResolutionProps) {
   const id = useId();
-  const { screenWidth, screenHeight } = snapshot.status;
-  const heights = HEIGHTS.filter((height) => height < screenHeight);
-  let chosen = snapshot.settings.resolution;
-  // The engine never makes a picture larger than the screen.
-  if (chosen !== null && screenHeight > 0 && chosen >= screenHeight) chosen = null;
-  if (chosen !== null && !heights.includes(chosen)) heights.push(chosen);
-  // Same rounding as in the engine.
-  const widthFor = (height: number) => Math.round((screenWidth * height) / screenHeight) & ~3;
+  const { status } = snapshot;
+  const chosen = heightOf(snapshot);
+  const heights = heightsFor(status);
+  // A choice made elsewhere still shows.
+  if (!heights.includes(chosen)) heights.push(chosen);
   return (
     <Row id={id} name={t.resolution} failed={problem}>
       <select
         id={id}
         value={chosen ?? 'native'}
         onChange={(event) =>
-          write({ key: 'resolution', value: event.target.value === 'native' ? null : Number(event.target.value) })
+          choose({ resolution: event.target.value === 'native' ? null : Number(event.target.value) })
         }
       >
-        <option value="native">{t.resolutionNative(screenWidth, screenHeight)}</option>
         {heights.map((height) => (
-          <option key={height} value={height}>
-            {widthFor(height)} x {height}
+          <option key={height} value={height ?? 'native'}>
+            {height === null
+              ? t.resolutionNative(status.screenWidth, status.screenHeight)
+              : `${widthFor(status, height)} x ${height}`}
           </option>
         ))}
       </select>
@@ -372,7 +400,7 @@ function SpaceRow({ snapshot, write, problem }: SettingProps) {
     SPACES.map((step) => step * GB).filter((step) => step <= space.disk),
     limit,
   );
-  const clip = weight(snapshot.settings.clipSeconds, status.clipRate, status);
+  const clip = weight(reachedLength(snapshot.settings.clipSeconds, status), status.clipRate, status);
   const count = clip > 0 ? Math.floor(limit / clip) : 0;
   return (
     <Row
@@ -478,6 +506,37 @@ function FolderRow({ snapshot }: { snapshot: Snapshot }) {
           </div>
         </Dialog>
       )}
+    </Row>
+  );
+}
+
+interface DiskProps {
+  snapshot: Snapshot;
+  write: (change: { key: 'bufferOnDisk'; value: boolean }) => void;
+  problem: string | false;
+}
+
+/** For the few who want more than their memory holds. */
+function DiskRow({ snapshot, write, problem }: DiskProps) {
+  const id = useId();
+  const { status, settings } = snapshot;
+  const on = settings.bufferOnDisk;
+  const noRoom = !on && status.diskBytes <= status.memoryBytes;
+  const height = heightOf(snapshot) ?? status.screenHeight;
+  const fps = Math.min(settings.fps, status.maxFps);
+  const hourly = cautiousRate(widthFor(status, height), height, fps) * 3600;
+  const help = on && status.diskRefused ? t.diskRefused : noRoom ? t.diskNoRoom : t.bufferOnDiskHelp(hourly);
+  return (
+    <Row id={id} name={t.bufferOnDisk} help={help} failed={problem}>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={on}
+        disabled={noRoom}
+        onChange={(event) => write({ key: 'bufferOnDisk', value: event.target.checked })}
+      />
     </Row>
   );
 }
