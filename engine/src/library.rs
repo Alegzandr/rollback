@@ -7,7 +7,7 @@ use rollback_services::{Host, Options, Services, SoundDevice, SoundDevices, pipe
 use windows::{
     Win32::{
         Foundation::{E_ABORT, MAX_PATH},
-        Storage::FileSystem::{GetDiskFreeSpaceExW, GetVolumePathNameW},
+        Storage::FileSystem::{GetDiskFreeSpaceExW, GetVolumeInformationW, GetVolumePathNameW},
         System::{
             Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize},
             ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX},
@@ -88,6 +88,14 @@ impl Host for Windows {
 
     fn same_disk(&self, a: &Path, b: &Path) -> bool {
         volume(a).is_some_and(|volume_of_a| volume(b) == Some(volume_of_a))
+    }
+
+    fn disk(&self, path: &Path) -> Option<u32> {
+        let mut serial = 0;
+        // SAFETY: the path is NUL-terminated, and the result is local.
+        unsafe { GetVolumeInformationW(&HSTRING::from(volume(path)?), None, Some(&mut serial), None, None, None) }
+            .ok()?;
+        Some(serial)
     }
 
     fn recycle(&self, file: &Path) -> Result<()> {
@@ -248,6 +256,9 @@ mod tests {
         let here = std::env::temp_dir();
         assert!(Windows.same_disk(&here, &here.join("not").join("there yet")));
         assert!(!Windows.same_disk(&here, Path::new(r"\\localhost\share")));
+        assert!(Windows.disk(&here).is_some());
+        assert_eq!(Windows.disk(&here), Windows.disk(&here.join("not").join("there yet")));
+        assert_eq!(Windows.disk(Path::new(r"B:\Rollback")), None);
         let (free, total) = Windows.space(&here).unwrap();
         assert!(0 < free && free < total);
     }

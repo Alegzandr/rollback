@@ -61,6 +61,12 @@ An export that was already made is given again at once, if the clip, the site an
 - The library marks them, and their files stay where they are as long as the interface offers to undo. They go to the recycle bin when the offer ends or the window closes, after the game if there is one, even if the engine stopped in between.
 - If Windows refuses, the clip comes back and the gallery says so.
 
+## Clips deleted from Windows
+
+- What is deleted or renamed in the Explorer leaves the gallery: when the window comes to the front, and every 10 seconds while it stays open outside a game. A whole folder counts too. A file put back in the folder of the clips comes back, without its star.
+- A disk that is unplugged, or another one that took its letter, proves nothing: its clips stay, marked as missing, with their stars. The library remembers the serial number of the disk of each folder to tell.
+- A missing clip can still be deleted by hand. Its file goes to the recycle bin once its disk is back.
+
 ## Moving the clips to another folder
 
 - One clip at a time, each playable during the whole move. Paused while something covers the screen.

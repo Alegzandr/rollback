@@ -309,12 +309,25 @@ async function scenario(engine) {
   await counted(2 * DAYS);
   assert.ok(existsSync(fresh), 'The clip left while it could still come back');
 
+  // Deleted from the Explorer: a file, seen without touching the window.
+  const gone = readdirSync(clips).filter((name) => name.endsWith('_osu!.mp4')).sort()[0];
+  rmSync(path.join(clips, gone));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await counted(2 * DAYS - 1);
+
   if (windows) await minimize(app);
   else await app.close();
   await until('The deleted clip in the recycle bin', () => !existsSync(fresh) && existsSync(path.join(folder, 'data', 'bin', path.basename(fresh))));
 
-  // Rollback quits: the window goes with it, and does not start it again.
+  // The whole folder, with the window left alone: nothing stays behind.
   app = await open('.clip');
+  rmSync(clips, { recursive: true });
+  await app.page.locator('.clip').first().waitFor({ state: 'detached', timeout: 20_000 });
+  assert.equal(await app.page.locator('.missing').count(), 0, 'A clip stays without its file');
+  await app.close();
+
+  // Rollback quits: the window goes with it, and does not start it again.
+  app = await open('.top-bar');
   engine.stdin.write('quit\n');
   await Promise.race([app.ended, sleep(5000).then(() => assert.fail('The window stayed without Rollback'))]);
   await until('The end after quitting', () => usage().count === 0, 5000);

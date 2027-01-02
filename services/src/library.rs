@@ -1,9 +1,9 @@
 //! Keeps the library up to date: new clips, files that come and go, and the cleanup.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{atomic::Ordering, mpsc::Receiver},
     time::{Duration, Instant, UNIX_EPOCH},
 };
@@ -26,10 +26,13 @@ const ROUND: Duration = Duration::from_secs(10);
 /// Bytes that clips saved during a game allow to remove once it is over.
 const BUDGET: &str = "cleanup_budget";
 
+/// The disk that each folder was last seen on.
+const DISKS: &str = "disks";
+
 pub enum Task {
     Saved(Saved),
     Failed(Problem),
-    /// Compare the library with the disks.
+    /// Compare the library with the disks, both ways.
     Refresh,
     /// Look for clips that the library does not know.
     Import,
@@ -50,7 +53,7 @@ pub fn run(core: &Core, tasks: &Receiver<Task>) {
                     core.changed();
                     Ok(())
                 }
-                Task::Refresh => refresh(core),
+                Task::Refresh => refresh(core).and_then(|()| import(core)),
                 Task::Import => import(core),
             };
             if let Err(error) = result {
@@ -59,7 +62,12 @@ pub fn run(core: &Core, tasks: &Receiver<Task>) {
         }
         if last_round.elapsed() >= ROUND {
             last_round = Instant::now();
-            if core.check_folders() {
+            // The files only matter to someone who sees them, and never during a game.
+            if core.is_watched() && !core.is_playing() {
+                if let Err(error) = refresh(core) {
+                    log::error!("The library is not up to date: {error:#}");
+                }
+            } else if core.check_folders() {
                 core.changed();
                 core.preview_signal.notify();
             }
@@ -76,6 +84,8 @@ pub fn run(core: &Core, tasks: &Receiver<Task>) {
 
 fn add(core: &Core, saved: &Saved) -> Result<()> {
     let id = insert(core, &saved.path, &saved.app, saved.taken_at.timestamp_millis())?;
+    // The engine may have just made the folder again.
+    core.check_folders();
     *lock(&core.problem) = None;
     *lock(&core.hidden_game) = saved.game_hidden.then(|| saved.app.clone());
     let clip = core.db().clip(id)?.context("the clip just added is missing")?;
@@ -97,18 +107,36 @@ fn insert(core: &Core, path: &Path, app: &str, taken_at: i64) -> Result<i64> {
     core.db().add_clip(&NewClip { path, app, taken_at, media: &media, size })
 }
 
-/// Drops from the library what the user deleted or renamed. A folder that cannot be read says
-/// nothing about its files.
+/// Drops from the library what the user deleted or renamed, whole folders included. A folder that
+/// cannot be reached says nothing about its files.
 fn refresh(core: &Core) -> Result<()> {
     let mut changed = core.check_folders();
     let _files = lock(&core.files);
     let files = core.db().files()?;
-    for file in files {
-        if !core.is_reachable(&file.folder) || file.path().exists() {
-            continue;
+    let folders: HashSet<_> = files.iter().map(|file| file.folder.clone()).collect();
+    let mut disks: HashMap<PathBuf, u32> = core.db().recall(DISKS)?.unwrap_or_default();
+    let known_disks = disks.clone();
+    disks.retain(|folder, _| folders.contains(folder));
+    let mut deleted = HashSet::new();
+    for folder in folders {
+        if folder.is_dir() {
+            if let Some(disk) = core.host.disk(&folder) {
+                disks.insert(folder, disk);
+            }
+        } else if is_deleted(core, &folder, disks.get(&folder).copied()) {
+            deleted.insert(folder);
         }
-        // Asked again: the disk may have just left.
-        if !file.folder.is_dir() {
+    }
+    if disks != known_disks {
+        core.db().remember(DISKS, &disks)?;
+    }
+    for file in files {
+        // The folder is asked again after the file: its disk may have just left.
+        let is_gone = deleted.contains(&file.folder)
+            || (core.is_reachable(&file.folder)
+                && matches!(file.path().try_exists(), Ok(false))
+                && file.folder.is_dir());
+        if !is_gone {
             continue;
         }
         changed = true;
@@ -121,12 +149,33 @@ fn refresh(core: &Core) -> Result<()> {
     }
     if changed {
         core.changed();
+        core.preview_signal.notify();
     }
     Ok(())
 }
 
-/// Finds the clips made before the library existed, or while it could not be written.
+/// Whether a folder is no longer on its disk, which is there. An unplugged disk, or another one
+/// that took its letter, must not cost the user their favorites.
+fn is_deleted(core: &Core, folder: &Path, disk: Option<u32>) -> bool {
+    if !matches!(folder.try_exists(), Ok(false)) {
+        return false;
+    }
+    // A link that leads nowhere hides what it led to.
+    let nearest = folder.ancestors().find(|path| path.symlink_metadata().is_ok());
+    if !nearest.is_some_and(Path::is_dir) {
+        return false;
+    }
+    // Never seen before: only the disk of the user's own folders is sure to be the same.
+    let expected = disk.or_else(|| core.host.disk(&core.default_folder));
+    expected.is_some() && core.host.disk(folder) == expected
+}
+
+/// Finds the clips made before the library existed, or while it could not be written, and those that
+/// the user put back.
 fn import(core: &Core) -> Result<()> {
+    // A file on the move, or about to leave, must not look new.
+    let _files = lock(&core.files);
+    let leftovers = core.db().leftovers()?;
     let mut folders = vec![core.folder(), core.default_folder.clone()];
     folders.dedup();
     let mut count = 0;
@@ -136,7 +185,7 @@ fn import(core: &Core) -> Result<()> {
             let Some((app, taken_at)) = path.file_name().and_then(|name| name.to_str()).and_then(read_name) else {
                 continue;
             };
-            if core.db().has_file(&path)? || is_recent(&path) {
+            if core.db().has_file(&path)? || leftovers.contains(&path) || is_recent(&path) {
                 continue;
             }
             match insert(core, &path, &app, taken_at) {
@@ -216,12 +265,11 @@ pub fn clean(core: &Core, budget: Option<u64>) -> Result<()> {
 }
 
 /// Hides clips at once. Their files only go to the recycle bin once `settle` says that the user
-/// will not change their mind.
+/// will not change their mind, and once their disk is there.
 pub fn delete(core: &Core, ids: &[i64]) -> Result<()> {
     let mut undoable = lock(&core.undoable);
     for id in ids {
-        let clip = core.db().clip(*id)?.ok_or(Refusal("clipMissing"))?;
-        ensure!(core.is_reachable(&clip.folder), Refusal("clipMissing"));
+        ensure!(core.db().clip(*id)?.is_some(), Refusal("clipMissing"));
     }
     core.db().set_deleted(ids, true)?;
     undoable.extend(ids);
@@ -233,7 +281,10 @@ pub fn delete(core: &Core, ids: &[i64]) -> Result<()> {
 /// Brings back the clips that were just deleted.
 pub fn restore(core: &Core, ids: &[i64]) -> Result<()> {
     let mut undoable = lock(&core.undoable);
-    ensure!(ids.iter().all(|id| undoable.contains(id)), Refusal("clipMissing"));
+    for id in ids {
+        // Its file may have been deleted from Windows in the meantime.
+        ensure!(undoable.contains(id) && core.db().clip(*id)?.is_some(), Refusal("clipMissing"));
+    }
     core.db().set_deleted(ids, false)?;
     undoable.retain(|id| !ids.contains(id));
     drop(undoable);

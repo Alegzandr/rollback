@@ -51,6 +51,10 @@ pub trait Host: Send + Sync + 'static {
 
     fn same_disk(&self, a: &Path, b: &Path) -> bool;
 
+    /// A number that tells apart the disks that take the same letter in turn. `None` when the disk
+    /// is not there. The path may not exist.
+    fn disk(&self, path: &Path) -> Option<u32>;
+
     /// Fails when the file cannot go to the recycle bin. Never deletes it for good.
     fn recycle(&self, file: &Path) -> Result<()>;
 

@@ -2,7 +2,7 @@
 // tray icon opens the interface again. When the engine quits, the window goes with it.
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
-import { stat } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Memory, Snapshot } from '../shared/types.ts';
 import { Engine } from './engine.ts';
@@ -136,6 +136,8 @@ function run(): void {
     const snapshot = await engine.ask<Snapshot>('snapshot');
     if (!snapshot) return;
     const folder = snapshot.folder.missing ? snapshot.folder.default : snapshot.folder.path;
+    // The user may have deleted it with its clips. Theirs to make again when they chose another one.
+    if (folder === snapshot.folder.default) await mkdir(folder, { recursive: true }).catch(() => {});
     // Windows would start a program the same way.
     if ((await stat(folder).catch(() => null))?.isDirectory()) void shell.openPath(folder);
   });

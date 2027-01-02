@@ -19,18 +19,17 @@ export function clearPicked(): void {
 }
 
 export function pickAll(): void {
-  setState({ picked: new Set(visible.filter((clip) => !clip.missing).map((clip) => clip.id)) });
+  setState({ picked: new Set(visible.map((clip) => clip.id)) });
 }
 
 /** `range`: up to this clip, from the last one picked. */
 export function pick(clip: Clip, range = false): void {
-  if (clip.missing) return;
   const picked = new Set(getState().picked);
   const from = range ? visible.findIndex((other) => other.id === anchor) : -1;
   if (from >= 0) {
     const to = visible.findIndex((other) => other.id === clip.id);
     for (const other of visible.slice(Math.min(from, to), Math.max(from, to) + 1)) {
-      if (!other.missing) picked.add(other.id);
+      picked.add(other.id);
     }
   } else if (!picked.delete(clip.id)) {
     picked.add(clip.id);
@@ -45,7 +44,7 @@ export function pickBetween(from: number, to: number): void {
   if (anchor === null || getState().picked.size === 0) anchor = from;
   const places = [anchor, to].map((id) => visible.findIndex((clip) => clip.id === id));
   const range = visible.slice(Math.min(...places), Math.max(...places) + 1);
-  setState({ picked: new Set(range.filter((clip) => !clip.missing).map((clip) => clip.id)) });
+  setState({ picked: new Set(range.map((clip) => clip.id)) });
 }
 
 /** A plain click on a line: the next Ctrl or Shift click starts from it, and takes it along. */
@@ -60,7 +59,7 @@ export function picksWith(clip: Clip, keys: Keys): boolean {
   if (!keys.ctrlKey && !keys.shiftKey && getState().picked.size === 0) return false;
   const start = visible.find((other) => other.id === anchor);
   // The line that looked selected is part of the selection, as in Windows.
-  if (getState().picked.size === 0 && start && !start.missing && start.id !== clip.id) {
+  if (getState().picked.size === 0 && start && start.id !== clip.id) {
     setState({ picked: new Set([start.id]) });
   }
   pick(clip, keys.shiftKey);
@@ -95,7 +94,7 @@ export function usePicking(clips: Clip[]): void {
   useEffect(() => {
     visible = clips;
     const { picked } = getState();
-    const left = clips.filter((clip) => picked.has(clip.id) && !clip.missing);
+    const left = clips.filter((clip) => picked.has(clip.id));
     // What is no longer shown must not be deleted with the rest.
     if (left.length !== picked.size) setState({ picked: new Set(left.map((clip) => clip.id)) });
   }, [clips]);

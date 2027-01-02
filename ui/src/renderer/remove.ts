@@ -11,10 +11,9 @@ import { t } from './text.ts';
 /** Only a favorite asks first: its star was a promise. `around`: the clips shown with them, where
  * the next one is found. */
 export function askToDelete(clips: Clip[], around: Clip[] = []): void {
-  const present = clips.filter((clip) => !clip.missing);
-  if (present.length === 0) return;
-  if (present.some((clip) => clip.favorite)) setState({ asking: { clips: present, around } });
-  else void remove(present, around);
+  if (clips.length === 0) return;
+  if (clips.some((clip) => clip.favorite)) setState({ asking: { clips, around } });
+  else void remove(clips, around);
 }
 
 export function cancelDelete(): void {
@@ -29,8 +28,9 @@ export function confirmDelete(): void {
 
 async function remove(clips: Clip[], around: Clip[]): Promise<void> {
   const ids = clips.map((clip) => clip.id);
+  const help = clips.every((clip) => clip.missing) ? t.deletedHelpMissing : t.deletedHelp;
   const act: Act = {
-    done: { title: t.deleted(ids.length), text: t.deletedHelp(ids.length) },
+    done: { title: t.deleted(ids.length), text: help(ids.length) },
     undone: { title: t.undeleted, text: t.undeletedHelp(ids.length) },
     undo: async () => {
       await call('clips.restore', { ids });

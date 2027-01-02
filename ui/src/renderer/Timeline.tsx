@@ -165,7 +165,7 @@ function Card({ clip, left, width, card, end }: CardProps) {
         className="clip-button"
         aria-label={[t.clipName(app, time), state].filter(Boolean).join(', ')}
         data-clip={clip.id}
-        disabled={clip.missing}
+        aria-disabled={clip.missing}
         onClick={(event) => clickClip(clip, event)}
       >
         <Thumbnail clip={clip} focused={focused} browsable />
