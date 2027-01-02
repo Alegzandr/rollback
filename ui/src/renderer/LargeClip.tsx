@@ -17,7 +17,7 @@ export function LargeClip({ clip }: { clip: Clip }) {
         className="large-picture"
         data-clip={clip.id}
         aria-label={t.clipName(app, time)}
-        disabled={clip.missing}
+        aria-disabled={clip.missing}
         onClick={(event) => clickClip(clip, event)}
       >
         <Thumbnail clip={clip} large browsable />

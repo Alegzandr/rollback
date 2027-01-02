@@ -38,6 +38,10 @@ impl Host for Desk {
         true
     }
 
+    fn disk(&self, _: &Path) -> Option<u32> {
+        Some(1)
+    }
+
     fn recycle(&self, file: &Path) -> Result<()> {
         fs::rename(file, self.bin.join(file.file_name().context("no name")?))?;
         Ok(())

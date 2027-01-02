@@ -113,7 +113,7 @@ function Slice({ clip, width, latest, pushed, onOver }: SliceProps) {
         className="clip-button"
         aria-label={t.clipName(app, time)}
         data-clip={clip.id}
-        disabled={clip.missing}
+        aria-disabled={clip.missing}
         onClick={(event) => clickClip(clip, event)}
       >
         <Thumbnail clip={clip} focused={focused} large browsable />

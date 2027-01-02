@@ -41,6 +41,8 @@ export const fr: Texts = {
   deleted: (count) => (count < 2 ? 'Clip supprimé' : `${count} clips supprimés`),
   undeleted: 'Suppression annulée',
   deletedHelp: (count) => (count < 2 ? 'Il part à la corbeille.' : 'Ils partent à la corbeille.'),
+  deletedHelpMissing: (count) =>
+    count < 2 ? 'Il ira à la corbeille quand son disque sera revenu.' : 'Ils iront à la corbeille quand leur disque sera revenu.',
   undeletedHelp: (count) => (count < 2 ? 'Le clip est revenu.' : 'Les clips sont revenus.'),
   deleteTitle: (count) => (count < 2 ? 'Supprimer ce favori ?' : `Supprimer ${count} clips ?`),
   deleteFavorites: (favorites, count) => {

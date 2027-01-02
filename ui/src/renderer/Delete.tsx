@@ -15,7 +15,6 @@ export function DeleteButton({ clip, small = false }: { clip: Clip; small?: bool
       className={small ? 'small-action' : 'button secondary square'}
       aria-label={t.delete}
       title={t.deleteHelp}
-      disabled={clip.missing}
       onClick={() => askToDelete([clip])}
     >
       <Icon name="trash-2" size={small ? 16 : 18} />
@@ -26,7 +25,6 @@ export function DeleteButton({ clip, small = false }: { clip: Clip; small?: bool
 /** In the corner of a picture, where it only shows under the mouse or once something is picked. */
 export function Check({ clip }: { clip: Clip }) {
   const picked = useIsPicked(clip.id);
-  if (clip.missing) return null;
   return (
     <button
       type="button"
@@ -55,7 +53,7 @@ export function PickedBar({ clips }: { clips: Clip[] }) {
       <button
         type="button"
         className="button ghost"
-        disabled={clips.every((clip) => clip.missing || picked.has(clip.id))}
+        disabled={clips.every((clip) => picked.has(clip.id))}
         onClick={pickAll}
       >
         {t.pickAll}
@@ -88,7 +86,7 @@ export function DeleteDialog() {
   const favorites = clips.filter((clip) => clip.favorite).length;
   return (
     <Dialog title={t.deleteTitle(clips.length)} onCancel={cancelDelete}>
-      <p>{t.deleteFavorites(favorites, clips.length)}</p>
+      <p>{clips.every((clip) => clip.missing) ? t.deletedHelpMissing(clips.length) : t.deleteFavorites(favorites, clips.length)}</p>
       <div className="dialog-buttons">
         <button type="button" className="button ghost" onClick={cancelDelete}>
           {t.cancel}

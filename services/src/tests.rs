@@ -8,7 +8,7 @@ use std::{
     process::Command,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -28,6 +28,8 @@ use crate::{
 struct Desk {
     bin: PathBuf,
     free: Arc<AtomicU64>,
+    /// 0: unplugged.
+    disk: Arc<AtomicU32>,
     startup: AtomicBool,
 }
 
@@ -45,6 +47,10 @@ impl Host for Desk {
     fn same_disk(&self, a: &Path, b: &Path) -> bool {
         use std::os::unix::fs::MetadataExt;
         fs::metadata(a).unwrap().dev() == fs::metadata(b).unwrap().dev()
+    }
+
+    fn disk(&self, _: &Path) -> Option<u32> {
+        Some(self.disk.load(Ordering::Relaxed)).filter(|disk| *disk > 0)
     }
 
     fn recycle(&self, file: &Path) -> Result<()> {
@@ -75,6 +81,7 @@ impl Host for Desk {
 struct Desktop {
     folder: Folder,
     free: Arc<AtomicU64>,
+    disk: Arc<AtomicU32>,
     services: Option<Services>,
 }
 
@@ -84,7 +91,12 @@ impl Desktop {
         for part in ["data", "clips", "bin"] {
             fs::create_dir(folder.join(part)).unwrap();
         }
-        let mut desktop = Self { folder, free: Arc::new(AtomicU64::new(500 * GB)), services: None };
+        let mut desktop = Self {
+            folder,
+            free: Arc::new(AtomicU64::new(500 * GB)),
+            disk: Arc::new(AtomicU32::new(1)),
+            services: None,
+        };
         desktop.start();
         desktop
     }
@@ -96,7 +108,12 @@ impl Desktop {
             ffmpeg: "ffmpeg".into(),
             pipe: self.folder.join("pipe").to_str().unwrap().into(),
         };
-        let host = Desk { bin: self.folder.join("bin"), free: Arc::clone(&self.free), startup: true.into() };
+        let host = Desk {
+            bin: self.folder.join("bin"),
+            free: Arc::clone(&self.free),
+            disk: Arc::clone(&self.disk),
+            startup: true.into(),
+        };
         self.services = Some(Services::start(options, host).unwrap());
     }
 
@@ -572,6 +589,7 @@ fn clips_follow_the_folder_when_asked() {
         assert!(fs::read_dir(&target).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with('.')));
 
         // The disk leaves: its clips stay in the library.
+        desktop.disk.store(0, Ordering::Relaxed);
         fs::rename(&target, target.with_extension("gone")).unwrap();
         client.call("refresh", Value::Null).unwrap();
         let snapshot =
@@ -579,10 +597,73 @@ fn clips_follow_the_folder_when_asked() {
         assert_eq!(count(&snapshot), 2);
         assert_eq!(snapshot["space"]["used"], 0);
         fs::rename(target.with_extension("gone"), &target).unwrap();
+        desktop.disk.store(1, Ordering::Relaxed);
         client.call("refresh", Value::Null).unwrap();
         client.wait("the disk is back", |s| s["clips"][0]["missing"] == false && s["folder"]["missing"] == false);
     }
     fs::remove_dir_all(other).unwrap();
+}
+
+#[test]
+fn what_is_deleted_from_windows_leaves_the_library() {
+    let desktop = Desktop::new("explorer");
+    let mut client = desktop.connect();
+    let paths: Vec<_> = (1..=3).map(|minute| desktop.save(minute)).collect();
+    let snapshot = client.wait("the clips", |s| count(s) == 3);
+    client.call("clip.favorite", json!({ "id": snapshot["clips"][0]["id"], "favorite": true })).unwrap();
+    let (clips, away) = (desktop.folder.join("clips"), desktop.folder.join("away"));
+
+    // One file, then the same one taken back from the recycle bin.
+    let kept = desktop.folder.join("bin").join(paths[0].file_name().unwrap());
+    fs::rename(&paths[0], &kept).unwrap();
+    client.call("refresh", Value::Null).unwrap();
+    client.wait("the file leaves", |s| count(s) == 2);
+    fs::rename(&kept, &paths[0]).unwrap();
+    let old = std::time::SystemTime::now() - Duration::from_secs(60);
+    fs::File::options().write(true).open(&paths[0]).unwrap().set_modified(old).unwrap();
+    client.call("refresh", Value::Null).unwrap();
+    client.wait("the file is back", |s| count(s) == 3);
+
+    // Unplugged, then another disk with the same letter: nothing is forgotten.
+    fs::rename(&clips, &away).unwrap();
+    for disk in [0, 2] {
+        desktop.disk.store(disk, Ordering::Relaxed);
+        client.call("refresh", Value::Null).unwrap();
+        client.wait("the missing clips", |s| s["clips"][0]["missing"] == true);
+        thread::sleep(Duration::from_millis(200));
+        let snapshot = client.snapshot();
+        let favorites = snapshot["clips"].as_array().unwrap().iter().filter(|clip| clip["favorite"] == true).count();
+        assert_eq!((count(&snapshot), favorites), (3, 1));
+    }
+
+    // One of them can still be deleted by hand, and brought back. Its file leaves with its disk back.
+    let id = snapshot["clips"][1]["id"].clone();
+    client.call("clips.delete", json!({ "ids": [id] })).unwrap();
+    assert_eq!(count(&client.snapshot()), 2);
+    client.call("clips.restore", json!({ "ids": [id] })).unwrap();
+    assert_eq!(count(&client.snapshot()), 3);
+    client.call("clips.delete", json!({ "ids": [id] })).unwrap();
+    client.call("clips.settle", json!({ "ids": [id] })).unwrap();
+    thread::sleep(Duration::from_millis(200));
+    fs::rename(&away, &clips).unwrap();
+    desktop.disk.store(1, Ordering::Relaxed);
+    client.call("refresh", Value::Null).unwrap();
+    let start = Instant::now();
+    while paths[1].exists() {
+        assert!(start.elapsed() < Duration::from_secs(5), "the deleted clip stays");
+        thread::sleep(Duration::from_millis(20));
+    }
+    client.wait("the disk is back", |s| count(s) == 2 && s["clips"][0]["missing"] == false);
+
+    // The whole folder, without the window asking for anything: the next round sees it.
+    fs::remove_dir_all(&clips).unwrap();
+    client.wait("the folder leaves", |s| count(s) == 0);
+
+    // The engine makes it again for the next clip, which is there at once.
+    fs::create_dir(&clips).unwrap();
+    desktop.save(4);
+    let snapshot = client.wait("the next clip", |s| count(s) == 1);
+    assert_eq!(snapshot["clips"][0]["missing"], false);
 }
 
 #[test]

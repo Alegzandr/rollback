@@ -38,6 +38,8 @@ export const en = {
   deleted: (count: number) => (count === 1 ? 'Clip deleted' : `${count} clips deleted`),
   undeleted: 'Deletion undone',
   deletedHelp: (count: number): string => (count === 1 ? 'It goes to the recycle bin.' : 'They go to the recycle bin.'),
+  deletedHelpMissing: (count: number): string =>
+    count === 1 ? 'It goes to the recycle bin once its disk is back.' : 'They go to the recycle bin once their disk is back.',
   undeletedHelp: (count: number): string => (count === 1 ? 'The clip is back.' : 'The clips are back.'),
   deleteTitle: (count: number) => (count === 1 ? 'Delete this favorite?' : `Delete ${count} clips?`),
   deleteFavorites: (favorites: number, count: number) => {

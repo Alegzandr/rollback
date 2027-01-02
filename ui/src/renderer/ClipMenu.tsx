@@ -37,8 +37,7 @@ export function ClipMenu() {
       const byKey = event.button !== 2;
       const inGallery = getState().ui.open === null && getState().ui.screen === 'gallery';
       const clip = getState().snapshot?.clips.find((other) => other.id === id) ?? (byKey && inGallery ? pointed() : undefined);
-      // Nothing can be done with a clip whose disk is not there.
-      if (!clip || clip.missing) return;
+      if (!clip) return;
       event.preventDefault();
       // As in Windows: what was picked is only kept when the click is on it.
       if (!getState().picked.has(clip.id)) clearPicked();
@@ -75,13 +74,10 @@ function itemsOf(clips: Clip[]): Item[] {
   if (clips.length > 1) return [star, remove];
   const folder: Item = { icon: 'folder-open', label: t.openFolder, run: () => window.rollback.showClip(clip.id) };
   if (!inGallery) return [star, folder, remove];
-  return [
-    { icon: 'scissors', label: t.adjust, run: () => openClip(clip) },
-    star,
-    folder,
-    { icon: 'check', label: t.pick, run: () => pick(clip) },
-    remove,
-  ];
+  const select: Item = { icon: 'check', label: t.pick, run: () => pick(clip) };
+  // The rest needs its file.
+  if (clip.missing) return [star, select, remove];
+  return [{ icon: 'scissors', label: t.adjust, run: () => openClip(clip) }, star, folder, select, remove];
 }
 
 function Menu({ clips, x, y, onClose }: Shown & { onClose: () => void }) {

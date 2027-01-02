@@ -99,7 +99,7 @@ select {
 button {
   cursor: pointer;
 }
-button:disabled {
+button:is(:disabled, [aria-disabled='true']) {
   cursor: default;
 }
 .name {
@@ -727,8 +727,8 @@ img {
 img[data-arriving] {
   opacity: 0;
 }
-.clip-button:not(:disabled):active .thumbnail,
-.large-picture:not(:disabled):active .thumbnail {
+.clip-button:not([aria-disabled='true']):active .thumbnail,
+.large-picture:not([aria-disabled='true']):active .thumbnail {
   opacity: 0.85;
 }
 .table-head {
