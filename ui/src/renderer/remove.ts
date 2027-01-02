@@ -37,6 +37,7 @@ async function remove(clips: Clip[], around: Clip[]): Promise<void> {
       await reload(fade);
     },
     redo: () => take(ids, around),
+    clips: ids,
     settle: () => void call('clips.settle', { ids }).catch(() => {}),
   };
   did(act);

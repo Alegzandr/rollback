@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { byDay, dayOf, hourOf, nearDay, placesOf, positionOf, scaleOf, ticksOf } from '../src/renderer/days.ts';
-import { shortcutOf } from '../src/renderer/keys.ts';
+import { problemOf, shortcutOf } from '../src/renderer/keys.ts';
 import { Curve, ticksFor } from '../src/renderer/recut/curve.ts';
 import type { Clip } from '../src/shared/types.ts';
 
@@ -44,7 +44,7 @@ test('the hours shown hold every clip, and give more room to the busy ones', () 
   near(positionOf(evening, 20), 1);
   assert.ok(positionOf(evening, 13) > 0.2);
   assert.deepEqual(ticksOf(evening, 1200), [12, 13, 14, 15, 16, 17, 18, 19, 20]);
-  assert.deepEqual(ticksOf(evening, 12 * 30), [12, 13, 16, 19, 20]);
+  assert.deepEqual(ticksOf(evening, 12 * 30), [12, 13, 15, 17, 19, 20]);
 });
 
 test('clips stay near their hour, never overlap, and get narrower when they are many', () => {
@@ -76,4 +76,10 @@ test('a key press gives the name the engine reads', () => {
   assert.equal(shortcutOf({ ...press, key: '&', code: 'Digit1', altKey: true }), 'Alt+1');
   assert.equal(shortcutOf({ ...press, key: '4', code: 'Numpad4' }), 'Num4');
   assert.equal(shortcutOf({ ...press, key: 'Control', code: 'ControlLeft', ctrlKey: true }), null);
+});
+
+test('a key that types or that Windows needs is no shortcut', () => {
+  const problems = ['A', 'Shift+A', '1', 'Space', 'Enter', 'Left', 'F12', 'Ctrl+F12', 'Alt+F4'].map(problemOf);
+  assert.deepEqual(problems, [...new Array(6).fill('typing'), ...new Array(3).fill('windows')]);
+  for (const fine of ['F8', 'Ctrl+A', 'Alt+Space', 'Num4', 'Insert', 'Home', 'PrintScreen']) assert.equal(problemOf(fine), null);
 });

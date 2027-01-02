@@ -52,6 +52,7 @@ const FIRST_TIME: Memory = {
   selected: null,
   scroll: 0,
   open: null,
+  latest: null,
   unstretched: [],
 };
 
@@ -175,9 +176,14 @@ export async function reload(show = (change: () => void) => change()): Promise<v
       await Promise.race([picture, new Promise((resolve) => setTimeout(resolve, PICTURE_MS))]);
     }
     // Every game again: the clip that was just saved must not be hidden.
-    const ui = first ? { ...FIRST_TIME, ...snapshot.memory, game: null } : state.ui;
+    let ui = first ? { ...FIRST_TIME, ...snapshot.memory, game: null } : state.ui;
+    const isNew = latest !== undefined && latest.takenAt > (ui.latest ?? 0);
+    // Saved while the window was closed: the gallery opens on it, wherever the user was.
+    if (first && isNew && ui.latest !== null) ui = { ...ui, screen: 'gallery', favorites: false, scroll: 0, selected: null };
+    if (isNew) ui = { ...ui, latest: latest.takenAt };
     const wasThere = !ui.open || snapshot.clips.some((clip) => clip.id === ui.open?.id && !clip.missing);
     show(() => setState({ snapshot, ui: wasThere ? ui : { ...ui, open: null }, connected: true, lost: false }));
+    if (isNew) bridge.remember(state.ui);
   } catch {
     // Disconnected: the connection asks again when it comes back.
   } finally {

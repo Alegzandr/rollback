@@ -9,7 +9,7 @@ import { ClipList } from './List.tsx';
 import { openClip } from './open.ts';
 import { usePicking } from './pick.ts';
 import { getState, go, useStore } from './store.ts';
-import { appName, t } from './text.ts';
+import { appName, shortcutName, t } from './text.ts';
 import { capital, dayLine, Timeline, yearOf } from './Timeline.tsx';
 
 const NONE: Clip[] = [];
@@ -151,7 +151,7 @@ function Empty({ favorites, anyClip }: { favorites: boolean; anyClip: boolean })
       <h2>{favorites ? t.noFavorites : t.noClips}</h2>
       <p className="muted">
         {t.noClipsHelp[0]}
-        <kbd>{shortcut.replaceAll('+', ' + ')}</kbd>
+        <kbd>{shortcutName(shortcut)}</kbd>
         {t.noClipsHelp[1](clipSeconds)}
       </p>
       <button type="button" className="button secondary" onClick={() => go({ screen: 'settings', scroll: 0 })}>

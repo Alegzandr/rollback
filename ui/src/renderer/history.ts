@@ -14,6 +14,8 @@ export interface Act {
   undone: Said;
   undo: () => Promise<unknown>;
   redo: () => Promise<unknown>;
+  /** The clips it is about. */
+  clips: number[];
   /** It can no longer be undone once the line has left. */
   settle?: () => void;
 }
@@ -49,19 +51,24 @@ export function forget(act: Act): void {
   if (getState().offer?.act === act) setState({ offer: null });
 }
 
-/** The one the line is about, or the last one. */
-export async function undo(act = past.at(-1)): Promise<void> {
-  if (!act) return;
+export async function undo(act: Act): Promise<void> {
   past = past.filter((other) => other !== act);
   future = [...future, act];
   await move(act, true);
 }
 
-export async function redo(act = future.at(-1)): Promise<void> {
-  if (!act) return;
+export async function redo(act: Act): Promise<void> {
   future = future.filter((other) => other !== act);
   past = [...past, act];
   await move(act, false);
+}
+
+/** Ctrl + Z and Ctrl + Y. In the re-cut screen, never for another clip that nothing there shows. */
+export function byKey(again: boolean): void {
+  const act = (again ? future : past).at(-1);
+  const { offer: shown, ui } = getState();
+  if (!act || (ui.open && shown?.act !== act && !act.clips.includes(ui.open.id))) return;
+  void (again ? redo : undo)(act);
 }
 
 async function move(act: Act, undone: boolean): Promise<void> {

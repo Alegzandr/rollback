@@ -4,7 +4,7 @@ import { Dialog } from './Dialog.tsx';
 import { Icon } from './Icon.tsx';
 import { useRestart } from './restart.ts';
 import { call, go, useStore } from './store.ts';
-import { appName, t } from './text.ts';
+import { appName, shortcutName, t } from './text.ts';
 
 interface Warning {
   title: string;
@@ -19,7 +19,7 @@ function warningOf(snapshot: Snapshot, favorites: boolean, clean: () => void): W
   // The engine gives its state once per second: nothing to say before it does.
   if (status.screenWidth > 0 && !status.shortcut) {
     const action = { label: t.changeKey, run: toSettings };
-    return { title: t.shortcutTaken(settings.shortcut), text: t.shortcutTakenHelp, action };
+    return { title: t.shortcutTaken(shortcutName(settings.shortcut)), text: t.shortcutTakenHelp, action };
   }
   if (problem === 'diskFull') return { title: t.diskFull, text: t.diskFullHelp };
   if (problem === 'notSaved') return { title: t.notSaved, text: t.notSavedHelp };
@@ -39,7 +39,7 @@ function warningOf(snapshot: Snapshot, favorites: boolean, clean: () => void): W
     };
   }
   if (space.excessClips > 0) {
-    return { title: t.overLimit(space.excessClips), text: t.overLimitHelp, action: { label: t.cleanNow, run: clean } };
+    return { title: t.overLimit(space.excessClips), text: t.overLimitHelp(space.excessClips), action: { label: t.cleanNow, run: clean } };
   }
   return null;
 }

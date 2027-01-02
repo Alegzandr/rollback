@@ -612,8 +612,10 @@ fn what_is_deleted_from_windows_leaves_the_library() {
     let mut client = desktop.connect();
     let paths: Vec<_> = (1..=3).map(|minute| desktop.save(minute)).collect();
     let snapshot = client.wait("the clips", |s| count(s) == 3);
-    client.call("clip.favorite", json!({ "id": snapshot["clips"][0]["id"], "favorite": true })).unwrap();
+    client.call("clip.favorite", json!({ "id": snapshot["clips"][2]["id"], "favorite": true })).unwrap();
     let (clips, away) = (desktop.folder.join("clips"), desktop.folder.join("away"));
+    let favorites = |s: &Value| s["clips"].as_array().unwrap().iter().filter(|clip| clip["favorite"] == true).count();
+    client.wait("the star", |s| favorites(s) == 1);
 
     // One file, then the same one taken back from the recycle bin.
     let kept = desktop.folder.join("bin").join(paths[0].file_name().unwrap());
@@ -624,7 +626,7 @@ fn what_is_deleted_from_windows_leaves_the_library() {
     let old = std::time::SystemTime::now() - Duration::from_secs(60);
     fs::File::options().write(true).open(&paths[0]).unwrap().set_modified(old).unwrap();
     client.call("refresh", Value::Null).unwrap();
-    client.wait("the file is back", |s| count(s) == 3);
+    client.wait("the file is back, with its star", |s| count(s) == 3 && favorites(s) == 1);
 
     // Unplugged, then another disk with the same letter: nothing is forgotten.
     fs::rename(&clips, &away).unwrap();
@@ -634,8 +636,7 @@ fn what_is_deleted_from_windows_leaves_the_library() {
         client.wait("the missing clips", |s| s["clips"][0]["missing"] == true);
         thread::sleep(Duration::from_millis(200));
         let snapshot = client.snapshot();
-        let favorites = snapshot["clips"].as_array().unwrap().iter().filter(|clip| clip["favorite"] == true).count();
-        assert_eq!((count(&snapshot), favorites), (3, 1));
+        assert_eq!((count(&snapshot), favorites(&snapshot)), (3, 1));
     }
 
     // One of them can still be deleted by hand, and brought back. Its file leaves with its disk back.

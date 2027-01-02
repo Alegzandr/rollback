@@ -4,7 +4,7 @@ import { type Day, hourOf, nearDay, placesOf, positionOf, scaleOf, ticksOf, tick
 import { SmallActions } from './Actions.tsx';
 import { Check } from './Delete.tsx';
 import { clock, date, exact } from './format.ts';
-import { clickClip, useIsPicked } from './pick.ts';
+import { arrange, clickClip, useIsPicked } from './pick.ts';
 import { appName, t } from './text.ts';
 import { Reel, reelShape } from './Reel.tsx';
 import { Thumbnail } from './Thumbnail.tsx';
@@ -37,6 +37,12 @@ export function Timeline(shown: Shown) {
     const rest = { ...days[0]!, clips: days[0]!.clips.slice(shape.count) };
     return rest.clips.length > 0 ? [rest, ...days.slice(1)] : days.slice(1);
   }, [days, shape.count]);
+  // Days go from the most recent, but inside each one clips go from the oldest.
+  useEffect(() => {
+    const reel = days[0]!.clips.slice(0, shape.count);
+    arrange([reel, ...others.map((day) => day.clips)].flatMap((clips) => clips.toReversed()));
+    return () => arrange(null);
+  }, [days, others, shape.count]);
   const scale = useMemo(() => scaleOf(others), [others]);
   const width = Math.max(0, inside - LABEL);
   const card = Math.round(Math.min(CARD[1], Math.max(CARD[0], width * CARD_SHARE)));

@@ -1153,7 +1153,7 @@ img[data-arriving] {
 .clip:hover .clip-text {
   padding-right: 88px;
 }
-.clip-text b {
+.clip-text .name {
   white-space: nowrap;
 }
 

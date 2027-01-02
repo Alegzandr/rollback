@@ -3,6 +3,13 @@ import { fr } from './fr.ts';
 
 export const t: Texts = window.rollback.language === 'fr' ? fr : en;
 
+/** "Ctrl + F8", with the names written on the keyboard. */
+export const shortcutName = (shortcut: string): string =>
+  shortcut
+    .split('+')
+    .map((key) => t.keyNames[key] ?? key)
+    .join(' + ');
+
 const KNOWN_GAMES: Record<string, string> = {
   desktop: t.desktop,
   cs2: 'CS2',
