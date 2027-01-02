@@ -397,7 +397,11 @@ impl<'a> Engine<'a> {
             limits: self.setup.limits,
             buffered,
             buffered_bytes,
-            estimates: estimator.estimates(self.setup.limits),
+            // For the settings as they are now: the new buffer takes a few seconds to come.
+            estimates: estimator.estimates(
+                format_for(&self.config, &self.setup.screen, self.lowered),
+                Limits { length: self.config.clip_length(), ..self.setup.limits },
+            ),
             shortcut_works: self.shortcut.is_some(),
             fullscreen_program: app.is_some(),
             hidden_program: app.is_some_and(|app| app.hidden),
@@ -505,9 +509,6 @@ impl<'a> Engine<'a> {
                 return Ok(Some(Exit::Relaunch));
             }
             log::info!("The screen or the settings changed, starting a new buffer");
-            if new.format != self.setup.format {
-                self.estimator = None;
-            }
             self.setup = new;
             self.tries = 0;
             // What worked in the old format may not in the new one.
@@ -551,9 +552,9 @@ impl<'a> Engine<'a> {
             let (screen, format) = (&self.setup.screen, self.setup.format);
             started = self.recorder.start_buffer(screen, format, self.setup.limits, Some(started))?;
         }
-        // A restart in the same format keeps what is known of its size.
-        if self.started != Some(started) || self.estimator.is_none() {
-            self.estimator = Some(Estimator::new(self.setup.format));
+        match &mut self.estimator {
+            Some(estimator) => estimator.follow(self.setup.format),
+            None => self.estimator = Some(Estimator::new(self.setup.format)),
         }
         self.started = Some(started);
         Ok(())

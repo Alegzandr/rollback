@@ -54,10 +54,10 @@ export interface Export {
 
 export interface Status {
   measured: boolean;
-  neededBytes: number;
   maxBytes: number;
-  maxSeconds: number;
-  clipBytes: number;
+  /** Bytes per second with the current settings, on average and in busy scenes. */
+  clipRate: number;
+  busyRate: number;
   screenWidth: number;
   screenHeight: number;
   screenHz: number;

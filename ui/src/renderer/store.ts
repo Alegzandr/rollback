@@ -142,8 +142,8 @@ export function setFavorite(ids: number[], favorite: boolean): void {
 
 /** Fails when the engine refuses. */
 export function setSetting(change: SettingChange): Promise<void> {
-  // The sizes that go with these two come with the answer: the slider shows its own value until then.
-  const slow = change.key === 'clipSeconds' || change.key === 'maxSpace';
+  // The size in use comes with the answer: the slider shows its own value until then.
+  const slow = change.key === 'maxSpace';
   const settings = slow ? {} : ({ [change.key]: change.value } as Partial<Settings>);
   return atOnce(
     (snapshot) => ({ ...snapshot, settings: { ...snapshot.settings, ...settings } }),
