@@ -578,7 +578,9 @@ fn clips_follow_the_folder_when_asked() {
         client.call("folder.change", json!({ "path": target, "moveClips": true })).unwrap();
 
         client.wait("the first clip", |s| s["move"]["done"] == 1);
-        assert!(old[1].exists() && !old[0].exists());
+        // From another disk, it leaves just after the library says so.
+        client.wait("its original leaves", |_| !old[0].exists());
+        assert!(old[1].exists());
         assert!(desktop.services().is_busy());
         client.call("clip.close", Value::Null).unwrap();
         let snapshot = client.wait("the move", |s| s["move"]["over"] == true);
